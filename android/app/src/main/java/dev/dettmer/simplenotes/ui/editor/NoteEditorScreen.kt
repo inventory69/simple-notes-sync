@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.ui.editor
 import android.content.ClipData
 import android.content.res.Configuration
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -300,6 +301,18 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
             contentFocusRequester.requestFocus()
             keyboardController?.show()
         }
+    }
+
+    // #131: Zurück beim Bearbeiten führt erst in den Lesemodus, sofern die Notiz sonst darin startet.
+    // Neue Notizen und „startet im Bearbeiten“ verlassen den Editor wie bisher; der Pfeil oben auch.
+    val opensInReadMode = if (uiState.noteType == NoteType.TEXT) {
+        uiState.defaultStartInPreviewMode
+    } else {
+        uiState.checklistStartInReadMode
+    }
+    BackHandler(enabled = newDesign && !isPreviewMode && !uiState.isNewNote && opensInReadMode) {
+        keyboardController?.hide()
+        isPreviewMode = true
     }
 
     // v1.5.0: Auto-focus and show keyboard
