@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Save
@@ -262,34 +263,41 @@ internal suspend fun applyTapAnchor(
     scrollState.scrollTo((contentY - anchor.viewportY).toInt().coerceIn(0, scrollState.maxValue))
 }
 
-/** E2: Inhalt ohne Rahmen, gleiche Ränder (SpacingSmall) und Schrift (bodyLarge) wie MarkdownPreview. */
+/**
+ * E2: Inhalt ohne Rahmen, gleiche Ränder (SpacingSmall) und Schrift (bodyLarge) wie MarkdownPreview.
+ * Das Feld ist so hoch wie sein Text und scrollt nicht selbst, sondern mit [scrollState] im Container
+ * ([modifier]), siehe KeepCursorInView in TextNoteContent. verticalScroll reicht die Mindesthöhe des
+ * Containers durch: Ein Tipp unter kurzen Text fokussiert das Feld.
+ */
 @Composable
 internal fun FramelessContentField(
     textFieldState: TextFieldState,
     modifier: Modifier,
-    keyboardOptions: KeyboardOptions,
     scrollState: ScrollState,
+    fieldModifier: Modifier,
+    keyboardOptions: KeyboardOptions,
     outputTransformation: MarkdownOutputTransformation,
     onTextLayout: (TextLayoutResult?) -> Unit
 ) {
     val placeholder = stringResource(R.string.content)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-    BasicTextField(
-        state = textFieldState,
-        modifier = modifier,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        keyboardOptions = keyboardOptions,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        scrollState = scrollState,
-        outputTransformation = outputTransformation,
-        onTextLayout = { getResult -> onTextLayout(getResult()) },
-        decorator = { innerTextField ->
-            Box {
-                if (textFieldState.text.isEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+    Box(modifier = modifier.verticalScroll(scrollState), propagateMinConstraints = true) {
+        BasicTextField(
+            state = textFieldState,
+            modifier = fieldModifier,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            keyboardOptions = keyboardOptions,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            outputTransformation = outputTransformation,
+            onTextLayout = { getResult -> onTextLayout(getResult()) },
+            decorator = { innerTextField ->
+                Box {
+                    if (textFieldState.text.isEmpty()) {
+                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+                    }
+                    innerTextField()
                 }
-                innerTextField()
             }
-        }
-    )
+        )
+    }
 }
