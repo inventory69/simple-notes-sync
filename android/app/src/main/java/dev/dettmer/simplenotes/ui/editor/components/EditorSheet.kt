@@ -53,8 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
 import dev.dettmer.simplenotes.markdown.TapAnchor
+import dev.dettmer.simplenotes.markdown.toDisplayOffset
 import dev.dettmer.simplenotes.markdown.toSourceOffset
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import kotlin.math.roundToInt
@@ -247,8 +249,9 @@ fun SaveStateButton(saved: Boolean, onSave: () -> Unit) {
 }
 
 /**
- * E10 Stufe 1: Cursor an dieselbe Höhe wie der Tipp im Lesemodus, Scroll so, dass sie unter dem
- * Finger bleibt. Genau im getippten Absatz (Stufe 2) bräuchte Quellpositionen je Block in der Engine.
+ * E10: Cursor in den Block, der im Lesemodus angetippt wurde, anteilig auf die Höhe darin (Stufe 2).
+ * Ohne Block (nicht gemessen) dieselbe Höhe wie im Lesemodus (Stufe 1). Scroll so, dass die Stelle
+ * unter dem Finger bleibt.
  */
 internal suspend fun applyTapAnchor(
     anchor: TapAnchor,
@@ -257,10 +260,23 @@ internal suspend fun applyTapAnchor(
     awaitLayout: suspend () -> TextLayoutResult
 ) {
     val layout = awaitLayout()
-    val contentY = anchor.contentY.coerceAtMost(layout.size.height.toFloat())
+    val contentY = blockY(anchor, textFieldState.text.toString(), layout)
+        ?: anchor.contentY.coerceAtMost(layout.size.height.toFloat())
     val offset = toSourceOffset(textFieldState.text, layout.getOffsetForPosition(Offset(anchor.x, contentY)))
     textFieldState.edit { selection = TextRange(offset) }
     scrollState.scrollTo((contentY - anchor.viewportY).toInt().coerceIn(0, scrollState.maxValue))
+}
+
+/** Höhe im Editor-Layout für [TapAnchor.block] und [TapAnchor.blockFraction], null ohne Block. */
+private fun blockY(anchor: TapAnchor, text: String, layout: TextLayoutResult): Float? {
+    val lines = MarkdownEngine.blockLines(text, anchor.block) ?: return null
+    val lineStarts = text.split('\n').runningFold(0) { start, line -> start + line.length + 1 }
+    val first = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.first]))
+    val last = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.last + 1] - 1))
+    val top = layout.getLineTop(first)
+    val bottom = layout.getLineBottom(last)
+    // Knapp über der Unterkante, sonst trifft ein Tipp ganz unten schon die nächste Zeile.
+    return (top + anchor.blockFraction * (bottom - top)).coerceAtMost(bottom - 1f)
 }
 
 /**

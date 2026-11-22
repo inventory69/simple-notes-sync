@@ -87,10 +87,11 @@ object MarkdownEngine {
 
     /**
      * Parse raw Markdown [text] into a list of [MarkdownBlock]s.
+     * [startLines] bekommt je Block die Quellzeile (Index in `text.lines()`), in der er beginnt.
      */
     // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
     @Suppress("CyclomaticComplexMethod", "LongMethod")
-    fun parse(text: String): List<MarkdownBlock> {
+    fun parse(text: String, startLines: MutableList<Int>? = null): List<MarkdownBlock> {
         val blocks = mutableListOf<MarkdownBlock>()
         val lines = text.lines().toMutableList()
         var i = 0
@@ -103,6 +104,7 @@ object MarkdownEngine {
         var lineOfLastImage = -1
 
         while (i < lines.size) {
+            val startLine = i
             val line = lines[i]
             val headingMatch = HEADING_REGEX.matchEntire(line)
             // Nur der erste NICHT-inline Bild-Link auf der Zeile wird block-level gerendert;
@@ -269,9 +271,25 @@ object MarkdownEngine {
                     }
                 }
             }
+            // Jeder Zweig fügt seine Blöcke ab der Zeile an, bei der der Durchlauf begann.
+            startLines?.let { while (it.size < blocks.size) it.add(startLine) }
         }
 
         return blocks
+    }
+
+    /**
+     * Quellzeilen von Block [block] aus [parse]: von seiner Startzeile bis vor den nächsten Block,
+     * ohne Leerzeilen am Ende. Null, wenn es den Block nicht gibt.
+     */
+    fun blockLines(text: String, block: Int): IntRange? {
+        val starts = mutableListOf<Int>()
+        parse(text, starts)
+        val start = starts.getOrNull(block) ?: return null
+        val lines = text.lines()
+        var end = (starts.drop(block + 1).firstOrNull { it > start } ?: lines.size) - 1
+        while (end > start && lines[end].isBlank()) end--
+        return start..end
     }
 
     /**
