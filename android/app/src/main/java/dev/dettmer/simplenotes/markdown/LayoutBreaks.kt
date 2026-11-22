@@ -70,6 +70,10 @@ internal fun toSourceOffset(source: CharSequence, displayOffset: Int): Int {
     return displayOffset - shift
 }
 
+/** Offset in [source] (ohne Marken) → Offset im angezeigten Text (mit). Gegenstück zu [toSourceOffset]. */
+internal fun toDisplayOffset(source: CharSequence, sourceOffset: Int): Int =
+    sourceOffset + layoutBreakPositions(source).count { it <= sourceOffset }
+
 /** [SelectionContainer], aus dem markierter Text ohne Marken in die Zwischenablage geht. */
 @Composable
 internal fun SelectionContainerWithoutLayoutBreaks(modifier: Modifier, content: @Composable () -> Unit) {

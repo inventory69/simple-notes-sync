@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Save
@@ -52,8 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
 import dev.dettmer.simplenotes.markdown.TapAnchor
+import dev.dettmer.simplenotes.markdown.toDisplayOffset
 import dev.dettmer.simplenotes.markdown.toSourceOffset
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import kotlin.math.roundToInt
@@ -246,8 +249,9 @@ fun SaveStateButton(saved: Boolean, onSave: () -> Unit) {
 }
 
 /**
- * E10 Stufe 1: Cursor an dieselbe Höhe wie der Tipp im Lesemodus, Scroll so, dass sie unter dem
- * Finger bleibt. Genau im getippten Absatz (Stufe 2) bräuchte Quellpositionen je Block in der Engine.
+ * E10: Cursor in den Block, der im Lesemodus angetippt wurde, anteilig auf die Höhe darin (Stufe 2).
+ * Ohne Block (nicht gemessen) dieselbe Höhe wie im Lesemodus (Stufe 1). Scroll so, dass die Stelle
+ * unter dem Finger bleibt.
  */
 internal suspend fun applyTapAnchor(
     anchor: TapAnchor,
@@ -256,40 +260,60 @@ internal suspend fun applyTapAnchor(
     awaitLayout: suspend () -> TextLayoutResult
 ) {
     val layout = awaitLayout()
-    val contentY = anchor.contentY.coerceAtMost(layout.size.height.toFloat())
+    val contentY = blockY(anchor, textFieldState.text.toString(), layout)
+        ?: anchor.contentY.coerceAtMost(layout.size.height.toFloat())
     val offset = toSourceOffset(textFieldState.text, layout.getOffsetForPosition(Offset(anchor.x, contentY)))
     textFieldState.edit { selection = TextRange(offset) }
     scrollState.scrollTo((contentY - anchor.viewportY).toInt().coerceIn(0, scrollState.maxValue))
 }
 
-/** E2: Inhalt ohne Rahmen, gleiche Ränder (SpacingSmall) und Schrift (bodyLarge) wie MarkdownPreview. */
+/** Höhe im Editor-Layout für [TapAnchor.block] und [TapAnchor.blockFraction], null ohne Block. */
+private fun blockY(anchor: TapAnchor, text: String, layout: TextLayoutResult): Float? {
+    val lines = MarkdownEngine.blockLines(text, anchor.block) ?: return null
+    val lineStarts = text.split('\n').runningFold(0) { start, line -> start + line.length + 1 }
+    val first = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.first]))
+    val last = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.last + 1] - 1))
+    val top = layout.getLineTop(first)
+    val bottom = layout.getLineBottom(last)
+    // Knapp über der Unterkante, sonst trifft ein Tipp ganz unten schon die nächste Zeile.
+    return (top + anchor.blockFraction * (bottom - top)).coerceAtMost(bottom - 1f)
+}
+
+/**
+ * E2: Inhalt ohne Rahmen, gleiche Ränder (SpacingSmall) und Schrift (bodyLarge) wie MarkdownPreview.
+ * Das Feld ist so hoch wie sein Text und scrollt nicht selbst, sondern mit [scrollState] im Container
+ * ([modifier]), siehe KeepCursorInView in TextNoteContent. verticalScroll reicht die Mindesthöhe des
+ * Containers durch: Ein Tipp unter kurzen Text fokussiert das Feld.
+ */
 @Composable
 internal fun FramelessContentField(
     textFieldState: TextFieldState,
     modifier: Modifier,
-    keyboardOptions: KeyboardOptions,
     scrollState: ScrollState,
+    fieldModifier: Modifier,
+    keyboardOptions: KeyboardOptions,
     outputTransformation: MarkdownOutputTransformation,
     onTextLayout: (TextLayoutResult?) -> Unit
 ) {
     val placeholder = stringResource(R.string.content)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-    BasicTextField(
-        state = textFieldState,
-        modifier = modifier,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        keyboardOptions = keyboardOptions,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        scrollState = scrollState,
-        outputTransformation = outputTransformation,
-        onTextLayout = { getResult -> onTextLayout(getResult()) },
-        decorator = { innerTextField ->
-            Box {
-                if (textFieldState.text.isEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+    Box(modifier = modifier.verticalScroll(scrollState), propagateMinConstraints = true) {
+        BasicTextField(
+            state = textFieldState,
+            modifier = fieldModifier,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            keyboardOptions = keyboardOptions,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            outputTransformation = outputTransformation,
+            onTextLayout = { getResult -> onTextLayout(getResult()) },
+            decorator = { innerTextField ->
+                Box {
+                    if (textFieldState.text.isEmpty()) {
+                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+                    }
+                    innerTextField()
                 }
-                innerTextField()
             }
-        }
-    )
+        )
+    }
 }

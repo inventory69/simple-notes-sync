@@ -8,6 +8,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -33,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -48,6 +53,7 @@ import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
 import dev.dettmer.simplenotes.markdown.TapAnchor
 import dev.dettmer.simplenotes.markdown.buildImageAlt
 import dev.dettmer.simplenotes.markdown.computeImageRewrite
+import dev.dettmer.simplenotes.markdown.toDisplayOffset
 import dev.dettmer.simplenotes.markdown.toSourceOffset
 import dev.dettmer.simplenotes.ui.editor.components.FramelessContentField
 import dev.dettmer.simplenotes.ui.editor.components.applyTapAnchor
@@ -57,6 +63,7 @@ import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -200,9 +207,19 @@ internal fun TextNoteContent(
         }
     }
 
+    // Neues Design: Das Feld ist so hoch wie sein Text und scrollt im äußeren Container mit, siehe KeepCursorInView.
+    val cursorInView = remember { BringIntoViewRequester() }
+    var viewportHeight by remember { mutableIntStateOf(0) }
+    val anchorPending by rememberUpdatedState(tapAnchor != null && !anchored)
+    if (frameless) {
+        KeepCursorInView(cursorInView, textFieldState, { viewportHeight }, { textLayoutRef.value }) {
+            isFocused && !anchorPending
+        }
+    }
+
     val context = LocalContext.current
 
-    val fieldModifier = modifier
+    val fieldModifier = Modifier
         .focusRequester(focusRequester)
         .onFocusChanged { focusState ->
             isFocused = focusState.isFocused
@@ -214,12 +231,7 @@ internal fun TextNoteContent(
     val checkboxTapModifier = Modifier.pointerInput(textFieldState) {
         awaitPointerEventScope {
             while (true) {
-                toggleTaskCheckbox(
-                    awaitPointerEvent(PointerEventPass.Initial),
-                    textLayoutRef.value,
-                    textFieldState,
-                    scrollOffsetY = if (frameless) scrollState.value else 0
-                )
+                toggleTaskCheckbox(awaitPointerEvent(PointerEventPass.Initial), textLayoutRef.value, textFieldState)
             }
         }
     }
@@ -229,11 +241,13 @@ internal fun TextNoteContent(
     if (frameless) {
         FramelessContentField(
             textFieldState = textFieldState,
-            modifier = fieldModifier
+            modifier = modifier.onSizeChanged { viewportHeight = it.height },
+            scrollState = scrollState,
+            fieldModifier = fieldModifier
+                .bringIntoViewRequester(cursorInView)
                 .padding(horizontal = Dimensions.SpacingSmall)
                 .then(checkboxTapModifier),
             keyboardOptions = keyboardOptions,
-            scrollState = scrollState,
             outputTransformation = outputTransformation,
             onTextLayout = { textLayoutRef.value = it }
         )
@@ -242,7 +256,7 @@ internal fun TextNoteContent(
 
     OutlinedTextField(
         state = textFieldState,
-        modifier = fieldModifier.then(checkboxTapModifier),
+        modifier = modifier.then(fieldModifier).then(checkboxTapModifier),
         label = { Text(stringResource(R.string.content)) },
         keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(16.dp),
@@ -251,6 +265,31 @@ internal fun TextNoteContent(
         outputTransformation = outputTransformation,
         onTextLayout = { getResult -> textLayoutRef.value = getResult() }
     )
+}
+
+/**
+ * Das Feld im neuen Design ist so hoch wie sein Text und scrollt im äußeren Container mit. So zeichnet
+ * es den Text nicht bei jedem Frame der Tastatur-Animation oder beim Scrollen neu: Compose zeichnet ein
+ * Textfeld immer ganz, und bei vielen Formatierungen kostet das ein Vielfaches des Frame-Budgets
+ * (Notiz mit 21 000 Zeichen und Tabellen: 50 ms pro Frame). Wird der Container kleiner (Tastatur),
+ * hält dieser Effekt den Cursor sichtbar, wie es das Feld vorher selbst getan hat.
+ */
+@Composable
+private fun KeepCursorInView(
+    requester: BringIntoViewRequester,
+    textFieldState: TextFieldState,
+    viewportHeight: () -> Int,
+    layout: () -> TextLayoutResult?,
+    active: () -> Boolean
+) {
+    LaunchedEffect(requester) {
+        snapshotFlow { viewportHeight() }.collectLatest {
+            val result = layout() ?: return@collectLatest
+            if (!active()) return@collectLatest
+            val cursor = toDisplayOffset(textFieldState.text, textFieldState.selection.end)
+            requester.bringIntoView(result.getCursorRect(cursor.coerceAtMost(result.layoutInput.text.length)))
+        }
+    }
 }
 
 /**
@@ -332,14 +371,10 @@ private fun ClipEntry.firstHtmlText(): String? {
     return null
 }
 
-/**
- * Tipp auf `[ ]`/`[x]` am Zeilenanfang schaltet die Aufgabe um. [scrollOffsetY]: ohne Rahmen (UI-Beta)
- * liegt der Tipp im Koordinatenraum des Textes, nur der Scroll fehlt; mit Rahmen 0 wie bisher.
- */
-private fun toggleTaskCheckbox(event: PointerEvent, layout: TextLayoutResult?, textFieldState: TextFieldState, scrollOffsetY: Int) {
+/** Tipp auf `[ ]`/`[x]` am Zeilenanfang schaltet die Aufgabe um. */
+private fun toggleTaskCheckbox(event: PointerEvent, layout: TextLayoutResult?, textFieldState: TextFieldState) {
     if (event.type != PointerEventType.Press) return
-    val rawPos = event.changes.firstOrNull()?.position ?: return
-    val tapPos = rawPos.copy(y = rawPos.y + scrollOffsetY)
+    val tapPos = event.changes.firstOrNull()?.position ?: return
     if (layout == null) return
     val rawText = textFieldState.text.toString()
     val charOff = toSourceOffset(rawText, layout.getOffsetForPosition(tapPos))
