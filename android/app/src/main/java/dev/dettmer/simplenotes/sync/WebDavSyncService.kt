@@ -491,7 +491,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
     /**
      * Prüft ob WebDAV-Server erreichbar ist (ohne Sync zu starten)
-     * Verwendet Socket-Check für schnelle Erreichbarkeitsprüfung
+     * Verwendet einen HTTP-HEAD-Request als Erreichbarkeitsprüfung.
      *
      * @param userAction 🆕 v2.21.0: true bei Nutzeraktionen, dann zählt ein TLS-Fehler als erreichbar
      *   und der folgende Request zeigt die echte Zertifikatsmeldung ([Reachability.TlsError]).

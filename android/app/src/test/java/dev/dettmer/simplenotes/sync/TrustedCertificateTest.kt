@@ -113,7 +113,8 @@ class TrustedCertificateTest {
         assertEquals(Reachability.TlsError(SslKind.UNTRUSTED), gate.checkReachability())
 
         TrustedCertificate.trust(prefs, url, TrustedCertificate.fingerprint(serverCert.certificate))
-        server.enqueue(MockResponse())
+        // An unauthenticated WebDAV endpoint commonly answers 401; that still proves reachability.
+        server.enqueue(MockResponse().setResponseCode(401))
         assertEquals(Reachability.Reachable, gate.checkReachability())
     }
 

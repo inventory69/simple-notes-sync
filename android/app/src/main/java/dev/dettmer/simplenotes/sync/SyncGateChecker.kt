@@ -6,9 +6,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.net.URL
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +26,7 @@ class SyncGateChecker(
 
     /**
      * Prüft ob WebDAV-Server erreichbar ist (ohne Sync zu starten)
-     * Verwendet Socket-Check für schnelle Erreichbarkeitsprüfung
+     * Verwendet einen HTTP-HEAD-Request als Erreichbarkeitsprüfung.
      */
     suspend fun checkReachability(): Reachability = withContext(ioDispatcher) {
         return@withContext try {
@@ -39,39 +36,27 @@ class SyncGateChecker(
                 return@withContext Reachability.Unreachable
             }
 
-            val url = URL(serverUrl)
-            val host = url.host
-            val port = if (url.port > 0) url.port else url.defaultPort
-
-            Logger.d(TAG, "🔍 Checking server reachability: $host:$port")
-
-            val timeoutMs = ConnectionManager.getTimeoutMs(prefs)
-            val socketTimeoutMs = timeoutMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-            // Phase 1: Quick TCP check
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), socketTimeoutMs)
-            }
-
-            // Phase 2: HTTP HEAD check via OkHttp to verify the server speaks HTTP.
+            // HTTP HEAD is itself the TCP, DNS and TLS reachability check. A separate raw socket
+            // probe can select a different address from OkHttp and reject an otherwise reachable host.
             // 🆕 v2.21.0: probeClient trägt Pin und Connection: close, wie Statuskarte und Zertifikatsabruf.
             val request = Request.Builder().url(serverUrl).head().build()
+            Logger.d(TAG, "🔍 Checking server reachability: ${request.url.host}:${request.url.port}")
             val code = TrustedCertificate.probeClient(prefs, serverUrl).newCall(request).execute().use { it.code }
             // Any HTTP response code (incl. 401, 403) proves HTTP capability
             if (code > 0) {
                 Logger.d(TAG, "✅ Server is reachable (HTTP $code)")
                 Reachability.Reachable
             } else {
-                Logger.d(TAG, "❌ Server TCP reachable but HTTP check returned $code")
+                Logger.d(TAG, "❌ HTTP check returned $code")
                 Reachability.Unreachable
             }
         } catch (e: Exception) {
             val kind = SyncExceptionMapper.sslKind(e)
             if (kind != null) {
-                Logger.d(TAG, "⚠️ Server answered, TLS failed ($kind): ${e.message}")
+                Logger.e(TAG, "Server answered but TLS validation failed ($kind)", e)
                 Reachability.TlsError(kind)
             } else {
-                Logger.d(TAG, "❌ Server not reachable: ${e.message}")
+                Logger.e(TAG, "Server reachability check failed", e)
                 Reachability.Unreachable
             }
         }
@@ -79,7 +64,7 @@ class SyncGateChecker(
 
     /**
      * Prüft ob Gerät aktuell im WLAN ist.
-     * Für schnellen Pre-Check VOR dem langsamen Socket-Check.
+     * Für schnellen Pre-Check vor dem langsamen Netzwerkcheck.
      */
     fun isOnWiFi(): Boolean {
         return try {
