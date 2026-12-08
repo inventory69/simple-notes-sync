@@ -192,7 +192,6 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">UNDO</string>
-    <string name="snackbar_deleted_from_server">Deleted from server</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d note deleted from server</item>
         <item quantity="other">%d notes deleted from server</item>
