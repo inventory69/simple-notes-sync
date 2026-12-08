@@ -168,7 +168,6 @@
     <string name="import_dialog_found">找到了 %d 个可导入的文件</string>
     <string name="import_button_import">导入 %d 个文件</string>
     <string name="import_no_files_found">未找到可导入的文件</string>
-    <string name="import_summary_title">导入结果</string>
     <string name="import_dialog_complete">%1$d 已导入，%2$d 已跳过，%3$d 失败了</string>
     <string name="import_server_info">扫描你的 WebDAV 服务器以在所有子文件夹中寻找可导入的笔记文件。有匹配笔记 ID 的 JSON 文件会直接同步。</string>
     <string name="import_local_info">直接从你的设备存储中选择 .md、.json、.txt 文件。</string>
