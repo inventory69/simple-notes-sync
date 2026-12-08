@@ -192,7 +192,6 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">RÜCKGÄNGIG</string>
-    <string name="snackbar_deleted_from_server">Vom Server gelöscht</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d Notiz vom Server gelöscht</item>
         <item quantity="other">%d Notizen vom Server gelöscht</item>
