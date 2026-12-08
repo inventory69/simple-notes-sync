@@ -85,7 +85,6 @@
     <string name="cancel">Anuluj</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">COFNIJ</string>
-    <string name="snackbar_deleted_from_server">Usunięto z serwera</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d notatka usunięta z serwera</item>
         <item quantity="few">%d notatki usunięte z serwera</item>
