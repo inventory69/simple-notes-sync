@@ -267,7 +267,6 @@
     <string name="import_dialog_found">Znaleziono %d plików do importu</string>
     <string name="import_button_import">Importuj %d plików</string>
     <string name="import_no_files_found">Nie znaleziono plików do importu</string>
-    <string name="import_summary_title">Wynik importu</string>
     <string name="import_dialog_complete">%1$d zaimportowano, %2$d pominięto, %3$d nie powiodło się</string>
     <string name="import_zero_notes_hint">Nie można było zaimportować żadnych notatek. Plik może być uszkodzony lub w nieobsługiwanym formacie.</string>
     <string name="import_server_info">Skanuje Twój serwer WebDAV w poszukiwaniu plików notatek do importu we wszystkich podfolderach. Pliki JSON z pasującymi identyfikatorami notatek zostaną zsynchronizowane bezpośrednio.</string>
