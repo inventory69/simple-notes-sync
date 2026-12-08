@@ -926,7 +926,6 @@
     <string name="activity_log_title">Журнал активности</string>
     <string name="settings_activity_log_subtitle">Узнайте, что и когда происходило с вашими заметками</string>
     <string name="activity_log_empty_state">Пока нет активности</string>
-    <string name="activity_log_share_empty">Пока нет данных, которыми можно поделиться</string>
     <string name="activity_log_clear_cd">Очистить журнал</string>
     <string name="activity_log_clear_confirm_title">Очистить журнал активности?</string>
     <string name="activity_log_clear_confirm_message">Будет удалён только журнал на этом устройстве. Ваши заметки не будут затронуты.</string>
