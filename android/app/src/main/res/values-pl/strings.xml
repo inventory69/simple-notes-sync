@@ -97,7 +97,6 @@
     <string name="snackbar_delete_queued_for_sync">Serwer nieosiągalny – usunięcie w kolejce do następnej synchronizacji</string>
     <string name="snackbar_folder_removed_from_server">Folder usunięty z serwera</string>
     <string name="snackbar_folder_sync_queued">Folder zostanie zsynchronizowany po ponownym połączeniu</string>
-    <string name="snackbar_server_error">Błąd serwera: %s</string>
     <string name="snackbar_server_unreachable">Serwer nieosiągalny</string>
     <string name="snackbar_connection_timeout">Limit czasu połączenia</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Nic do synchronizacji</string>
