@@ -65,7 +65,6 @@
     <string name="ok">OK</string>
     <string name="sync_quota_warning">⚠️ La sincronizzazione è stata posticipata a causa del risparmio energetico. Apri l\'app regolarmente o disattiva l\'ottimizzazione della batteria per garantire la sincronizzare in background.</string>
     <string name="snackbar_undo">ANNULLA</string>
-    <string name="snackbar_deleted_from_server">Eliminata dal server</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d nota eliminata dal server</item>
         <item quantity="many">%d note eliminate dal server</item>
