@@ -124,7 +124,6 @@
     <string name="import_dialog_found">%d archivos para importar encontrados</string>
     <string name="import_button_import">Importar %d archivos</string>
     <string name="import_no_files_found">No se encontraron archivos para importar</string>
-    <string name="import_summary_title">Resultado de importación</string>
     <string name="import_dialog_complete">%1$d importados, %2$d omitidos, %3$d fallados</string>
     <string name="import_zero_notes_hint">No se lograron importar notas. El archivo puede estar corrompido o en un formato sin soporte.</string>
     <string name="settings_markdown">Integración con Markdown Desktop</string>
