@@ -65,7 +65,6 @@
     <string name="cancel">Avbryt</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">ANGRE</string>
-    <string name="snackbar_deleted_from_server">Slettet fra tjener</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d notat slettet fra tjener</item>
         <item quantity="other">%d notater slettet fra tjener</item>
