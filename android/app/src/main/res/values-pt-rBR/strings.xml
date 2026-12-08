@@ -83,7 +83,6 @@
     <string name="cancel">Cancelar</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">DESFAZER</string>
-    <string name="snackbar_deleted_from_server">Excluído do servidor</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d nota excluída do servidor</item>
         <item quantity="many">%d notas excluídas do servidor</item>
