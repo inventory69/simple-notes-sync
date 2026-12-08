@@ -94,7 +94,6 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">撤销</string>
-    <string name="snackbar_deleted_from_server">已经从服务器删除</string>
     <string name="snackbar_notes_deleted_from_server_partial">已经从服务器删除 %1$d 个笔记总数 %2$d</string>
     <string name="snackbar_server_delete_failed">服务器删除失败</string>
     <string name="snackbar_server_unreachable">不能连接到服务器</string>
