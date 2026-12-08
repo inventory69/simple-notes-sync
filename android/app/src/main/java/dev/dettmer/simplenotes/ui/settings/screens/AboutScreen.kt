@@ -1,29 +1,20 @@
 package dev.dettmer.simplenotes.ui.settings.screens
 
-import android.graphics.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,44 +26,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toBitmap
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
+import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
+import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
+import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
 
-/**
- * About app information screen
- * v1.5.0: Jetpack Compose Settings Redesign
- */
-// Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
-@Suppress("LongMethod")
+private const val GITHUB_REPO_URL = "https://github.com/inventory69/simple-notes-sync"
+private const val GITHUB_PROFILE_URL = "https://github.com/inventory69"
+private const val LICENSE_URL = "https://github.com/inventory69/simple-notes-sync/blob/main/LICENSE"
+private const val REQUIRED_TAPS = 5
+private val APP_ICON_SIZE = 72.dp
+
+/** Über diese App, im Stil des Hauptmenüs: Gruppenname außen, Einträge als Gruppen-Karten. */
 @Composable
 fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val developerOptionsUnlocked by viewModel.debug.developerOptionsUnlocked.collectAsState()
-
-    // 🔧 v1.11.0: Easter-Egg-Tap-Counter für Entwickleroptionen
-    var tapCount by remember { mutableIntStateOf(0) }
-    val requiredTaps = 5
-    // Strings bei Composable-Scope laden (nicht innerhalb von Lambdas per context.getString)
-    val msgAlreadyUnlocked = stringResource(R.string.developer_options_already_unlocked)
-    val msgUnlocked = stringResource(R.string.developer_options_unlocked)
-    val msgCountdownFormat = stringResource(R.string.developer_options_countdown)
-
-    val githubRepoUrl = "https://github.com/inventory69/simple-notes-sync"
-    val githubProfileUrl = "https://github.com/inventory69"
-    val licenseUrl = "https://github.com/inventory69/simple-notes-sync/blob/main/LICENSE"
 
     SettingsScaffold(
         title = stringResource(R.string.about_settings_title),
@@ -83,201 +64,140 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            AppHeaderCard(viewModel)
 
-            // App Info Card — 🔧 v1.11.0: Easter-Egg-Target (5× tippen → Entwickleroptionen)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clickable {
-                        if (developerOptionsUnlocked) {
-                            viewModel.showSnackbar(msgAlreadyUnlocked)
-                            return@clickable
-                        }
-                        tapCount++
-                        val remaining = requiredTaps - tapCount
-                        when {
-                            remaining == 0 -> {
-                                viewModel.debug.unlockDeveloperOptions()
-                                viewModel.showSnackbar(msgUnlocked)
-                            }
-                            remaining in 1..2 -> {
-                                viewModel.showSnackbar(
-                                    String.format(msgCountdownFormat, remaining)
-                                )
-                            }
-                            // Taps 1-2: kein Feedback (wie Android-Entwickleroptionen)
-                        }
-                    },
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // v1.5.0: App icon foreground loaded directly for better quality
-                    val appIcon = remember {
-                        val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher_foreground)
-                        drawable?.let {
-                            // Use fixed size for consistent quality (256x256)
-                            val size = 256
-                            val bitmap = createBitmap(size, size)
-                            val canvas = Canvas(bitmap)
-                            it.setBounds(0, 0, size, size)
-                            it.draw(canvas)
-                            bitmap.asImageBitmap()
-                        }
-                    }
+            GroupHeader(stringResource(R.string.about_app_section))
+            SettingsCard(
+                icon = Icons.Default.History,
+                title = stringResource(R.string.about_changelog_title),
+                subtitle = stringResource(R.string.about_changelog_subtitle),
+                groupPosition = GroupPosition.FIRST,
+                onClick = { onNavigate(SettingsRoute.Changelog) }
+            )
+            SettingsCard(
+                icon = Icons.Default.Groups,
+                title = stringResource(R.string.contributors_title),
+                subtitle = stringResource(R.string.contributors_subtitle),
+                groupPosition = GroupPosition.LAST,
+                onClick = { onNavigate(SettingsRoute.Contributors) }
+            )
 
-                    appIcon?.let {
-                        Image(
-                            bitmap = it,
-                            contentDescription = stringResource(R.string.about_app_name),
-                            modifier = Modifier.size(96.dp)
-                        )
-                    }
+            GroupHeader(stringResource(R.string.about_links_section))
+            SettingsCard(
+                icon = Icons.Default.Code,
+                title = stringResource(R.string.about_github_title),
+                subtitle = stringResource(R.string.about_github_subtitle),
+                groupPosition = GroupPosition.FIRST,
+                external = true,
+                onClick = { uriHandler.openUri(GITHUB_REPO_URL) }
+            )
+            SettingsCard(
+                icon = Icons.Default.Person,
+                title = stringResource(R.string.about_developer_title),
+                subtitle = stringResource(R.string.about_developer_subtitle),
+                groupPosition = GroupPosition.MIDDLE,
+                external = true,
+                onClick = { uriHandler.openUri(GITHUB_PROFILE_URL) }
+            )
+            SettingsCard(
+                icon = Icons.Default.Policy,
+                title = stringResource(R.string.about_license_title),
+                subtitle = stringResource(R.string.about_license_subtitle),
+                groupPosition = GroupPosition.LAST,
+                external = true,
+                onClick = { uriHandler.openUri(LICENSE_URL) }
+            )
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.about_app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = stringResource(
-                            R.string.about_version,
-                            BuildConfig.VERSION_NAME,
-                            BuildConfig.VERSION_CODE
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    )
-
-                    // 🆕 v2.14.0: Auch in Beta-Builds — bei Tester-Meldungen muss erkennbar sein,
-                    // welcher Build lief. Die Versionszeile darüber trägt bereits das
-                    // "-beta"-Suffix und den versionCode.
-                    if (BuildConfig.DEBUG || BuildConfig.BETA_BUILD) {
-                        Text(
-                            text = stringResource(
-                                R.string.about_build_info,
-                                BuildConfig.BUILD_TIME,
-                                BuildConfig.GIT_HASH
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
-                        )
-                    }
-
-                    // Erklärt dem Tester, warum Logging läuft und wo er es findet.
-                    if (BuildConfig.BETA_BUILD) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.about_beta_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            SettingsSectionCard(title = stringResource(R.string.about_app_section)) {
-                AboutLinkItem(
-                    icon = Icons.Default.History,
-                    title = stringResource(R.string.about_changelog_title),
-                    subtitle = stringResource(R.string.about_changelog_subtitle),
-                    onClick = { onNavigate(SettingsRoute.Changelog) }
-                )
-
-                AboutLinkItem(
-                    icon = Icons.Default.Groups,
-                    title = stringResource(R.string.contributors_title),
-                    subtitle = stringResource(R.string.contributors_subtitle),
-                    onClick = { onNavigate(SettingsRoute.Contributors) }
+            GroupHeader(stringResource(R.string.about_privacy_title))
+            SettingsGroupCard(groupPosition = GroupPosition.SINGLE) {
+                Text(
+                    text = stringResource(R.string.about_privacy_text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            SettingsSectionCard(title = stringResource(R.string.about_links_section)) {
-                AboutLinkItem(
-                    icon = Icons.Default.Code,
-                    title = stringResource(R.string.about_github_title),
-                    subtitle = stringResource(R.string.about_github_subtitle),
-                    onClick = { uriHandler.openUri(githubRepoUrl) }
-                )
-
-                AboutLinkItem(
-                    icon = Icons.Default.Person,
-                    title = stringResource(R.string.about_developer_title),
-                    subtitle = stringResource(R.string.about_developer_subtitle),
-                    onClick = { uriHandler.openUri(githubProfileUrl) }
-                )
-
-                AboutLinkItem(
-                    icon = Icons.Default.Policy,
-                    title = stringResource(R.string.about_license_title),
-                    subtitle = stringResource(R.string.about_license_subtitle),
-                    onClick = { uriHandler.openUri(licenseUrl) }
-                )
-            }
-
-            SettingsSectionCard(title = stringResource(R.string.about_privacy_title)) {
-                SettingsHint(text = stringResource(R.string.about_privacy_text))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
 /**
- * Clickable link item for About section
+ * App-Icon, Name, Version; bei DEBUG/BETA zusätzlich Build-Info und Beta-Hinweis.
+ * 🔧 v1.11.0: Easter-Egg-Target (5× tippen → Entwickleroptionen)
  */
 @Composable
-private fun AboutLinkItem(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
+private fun AppHeaderCard(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val developerOptionsUnlocked by viewModel.debug.developerOptionsUnlocked.collectAsState()
 
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
+    var tapCount by remember { mutableIntStateOf(0) }
+    // Strings bei Composable-Scope laden (nicht innerhalb von Lambdas per context.getString)
+    val msgAlreadyUnlocked = stringResource(R.string.developer_options_already_unlocked)
+    val msgUnlocked = stringResource(R.string.developer_options_unlocked)
+    val msgCountdownFormat = stringResource(R.string.developer_options_countdown)
+    val onHeaderTap = {
+        if (developerOptionsUnlocked) {
+            viewModel.showSnackbar(msgAlreadyUnlocked)
+        } else {
+            tapCount++
+            val remaining = REQUIRED_TAPS - tapCount
+            when {
+                remaining == 0 -> {
+                    viewModel.debug.unlockDeveloperOptions()
+                    viewModel.showSnackbar(msgUnlocked)
+                }
+                remaining in 1..2 -> viewModel.showSnackbar(String.format(msgCountdownFormat, remaining))
+                // Taps 1-2: kein Feedback (wie Android-Entwickleroptionen)
+            }
+        }
+    }
+    // Ganzes Launcher-Icon (Hintergrund + Vordergrund in Gerätemaske); painterResource kann kein adaptive-icon
+    // in echter Pixelgröße, sonst verzerren dp-Insets (Debug-Badge) und es wird unscharf
+    val iconPx = with(LocalDensity.current) { APP_ICON_SIZE.roundToPx() }
+    val appIcon = remember(iconPx) {
+        ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.toBitmap(iconPx, iconPx)?.asImageBitmap()
+    }
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    SettingsGroupCard(groupPosition = GroupPosition.SINGLE, onClick = onHeaderTap) {
+        Column(
+            modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            appIcon?.let {
+                Image(bitmap = it, contentDescription = null, modifier = Modifier.size(APP_ICON_SIZE))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                text = stringResource(R.string.about_app_name),
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = subtitle,
+                text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = secondary
             )
+            // 🆕 v2.14.0: Auch in Beta-Builds — bei Tester-Meldungen muss erkennbar sein,
+            // welcher Build lief. Die Versionszeile darüber trägt bereits das
+            // "-beta"-Suffix und den versionCode.
+            if (BuildConfig.DEBUG || BuildConfig.BETA_BUILD) {
+                Text(
+                    text = stringResource(R.string.about_build_info, BuildConfig.BUILD_TIME, BuildConfig.GIT_HASH),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondary
+                )
+            }
+            // Erklärt dem Tester, warum Logging läuft und wo er es findet.
+            if (BuildConfig.BETA_BUILD) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.about_beta_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

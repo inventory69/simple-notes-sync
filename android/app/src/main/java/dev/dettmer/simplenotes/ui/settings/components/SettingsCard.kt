@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ private val GROUP_INNER_RADIUS = 4.dp
  * v1.5.0: Jetpack Compose Settings Redesign
  * S1: Einträge einer Gruppe stehen als eine Karte untereinander, getrennt durch eine Linie in
  * Hintergrundfarbe; Symbole ohne Kreis in Akzentfarbe.
+ * [external] = öffnet den Browser: OpenInNew statt Pfeil (Pfeil heißt Navigation in der App).
  */
 @Composable
 fun SettingsCard(
@@ -44,6 +46,7 @@ fun SettingsCard(
     statusText: String? = null,
     statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     groupPosition: GroupPosition = GroupPosition.SINGLE,
+    external: Boolean = false,
     onClick: () -> Unit
 ) {
     SettingsGroupCard(groupPosition = groupPosition, modifier = modifier, onClick = onClick) {
@@ -81,12 +84,20 @@ fun SettingsCard(
             }
         }
 
-        // Arrow
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (external) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

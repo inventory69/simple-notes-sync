@@ -36,10 +36,10 @@ import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
+import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionHeader
 
 /**
  * Main Settings overview screen with clickable group cards
@@ -346,10 +346,4 @@ fun SettingsMainScreen(
             }
         }
     }
-}
-
-/** S1/S3: Gruppenname links über der Gruppen-Karte, auf Höhe der Symbole. */
-@Composable
-private fun GroupHeader(text: String) {
-    SettingsSectionHeader(modifier = Modifier.padding(start = 18.dp, top = 8.dp), text = text)
 }
