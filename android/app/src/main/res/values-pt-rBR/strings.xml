@@ -391,7 +391,6 @@
     <string name="settings_activity_log_subtitle">Veja o que aconteceu com suas anotações e quando</string>
     <string name="activity_log_empty_state">Ainda não há atividades</string>
     <string name="activity_log_share_cd">Registro de compartilhamento</string>
-    <string name="activity_log_share_empty">Ainda não há nada para compartilhar</string>
     <string name="activity_log_clear_cd">Limpar registro</string>
     <string name="activity_log_clear_confirm_title">Limpar o registro de atividades?</string>
     <string name="activity_log_clear_confirm_message">Isso apenas exclui o registro deste dispositivo. Não afeta suas anotações.</string>
