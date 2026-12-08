@@ -21,7 +21,6 @@
     <string name="cancel">Katkesta</string>
     <string name="ok">Sobib</string>
     <string name="snackbar_undo">VÕTA TAGASI</string>
-    <string name="snackbar_deleted_from_server">Serverist kustutatud</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d märge on serverist kustutatud</item>
         <item quantity="other">%d märget on serverist kustutatud</item>

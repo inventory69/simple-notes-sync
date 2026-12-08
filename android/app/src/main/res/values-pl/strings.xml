@@ -85,7 +85,6 @@
     <string name="cancel">Anuluj</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">COFNIJ</string>
-    <string name="snackbar_deleted_from_server">Usunięto z serwera</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d notatka usunięta z serwera</item>
         <item quantity="few">%d notatki usunięte z serwera</item>
@@ -97,7 +96,6 @@
     <string name="snackbar_delete_queued_for_sync">Serwer nieosiągalny – usunięcie w kolejce do następnej synchronizacji</string>
     <string name="snackbar_folder_removed_from_server">Folder usunięty z serwera</string>
     <string name="snackbar_folder_sync_queued">Folder zostanie zsynchronizowany po ponownym połączeniu</string>
-    <string name="snackbar_server_error">Błąd serwera: %s</string>
     <string name="snackbar_server_unreachable">Serwer nieosiągalny</string>
     <string name="snackbar_connection_timeout">Limit czasu połączenia</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Nic do synchronizacji</string>
@@ -154,7 +152,6 @@
     <string name="settings_activity_log_subtitle">Zobacz, co stało się z Twoimi notatkami i kiedy</string>
     <string name="activity_log_empty_state">Brak aktywności</string>
     <string name="activity_log_share_cd">Udostępnij dziennik</string>
-    <string name="activity_log_share_empty">Nie ma jeszcze nic do udostępnienia</string>
     <string name="activity_log_clear_cd">Wyczyść dziennik</string>
     <string name="activity_log_clear_confirm_title">Wyczyścić dziennik aktywności?</string>
     <string name="activity_log_clear_confirm_message">Spowoduje to usunięcie dziennika tylko na tym urządzeniu. Nie wpływa to na Twoje notatki.</string>
@@ -269,7 +266,6 @@
     <string name="import_dialog_found">Znaleziono %d plików do importu</string>
     <string name="import_button_import">Importuj %d plików</string>
     <string name="import_no_files_found">Nie znaleziono plików do importu</string>
-    <string name="import_summary_title">Wynik importu</string>
     <string name="import_dialog_complete">%1$d zaimportowano, %2$d pominięto, %3$d nie powiodło się</string>
     <string name="import_zero_notes_hint">Nie można było zaimportować żadnych notatek. Plik może być uszkodzony lub w nieobsługiwanym formacie.</string>
     <string name="import_server_info">Skanuje Twój serwer WebDAV w poszukiwaniu plików notatek do importu we wszystkich podfolderach. Pliki JSON z pasującymi identyfikatorami notatek zostaną zsynchronizowane bezpośrednio.</string>

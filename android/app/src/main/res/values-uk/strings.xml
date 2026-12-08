@@ -63,7 +63,6 @@
     <string name="cancel">Скасувати</string>
     <string name="ok">Гаразд</string>
     <string name="snackbar_undo">СКАСУВАТИ</string>
-    <string name="snackbar_deleted_from_server">Видалено із сервера</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d нотатка видалена із сервера</item>
         <item quantity="few">%d нотатки видалено із сервера</item>
@@ -72,7 +71,6 @@
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">Нотаток %1$d з %2$d видалено із сервера</string>
     <string name="snackbar_server_delete_failed">Видалення на сервері невдале</string>
-    <string name="snackbar_server_error">Помилка сервера: %s</string>
     <string name="snackbar_server_unreachable">Сервер недосяжний</string>
     <string name="snackbar_connection_timeout">Час підключення закінчився</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Нема чого синхронізувати</string>
@@ -129,7 +127,6 @@
     <string name="import_dialog_found">Знайдено файли, які можливо імпортувати (кількість: %d)</string>
     <string name="import_button_import">Імпортувати %d файлів</string>
     <string name="import_no_files_found">Не знайдено файлів для імпорту</string>
-    <string name="import_summary_title">Результат Імпорту</string>
     <string name="import_dialog_complete">%1$d імпортовано, %2$d пропущено, %3$d з помилкою</string>
     <string name="import_server_info">Шукає файли нотаток, які можна імпортувати, у всіх підтеках на вашому сервері WebDAV. Файли JSON з відповідним ID нотатки будуть синхронізовані безпосередньо.</string>
     <string name="import_local_info">Виберіть файли .md, .json або .txt безпосередньо із сховища вашого пристрою.</string>

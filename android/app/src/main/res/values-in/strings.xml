@@ -65,14 +65,12 @@
     <string name="cancel">Batal</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">BATALKAN</string>
-    <string name="snackbar_deleted_from_server">Dihapus dari server</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="other">%d catatan dihapus dari server</item>
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">%1$d dari %2$d catatan dihapus dari server</string>
     <string name="snackbar_server_delete_failed">Penghapusan server gagal</string>
     <string name="snackbar_delete_queued_for_sync">Server tidak dapat dijangkau – penghapusan diantrikan untuk sinkronisasi berikutnya</string>
-    <string name="snackbar_server_error">Kesalahan server: %s</string>
     <string name="snackbar_server_unreachable">Server tidak dapat dijangkau</string>
     <string name="snackbar_connection_timeout">Koneksi habis waktu</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Tidak ada yang perlu disinkronisasi</string>
@@ -136,7 +134,6 @@
     <string name="import_dialog_found">%d file yang dapat diimpor ditemukan</string>
     <string name="import_button_import">Impor %d file</string>
     <string name="import_no_files_found">Tidak ada file yang dapat diimpor</string>
-    <string name="import_summary_title">Hasil Impor</string>
     <string name="import_dialog_complete">%1$d diimpor, %2$d dilewati, %3$d gagal</string>
     <string name="import_zero_notes_hint">Tidak ada catatan yang dapat diimpor. File mungkin rusak atau dalam format yang tidak didukung.</string>
     <string name="import_server_info">Memindai server WebDAV Anda untuk file catatan yang dapat diimpor di semua subfolder. File JSON dengan ID catatan yang cocok akan disinkronisasi secara langsung.</string>
@@ -852,7 +849,6 @@
     <string name="settings_activity_log_subtitle">Lihat apa yang terjadi pada catatan Anda dan kapan</string>
     <string name="activity_log_empty_state">Belum ada aktivitas</string>
     <string name="activity_log_share_cd">Bagikan log</string>
-    <string name="activity_log_share_empty">Belum ada yang dibagikan</string>
     <string name="activity_log_clear_cd">Hapus log</string>
     <string name="activity_log_clear_confirm_title">Hapus log aktivitas?</string>
     <string name="activity_log_clear_confirm_message">Ini hanya menghapus log di perangkat ini. Tidak memengaruhi catatan Anda.</string>

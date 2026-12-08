@@ -83,7 +83,6 @@
     <string name="cancel">Annuler</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">ANNULER</string>
-    <string name="snackbar_deleted_from_server">Supprimé du serveur</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d note supprimée du serveur</item>
         <item quantity="many">%d notes supprimées du serveur</item>
@@ -94,7 +93,6 @@
     <string name="snackbar_delete_queued_for_sync">Serveur inaccessible – suppression mise en attente pour la prochaine synchronisation</string>
     <string name="snackbar_folder_removed_from_server">Dossier supprimé du serveur</string>
     <string name="snackbar_folder_sync_queued">Le dossier sera synchronisé une fois reconnecté</string>
-    <string name="snackbar_server_error">Erreur serveur : %s</string>
     <string name="snackbar_server_unreachable">Serveur inaccessible</string>
     <string name="snackbar_connection_timeout">Délai de connexion dépassé</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Rien à synchroniser</string>
@@ -221,7 +219,6 @@
     <string name="import_dialog_found">%d fichiers importables trouvés</string>
     <string name="import_button_import">Importer %d fichiers</string>
     <string name="import_no_files_found">Aucun fichier importable trouvé</string>
-    <string name="import_summary_title">Résultat de l\'importation</string>
     <string name="import_dialog_complete">%1$d importés, %2$d ignorés, %3$d échoués</string>
     <string name="import_zero_notes_hint">Aucune note n\'a pu être importée. Le fichier est peut-être corrompu ou dans un format non pris en charge.</string>
     <string name="import_server_info">Analyse votre serveur WebDAV à la recherche de fichiers de notes importables dans tous les sous-dossiers. Les fichiers JSON avec des identifiants de note correspondants seront directement synchronisés.</string>

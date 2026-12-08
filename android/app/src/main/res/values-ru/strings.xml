@@ -65,11 +65,9 @@
     <string name="cancel">Отменить</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">ОТМЕНИТЬ</string>
-    <string name="snackbar_deleted_from_server">Удалено с сервера</string>
     <string name="snackbar_notes_deleted_from_server_partial">%1$d из %2$d заметок удалено с сервера</string>
     <string name="snackbar_server_delete_failed">Не удалось удалить с сервера</string>
     <string name="snackbar_delete_queued_for_sync">Сервер недоступен – удаление поставлено в очередь для следующей синхронизации</string>
-    <string name="snackbar_server_error">Ошибка сервера: %s</string>
     <string name="snackbar_server_unreachable">Не удалось установить соединение с сервером</string>
     <string name="snackbar_connection_timeout">Время ожидания ответа от сервера истекло</string>
     <string name="snackbar_nothing_to_sync">Нет данных для синхронизации</string>
@@ -131,7 +129,6 @@
     <string name="import_dialog_found">Найдено %d файлов для импорта</string>
     <string name="import_button_import">Импортировать %d файлов</string>
     <string name="import_no_files_found">Файлов для импорта не найдено</string>
-    <string name="import_summary_title">Результат импорта</string>
     <string name="import_dialog_complete">%1$d импортировано, %2$d пропущено, %3$d с ошибкой</string>
     <string name="import_server_info">Сканирует ваш WebDAV сервер на наличие файлов заметок для импорта во всех подпапках. JSON файлы с соответствующими ID заметок будут синхронизированы напрямую.</string>
     <string name="import_local_info">Выберите файлы .md, .json или .txt непосредственно из памяти вашего устройства.</string>
@@ -927,7 +924,6 @@
     <string name="activity_log_title">Журнал активности</string>
     <string name="settings_activity_log_subtitle">Узнайте, что и когда происходило с вашими заметками</string>
     <string name="activity_log_empty_state">Пока нет активности</string>
-    <string name="activity_log_share_empty">Пока нет данных, которыми можно поделиться</string>
     <string name="activity_log_clear_cd">Очистить журнал</string>
     <string name="activity_log_clear_confirm_title">Очистить журнал активности?</string>
     <string name="activity_log_clear_confirm_message">Будет удалён только журнал на этом устройстве. Ваши заметки не будут затронуты.</string>

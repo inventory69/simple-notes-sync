@@ -83,7 +83,6 @@
     <string name="cancel">Cancelar</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">DESFAZER</string>
-    <string name="snackbar_deleted_from_server">Excluído do servidor</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d nota excluída do servidor</item>
         <item quantity="many">%d notas excluídas do servidor</item>
@@ -94,7 +93,6 @@
     <string name="snackbar_delete_queued_for_sync">Servidor inacessível – exclusão colocada na fila para a próxima sincronização</string>
     <string name="snackbar_folder_removed_from_server">Pasta removida do servidor</string>
     <string name="snackbar_folder_sync_queued">A pasta será sincronizada quando a conexão for restabelecida</string>
-    <string name="snackbar_server_error">Erro do servidor: %s</string>
     <string name="snackbar_server_unreachable">Servidor indisponível</string>
     <string name="snackbar_connection_timeout">Tempo limite da conexão</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Nada para sincronizar</string>
@@ -225,7 +223,6 @@
     <string name="import_dialog_found">Foram encontrados %d arquivos importáveis</string>
     <string name="import_button_import">Importar %d arquivos</string>
     <string name="import_no_files_found">Não foram encontrados arquivos importáveis</string>
-    <string name="import_summary_title">Resultado da importação</string>
     <string name="import_dialog_complete">%1$d importados, %2$d ignorados, %3$d com falha</string>
     <string name="import_zero_notes_hint">Não foi possível importar nenhuma nota. O arquivo pode estar corrompido ou em um formato não compatível.</string>
     <string name="import_server_info">Verifica seu servidor WebDAV em busca de arquivos de notas importáveis em todas as subpastas. Os arquivos JSON com IDs de notas correspondentes serão sincronizados diretamente.</string>
@@ -392,7 +389,6 @@
     <string name="settings_activity_log_subtitle">Veja o que aconteceu com suas anotações e quando</string>
     <string name="activity_log_empty_state">Ainda não há atividades</string>
     <string name="activity_log_share_cd">Registro de compartilhamento</string>
-    <string name="activity_log_share_empty">Ainda não há nada para compartilhar</string>
     <string name="activity_log_clear_cd">Limpar registro</string>
     <string name="activity_log_clear_confirm_title">Limpar o registro de atividades?</string>
     <string name="activity_log_clear_confirm_message">Isso apenas exclui o registro deste dispositivo. Não afeta suas anotações.</string>

@@ -95,14 +95,12 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">GERİ AL</string>
-    <string name="snackbar_deleted_from_server">Sunucudan silindi</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d not sunucudan silindi</item>
         <item quantity="other">%d not sunucudan silindi</item>
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">%2$d notun %1$d tanesi sunucudan silindi</string>
     <string name="snackbar_server_delete_failed">Sunucudan silme başarısız</string>
-    <string name="snackbar_server_error">Sunucu hatası: %s</string>
     <string name="snackbar_server_unreachable">Sunucuya ulaşılamıyor</string>
     <string name="snackbar_connection_timeout">Bağlantı zaman aşımı</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Senkronize edilecek bir şey yok</string>
@@ -172,7 +170,6 @@
     <string name="import_dialog_found">%d içe aktarılabilir dosya bulundu</string>
     <string name="import_button_import">%d dosyayı içe aktar</string>
     <string name="import_no_files_found">İçe aktarılabilir dosya bulunamadı</string>
-    <string name="import_summary_title">İçe Aktarma Sonucu</string>
     <string name="import_dialog_complete">%1$d içe aktarıldı, %2$d atlandı, %3$d başarısız</string>
     <string name="import_server_info">WebDAV sunucunuzu tüm alt klasörlerde içe aktarılabilir not dosyaları için tarar. Not kimlikleri eşleşen JSON dosyaları doğrudan senkronize edilir.</string>
     <string name="import_local_info">.md, .json veya .txt dosyalarını doğrudan cihaz depolamanızdan seçin.</string>

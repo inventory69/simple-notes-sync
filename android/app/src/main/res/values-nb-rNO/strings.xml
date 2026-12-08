@@ -65,7 +65,6 @@
     <string name="cancel">Avbryt</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">ANGRE</string>
-    <string name="snackbar_deleted_from_server">Slettet fra tjener</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d notat slettet fra tjener</item>
         <item quantity="other">%d notater slettet fra tjener</item>
@@ -73,7 +72,6 @@
     <string name="snackbar_notes_deleted_from_server_partial">%1$d av %2$d notater slettet fra tjener</string>
     <string name="snackbar_server_delete_failed">Sletting fra tjener mislykket</string>
     <string name="snackbar_delete_queued_for_sync">Kan ikke nå tjener – sletting satt i kø for neste synk</string>
-    <string name="snackbar_server_error">Tjenerfeil: %s</string>
     <string name="snackbar_server_unreachable">Kan ikke koble til tjeneren</string>
     <string name="snackbar_connection_timeout">Tjeneren brukte for lang tid på å svare</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Ingenting å synke</string>
@@ -137,7 +135,6 @@
     <string name="import_dialog_found">%d importerbare filer funnet</string>
     <string name="import_button_import">Importer %d filer</string>
     <string name="import_no_files_found">Ingen importerbare filer ble funnet</string>
-    <string name="import_summary_title">Importeringsresultat</string>
     <string name="import_dialog_complete">%1$d ble importert, %2$d hoppet over, %3$d mislykket</string>
     <string name="import_zero_notes_hint">Ingen notater ble importert. Filen kan være korrupt eller i et format som ikke støttes.</string>
     <string name="import_server_info">Skanner WebDAV-tjeneren din for importerbare notatfiler i alle undermapper. JSON-filer med samsvarende notat-IDer vil bli synket direkte.</string>
@@ -867,7 +864,6 @@
     <string name="settings_activity_log_subtitle">Se hva som skjedde med notatene dine, og når</string>
     <string name="activity_log_empty_state">Ingen aktivitet ennå</string>
     <string name="activity_log_share_cd">Del logg</string>
-    <string name="activity_log_share_empty">Ingenting å dele ennå</string>
     <string name="activity_log_clear_cd">Tøm logg</string>
     <string name="activity_log_clear_confirm_title">Tøm aktivitetsloggen?</string>
     <string name="activity_log_clear_confirm_message">Dette sletter kun loggen på denne enheten. Det påvirker ikke notatene dine.</string>

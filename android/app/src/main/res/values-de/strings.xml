@@ -192,7 +192,6 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">RÜCKGÄNGIG</string>
-    <string name="snackbar_deleted_from_server">Vom Server gelöscht</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d Notiz vom Server gelöscht</item>
         <item quantity="other">%d Notizen vom Server gelöscht</item>
@@ -201,7 +200,6 @@
     <string name="snackbar_server_delete_failed">Server-Löschung fehlgeschlagen</string>
     <string name="snackbar_delete_queued_for_sync">Server nicht erreichbar – Löschung wird beim nächsten Sync ausgeführt</string>
     <string name="snackbar_delete_queued_e2ee">Sync pausiert: Löschung vorgemerkt, bis der Sync wieder läuft</string>
-    <string name="snackbar_server_error">Server-Fehler: %s</string>
     <string name="snackbar_server_unreachable">Keine Verbindung zum Server</string>
     <string name="snackbar_connection_timeout">Der Server hat zu lange nicht geantwortet</string>
     <string name="snackbar_nothing_to_sync">Nichts zu syncen</string>
@@ -254,7 +252,6 @@
     <string name="settings_activity_log_subtitle">Sehen, was mit deinen Notizen passiert ist und wann</string>
     <string name="activity_log_empty_state">Noch keine Aktivität</string>
     <string name="activity_log_share_cd">Protokoll teilen</string>
-    <string name="activity_log_share_empty">Noch nichts zum Teilen</string>
     <string name="activity_log_clear_cd">Protokoll löschen</string>
     <string name="activity_log_clear_confirm_title">Aktivitätsprotokoll löschen?</string>
     <string name="activity_log_clear_confirm_message">Löscht nur das Protokoll auf diesem Gerät. Deine Notizen sind davon nicht betroffen.</string>
@@ -404,7 +401,6 @@
     <string name="import_dialog_found">%d importierbare Dateien gefunden</string>
     <string name="import_button_import">%d Dateien importieren</string>
     <string name="import_no_files_found">Keine importierbaren Dateien gefunden</string>
-    <string name="import_summary_title">Import-Ergebnis</string>
     <string name="import_dialog_complete">%1$d importiert, %2$d übersprungen, %3$d fehlgeschlagen</string>
     <string name="import_zero_notes_hint">Es konnten keine Notizen importiert werden. Die Datei ist möglicherweise beschädigt oder in einem nicht unterstützten Format.</string>
     <string name="import_error_backup_file">Das ist eine Simple-Notes-Backup-Datei. Stelle sie unter Einstellungen \u2192 Backup &amp; Wiederherstellung \u2192 Aus Datei wiederherstellen wieder her.</string>
@@ -780,7 +776,8 @@
     <string name="toggle_filter_row">Filterleiste ein-/ausblenden</string>
     <!-- 🆕 v1.9.0 (F07): Markdown-Vorschau -->
     <string name="editor_toggle_preview">Markdown-Vorschau umschalten</string>
-    <string name="editor_toggle_read_mode">Leseansicht umschalten</string> <!-- 🆕 Issue #156 -->
+    <string name="editor_toggle_read_mode">Leseansicht umschalten</string>
+    <!-- 🆕 Issue #156 -->
     <!-- 🆕 v1.9.0 (F07): Markdown Toolbar -->
     <string name="md_toolbar_bold">Fett</string>
     <string name="md_toolbar_italic">Kursiv</string>

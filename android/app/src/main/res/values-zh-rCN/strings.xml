@@ -94,10 +94,8 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">撤销</string>
-    <string name="snackbar_deleted_from_server">已经从服务器删除</string>
     <string name="snackbar_notes_deleted_from_server_partial">已经从服务器删除 %1$d 个笔记总数 %2$d</string>
     <string name="snackbar_server_delete_failed">服务器删除失败</string>
-    <string name="snackbar_server_error">服务器错误：%s</string>
     <string name="snackbar_server_unreachable">不能连接到服务器</string>
     <string name="snackbar_connection_timeout">服务器花了太长时间来响应</string>
     <string name="snackbar_nothing_to_sync">没有东西要同步</string>
@@ -169,7 +167,6 @@
     <string name="import_dialog_found">找到了 %d 个可导入的文件</string>
     <string name="import_button_import">导入 %d 个文件</string>
     <string name="import_no_files_found">未找到可导入的文件</string>
-    <string name="import_summary_title">导入结果</string>
     <string name="import_dialog_complete">%1$d 已导入，%2$d 已跳过，%3$d 失败了</string>
     <string name="import_server_info">扫描你的 WebDAV 服务器以在所有子文件夹中寻找可导入的笔记文件。有匹配笔记 ID 的 JSON 文件会直接同步。</string>
     <string name="import_local_info">直接从你的设备存储中选择 .md、.json、.txt 文件。</string>
@@ -957,7 +954,6 @@
     <string name="settings_activity_log_subtitle">看你的笔记发生什么事和什么时候发生</string>
     <string name="activity_log_empty_state">还没有活动</string>
     <string name="activity_log_share_cd">分享日志</string>
-    <string name="activity_log_share_empty">还没有东西可以分享</string>
     <string name="activity_log_clear_cd">清除日志</string>
     <string name="activity_log_clear_confirm_title">清除活动日志？</string>
     <string name="activity_log_clear_confirm_message">这个仅删除此设备上的日志。它不影响你的笔记。</string>

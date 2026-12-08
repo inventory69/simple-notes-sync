@@ -36,7 +36,6 @@
     <string name="ok">OK</string>
     <string name="snackbar_undo">Deshacer</string>
     <string name="snackbar_delete_queued_for_sync">Sin conexión al servidor - Se eliminara para la siguiente sincronización</string>
-    <string name="snackbar_server_error">Error del servidor: %s</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Nada por sincronizar</string>
     <string name="sync_error_ssl">Error SSL</string>
     <string name="sync_phase_deleting">Eliminando del servidor…</string>
@@ -61,7 +60,6 @@
     <string name="sync_status_conflict">Conflicto de sincronización detectado</string>
     <string name="sync_status_local_only">Aún sin sincronizar</string>
     <string name="sync_phase_uploading">Subiendo…</string>
-    <string name="snackbar_deleted_from_server">Eliminado del servidor</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">Nota %d eliminada del servidor</item>
         <item quantity="many">%d notas eliminadas del servidor</item>
@@ -125,7 +123,6 @@
     <string name="import_dialog_found">%d archivos para importar encontrados</string>
     <string name="import_button_import">Importar %d archivos</string>
     <string name="import_no_files_found">No se encontraron archivos para importar</string>
-    <string name="import_summary_title">Resultado de importación</string>
     <string name="import_dialog_complete">%1$d importados, %2$d omitidos, %3$d fallados</string>
     <string name="import_zero_notes_hint">No se lograron importar notas. El archivo puede estar corrompido o en un formato sin soporte.</string>
     <string name="settings_markdown">Integración con Markdown Desktop</string>
