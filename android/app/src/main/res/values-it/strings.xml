@@ -196,7 +196,6 @@
     <string name="import_dialog_found">Trovati %d file da importare</string>
     <string name="import_button_import">Importa %d file</string>
     <string name="import_no_files_found">Nessun file da importare trovato</string>
-    <string name="import_summary_title">Risultato importazione</string>
     <string name="import_dialog_complete">%1$d importati, %2$d saltati, %3$d falliti</string>
     <string name="import_zero_notes_hint">Impossibile importare alcuna nota. Il file potrebbe essere corrotto o in un formato non supportato.</string>
     <string name="import_server_info">Scansiona il server WebDAV per file di note importabili in tutte le sottocartelle. i file JSON con stesso note ID saranno sincronizzati direttamente.</string>
