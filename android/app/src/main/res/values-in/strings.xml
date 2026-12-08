@@ -65,7 +65,6 @@
     <string name="cancel">Batal</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">BATALKAN</string>
-    <string name="snackbar_deleted_from_server">Dihapus dari server</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="other">%d catatan dihapus dari server</item>
     </plurals>
