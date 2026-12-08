@@ -72,7 +72,6 @@
     <string name="snackbar_notes_deleted_from_server_partial">%1$d dari %2$d catatan dihapus dari server</string>
     <string name="snackbar_server_delete_failed">Penghapusan server gagal</string>
     <string name="snackbar_delete_queued_for_sync">Server tidak dapat dijangkau – penghapusan diantrikan untuk sinkronisasi berikutnya</string>
-    <string name="snackbar_server_error">Kesalahan server: %s</string>
     <string name="snackbar_server_unreachable">Server tidak dapat dijangkau</string>
     <string name="snackbar_connection_timeout">Koneksi habis waktu</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Tidak ada yang perlu disinkronisasi</string>
