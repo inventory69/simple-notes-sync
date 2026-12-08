@@ -866,7 +866,6 @@
     <string name="settings_activity_log_subtitle">Se hva som skjedde med notatene dine, og når</string>
     <string name="activity_log_empty_state">Ingen aktivitet ennå</string>
     <string name="activity_log_share_cd">Del logg</string>
-    <string name="activity_log_share_empty">Ingenting å dele ennå</string>
     <string name="activity_log_clear_cd">Tøm logg</string>
     <string name="activity_log_clear_confirm_title">Tøm aktivitetsloggen?</string>
     <string name="activity_log_clear_confirm_message">Dette sletter kun loggen på denne enheten. Det påvirker ikke notatene dine.</string>
