@@ -72,7 +72,6 @@
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">Нотаток %1$d з %2$d видалено із сервера</string>
     <string name="snackbar_server_delete_failed">Видалення на сервері невдале</string>
-    <string name="snackbar_server_error">Помилка сервера: %s</string>
     <string name="snackbar_server_unreachable">Сервер недосяжний</string>
     <string name="snackbar_connection_timeout">Час підключення закінчився</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Нема чого синхронізувати</string>
