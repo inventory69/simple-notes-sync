@@ -75,4 +75,11 @@
     <!-- inkrementell pro Patch-Release (zu hohes Regressionsrisiko).-->
     <!-- ═══════════════════════════════════════════════════════════ -->
     <issue id="GradleDependency" severity="ignore" />
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- OldTargetApi: compileSdk 37, targetSdk bewusst noch 36     -->
+    <!-- (seit 3397cf19). Bump auf 37 bringt die Verhaltens-        -->
+    <!-- änderungen von Android 17 und ist eine eigene Aufgabe.     -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <issue id="OldTargetApi" severity="ignore" />
 </lint>
