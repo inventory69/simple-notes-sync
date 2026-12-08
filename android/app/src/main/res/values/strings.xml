@@ -852,6 +852,7 @@
     <string name="contributors_role_code">Code</string>
     <string name="contributors_role_translation">Translations</string>
     <string name="contributors_role_testing">Testing</string>
+    <string name="contributors_role_ideas">Ideas &amp; reports</string>
     <!-- v1.8.0: Post-Update Changelog Dialog -->
     <string name="update_changelog_title">What\'s New</string>
     <string name="update_changelog_dismiss">Got it!</string>

@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.ui.settings.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,16 +46,65 @@ fun SettingsCard(
     groupPosition: GroupPosition = GroupPosition.SINGLE,
     onClick: () -> Unit
 ) {
-    val top = if (groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.FIRST) {
-        GROUP_OUTER_RADIUS
-    } else {
-        GROUP_INNER_RADIUS
+    SettingsGroupCard(groupPosition = groupPosition, modifier = modifier, onClick = onClick) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
+        )
+
+        Spacer(modifier = Modifier.width(18.dp))
+
+        // Content
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (statusText != null) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = statusColor
+                )
+            }
+        }
+
+        // Arrow
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
-    val bottom = if (groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.LAST) {
-        GROUP_OUTER_RADIUS
-    } else {
-        GROUP_INNER_RADIUS
-    }
+}
+
+/**
+ * Eine Karte innerhalb einer Einstellungsgruppe: Ecken und Fugen nach [groupPosition] wie im
+ * Hauptmenü. [onClick] null = nicht anklickbar.
+ */
+@Composable
+fun SettingsGroupCard(
+    groupPosition: GroupPosition,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit
+) {
+    val outerTop = groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.FIRST
+    val outerBottom = groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.LAST
+    val top = if (outerTop) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS
+    val bottom = if (outerBottom) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Card(
         modifier = modifier
@@ -63,11 +113,11 @@ fun SettingsCard(
                 start = 16.dp,
                 end = 16.dp,
                 // 2 dp Fuge in Hintergrundfarbe = Trennlinie innerhalb der Gruppe
-                top = if (groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.FIRST) 4.dp else 2.dp,
-                bottom = if (groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.LAST) 4.dp else 0.dp
+                top = if (outerTop) 4.dp else 2.dp,
+                bottom = if (outerBottom) 4.dp else 0.dp
             )
             .clip(shape)
-            .clickable(onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -77,48 +127,8 @@ fun SettingsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-
-            Spacer(modifier = Modifier.width(18.dp))
-
-            // Content
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (statusText != null) {
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColor
-                    )
-                }
-            }
-
-            // Arrow
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }

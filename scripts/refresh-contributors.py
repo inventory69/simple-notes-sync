@@ -26,11 +26,10 @@ def fetch_code_logins() -> list[str]:
 
 def merge(current: dict, code_logins: list[str]) -> dict:
     """Merge code contributors from GitHub into current JSON, preserving all manual fields."""
-    existing = {c["login"]: c for c in current.get("contributors", [])}
-    for login in code_logins:
-        if login not in existing:
-            existing[login] = {"login": login, "role": "code"}
-    return {"contributors": list(existing.values())}
+    contributors = current.get("contributors", [])
+    known = {c["github"] for c in contributors if "github" in c}
+    new = [{"role": "code", "github": login} for login in code_logins if login not in known]
+    return {"contributors": contributors + new}
 
 
 def main() -> None:
@@ -44,14 +43,15 @@ def main() -> None:
 if __name__ == "__main__":
     # ponytail: assert-based self-check before live run
     test_data = {"contributors": [
-        {"login": "translator1", "role": "translation"},
-        {"login": "coder1", "role": "code", "note": "Maintainer"},
+        {"github": "translator1", "role": "translation"},
+        {"github": "coder1", "role": "code", "note": "Maintainer"},
+        {"name": "weblate-only", "role": "translation"},
     ]}
     merged = merge(test_data, ["coder1", "newcomer"])
-    by_login = {c["login"]: c for c in merged["contributors"]}
+    by_login = {c.get("github", c.get("name")): c for c in merged["contributors"]}
     assert by_login["translator1"]["role"] == "translation", "manual translation role must survive"
     assert by_login["coder1"]["note"] == "Maintainer", "manual note must survive"
     assert by_login["newcomer"]["role"] == "code", "new contributor gets code role"
-    assert len(merged["contributors"]) == 3, "no duplicates"
+    assert len(merged["contributors"]) == 4, "no duplicates, entries without github survive"
     print("Self-check passed — running update…")
     main()
