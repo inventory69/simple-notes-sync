@@ -800,7 +800,6 @@
     <string name="settings_activity_log_subtitle">Controlla cosa è successo alle tue note e quando</string>
     <string name="activity_log_empty_state">Nessuna attività</string>
     <string name="activity_log_share_cd">Condividi log</string>
-    <string name="activity_log_share_empty">Niente da condividere</string>
     <string name="activity_log_clear_cd">Elimina log</string>
     <string name="activity_log_clear_confirm_title">Eliminare l\'attività dei log?</string>
     <string name="activity_log_clear_confirm_message">Eliminerà solo i log su questo dispositivo. Non modifica le tue note.</string>
