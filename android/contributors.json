@@ -1,61 +1,39 @@
 {
   "contributors": [
-    {
-      "login": "inventory69",
-      "role": "code",
-      "note": "Maintainer"
-    },
-    {
-      "login": "afoni95",
-      "role": "testing"
-    },
-    {
-      "login": "WuTangWilli",
-      "role": "testing"
-    },
-    {
-      "login": "infosundtips",
-      "role": "testing"
-    },
-    {
-      "login": "heretic43",
-      "role": "translation"
-    },
-    {
-      "login": "FromKaniv",
-      "role": "translation"
-    },
-    {
-      "login": "SilentCoderHere",
-      "role": "translation"
-    },
-    {
-      "login": "arifpedia",
-      "role": "translation"
-    },
-    {
-      "login": "italianhanno",
-      "role": "translation"
-    },
-    {
-      "login": "xdpirate",
-      "role": "translation"
-    },
-    {
-      "login": "PONYATIN",
-      "role": "translation"
-    },
-    {
-      "login": "PaikLC",
-      "role": "translation"
-    },
-    {
-      "login": "ksuheyl",
-      "role": "translation"
-    },
-    {
-      "login": "Kiimby",
-      "role": "translation"
-    }
+    { "role": "code", "github": "inventory69", "note": "Maintainer" },
+    { "role": "code", "github": "pljones" },
+    { "role": "code", "github": "Wuts0n" },
+    { "role": "code", "name": "MrsMinchen" },
+
+    { "role": "translation", "github": "heretic43", "languages": ["zh-Hans"] },
+    { "role": "translation", "weblate": "hamburger2048", "languages": ["zh-Hans"] },
+    { "role": "translation", "github": "nothing-fr", "languages": ["fr"] },
+    { "role": "translation", "name": "carotte31", "languages": ["fr"] },
+    { "role": "translation", "weblate": "Jeannot", "name": "Jean-Pierre", "languages": ["it"] },
+    { "role": "translation", "name": "GVE", "languages": ["it"] },
+    { "role": "translation", "github": "redenfire", "languages": ["it"] },
+    { "role": "translation", "github": "arifpedia", "languages": ["id"] },
+    { "role": "translation", "github": "xdpirate", "languages": ["no"] },
+    { "role": "translation", "github": "ldvk0", "languages": ["pl"] },
+    { "role": "translation", "github": "PONYATIN", "languages": ["ru"] },
+    { "role": "translation", "github": "disfated", "languages": ["ru"] },
+    { "role": "translation", "github": "PaikLC", "languages": ["es"] },
+    { "role": "translation", "github": "Kiimby", "languages": ["es"] },
+    { "role": "translation", "github": "ksuheyl", "languages": ["tr"] },
+    { "role": "translation", "github": "FromKaniv", "languages": ["uk"] },
+    { "role": "translation", "github": "draskold", "languages": ["uk"] },
+    { "role": "translation", "github": "SilentCoderHere", "languages": ["hi"] },
+    { "role": "translation", "github": "quintenko", "languages": ["nl"] },
+    { "role": "translation", "github": "py-rafasx", "languages": ["pt-BR"] },
+    { "role": "translation", "github": "lotfixyz", "languages": ["fa"] },
+    { "role": "translation", "weblate": "jrthwlate", "name": "Priit Jõerüüt", "languages": ["et"] },
+
+    { "role": "testing", "github": "afoni95" },
+    { "role": "testing", "github": "WuTangWilli" },
+    { "role": "testing", "github": "infosundtips" },
+
+    { "role": "ideas", "github": "lincomax" },
+    { "role": "ideas", "github": "isawaway" },
+    { "role": "ideas", "name": "freemen" }
   ]
 }
