@@ -60,7 +60,6 @@
     <string name="sync_status_conflict">Conflicto de sincronización detectado</string>
     <string name="sync_status_local_only">Aún sin sincronizar</string>
     <string name="sync_phase_uploading">Subiendo…</string>
-    <string name="snackbar_deleted_from_server">Eliminado del servidor</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">Nota %d eliminada del servidor</item>
         <item quantity="many">%d notas eliminadas del servidor</item>
