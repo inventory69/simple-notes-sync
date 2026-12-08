@@ -217,7 +217,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
 
             if (BuildConfig.DEBUG) {
-                Logger.d(TAG, "📍 Step 4: Checking server reachability (cheap TCP pre-check)")
+                Logger.d(TAG, "📍 Step 4: Checking server reachability (HTTP HEAD pre-check)")
             }
 
             // ⭐ KRITISCH: Server-Erreichbarkeits-Check VOR Sync

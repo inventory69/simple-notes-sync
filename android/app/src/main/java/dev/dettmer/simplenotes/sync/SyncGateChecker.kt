@@ -40,7 +40,7 @@ class SyncGateChecker(
             // probe can select a different address from OkHttp and reject an otherwise reachable host.
             // 🆕 v2.21.0: probeClient trägt Pin und Connection: close, wie Statuskarte und Zertifikatsabruf.
             val request = Request.Builder().url(serverUrl).head().build()
-            Logger.d(TAG, "🔍 Checking server reachability: ${request.url.host}:${request.url.port}")
+            Logger.d(TAG, "🔍 Checking server reachability: ${request.url.redact()}")
             val code = TrustedCertificate.probeClient(prefs, serverUrl).newCall(request).execute().use { it.code }
             // Any HTTP response code (incl. 401, 403) proves HTTP capability
             if (code > 0) {
@@ -53,10 +53,10 @@ class SyncGateChecker(
         } catch (e: Exception) {
             val kind = SyncExceptionMapper.sslKind(e)
             if (kind != null) {
-                Logger.e(TAG, "Server answered but TLS validation failed ($kind)", e)
+                Logger.d(TAG, "⚠️ Server answered, TLS failed ($kind): $e")
                 Reachability.TlsError(kind)
             } else {
-                Logger.e(TAG, "Server reachability check failed", e)
+                Logger.d(TAG, "❌ Server not reachable: $e")
                 Reachability.Unreachable
             }
         }
