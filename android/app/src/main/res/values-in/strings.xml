@@ -135,7 +135,6 @@
     <string name="import_dialog_found">%d file yang dapat diimpor ditemukan</string>
     <string name="import_button_import">Impor %d file</string>
     <string name="import_no_files_found">Tidak ada file yang dapat diimpor</string>
-    <string name="import_summary_title">Hasil Impor</string>
     <string name="import_dialog_complete">%1$d diimpor, %2$d dilewati, %3$d gagal</string>
     <string name="import_zero_notes_hint">Tidak ada catatan yang dapat diimpor. File mungkin rusak atau dalam format yang tidak didukung.</string>
     <string name="import_server_info">Memindai server WebDAV Anda untuk file catatan yang dapat diimpor di semua subfolder. File JSON dengan ID catatan yang cocok akan disinkronisasi secara langsung.</string>
