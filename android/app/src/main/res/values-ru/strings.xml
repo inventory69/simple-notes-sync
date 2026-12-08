@@ -69,7 +69,6 @@
     <string name="snackbar_notes_deleted_from_server_partial">%1$d из %2$d заметок удалено с сервера</string>
     <string name="snackbar_server_delete_failed">Не удалось удалить с сервера</string>
     <string name="snackbar_delete_queued_for_sync">Сервер недоступен – удаление поставлено в очередь для следующей синхронизации</string>
-    <string name="snackbar_server_error">Ошибка сервера: %s</string>
     <string name="snackbar_server_unreachable">Не удалось установить соединение с сервером</string>
     <string name="snackbar_connection_timeout">Время ожидания ответа от сервера истекло</string>
     <string name="snackbar_nothing_to_sync">Нет данных для синхронизации</string>
