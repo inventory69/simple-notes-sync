@@ -94,7 +94,6 @@
     <string name="snackbar_delete_queued_for_sync">Serveur inaccessible – suppression mise en attente pour la prochaine synchronisation</string>
     <string name="snackbar_folder_removed_from_server">Dossier supprimé du serveur</string>
     <string name="snackbar_folder_sync_queued">Le dossier sera synchronisé une fois reconnecté</string>
-    <string name="snackbar_server_error">Erreur serveur : %s</string>
     <string name="snackbar_server_unreachable">Serveur inaccessible</string>
     <string name="snackbar_connection_timeout">Délai de connexion dépassé</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Rien à synchroniser</string>
