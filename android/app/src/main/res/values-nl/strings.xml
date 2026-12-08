@@ -63,7 +63,6 @@
         <item quantity="other">%d notities verwijderd van server</item>
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">%1$d van %2$d notities verwijderd van server</string>
-    <string name="snackbar_server_error">Server error: %s</string>
     <string name="snackbar_server_unreachable">Server niet bereikbaar</string>
     <string name="snackbar_connection_timeout">Verbinding time-out</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Niets om te synchroniseren</string>
