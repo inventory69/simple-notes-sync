@@ -36,7 +36,6 @@
     <string name="ok">OK</string>
     <string name="snackbar_undo">Deshacer</string>
     <string name="snackbar_delete_queued_for_sync">Sin conexión al servidor - Se eliminara para la siguiente sincronización</string>
-    <string name="snackbar_server_error">Error del servidor: %s</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Nada por sincronizar</string>
     <string name="sync_error_ssl">Error SSL</string>
     <string name="sync_phase_deleting">Eliminando del servidor…</string>
