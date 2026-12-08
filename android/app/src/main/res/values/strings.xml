@@ -255,7 +255,6 @@
     <string name="settings_activity_log_subtitle">See what happened to your notes and when</string>
     <string name="activity_log_empty_state">No activity yet</string>
     <string name="activity_log_share_cd">Share log</string>
-    <string name="activity_log_share_empty">Nothing to share yet</string>
     <string name="activity_log_clear_cd">Clear log</string>
     <string name="activity_log_clear_confirm_title">Clear activity log?</string>
     <string name="activity_log_clear_confirm_message">This only deletes the log on this device. It does not affect your notes.</string>
