@@ -73,7 +73,6 @@
     <string name="snackbar_notes_deleted_from_server_partial">%1$d av %2$d notater slettet fra tjener</string>
     <string name="snackbar_server_delete_failed">Sletting fra tjener mislykket</string>
     <string name="snackbar_delete_queued_for_sync">Kan ikke nå tjener – sletting satt i kø for neste synk</string>
-    <string name="snackbar_server_error">Tjenerfeil: %s</string>
     <string name="snackbar_server_unreachable">Kan ikke koble til tjeneren</string>
     <string name="snackbar_connection_timeout">Tjeneren brukte for lang tid på å svare</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Ingenting å synke</string>
