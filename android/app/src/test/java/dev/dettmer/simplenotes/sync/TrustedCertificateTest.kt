@@ -109,11 +109,12 @@ class TrustedCertificateTest {
 
     @Test fun `gate check reports TlsError without pin and Reachable with it`() = runTest {
         val gate = SyncGateChecker(context, prefs, UnconfinedTestDispatcher(testScheduler))
-        server.enqueue(MockResponse())
+        // Kein enqueue: Der abgelehnte Handshake verbraucht keine Antwort, sonst bekäme der zweite Check sie statt der 401
         assertEquals(Reachability.TlsError(SslKind.UNTRUSTED), gate.checkReachability())
 
         TrustedCertificate.trust(prefs, url, TrustedCertificate.fingerprint(serverCert.certificate))
-        server.enqueue(MockResponse())
+        // An unauthenticated WebDAV endpoint commonly answers 401; that still proves reachability.
+        server.enqueue(MockResponse().setResponseCode(401))
         assertEquals(Reachability.Reachable, gate.checkReachability())
     }
 
