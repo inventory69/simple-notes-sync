@@ -153,7 +153,6 @@
     <string name="settings_activity_log_subtitle">Zobacz, co stało się z Twoimi notatkami i kiedy</string>
     <string name="activity_log_empty_state">Brak aktywności</string>
     <string name="activity_log_share_cd">Udostępnij dziennik</string>
-    <string name="activity_log_share_empty">Nie ma jeszcze nic do udostępnienia</string>
     <string name="activity_log_clear_cd">Wyczyść dziennik</string>
     <string name="activity_log_clear_confirm_title">Wyczyścić dziennik aktywności?</string>
     <string name="activity_log_clear_confirm_message">Spowoduje to usunięcie dziennika tylko na tym urządzeniu. Nie wpływa to na Twoje notatki.</string>
