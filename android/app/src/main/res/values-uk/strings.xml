@@ -63,7 +63,6 @@
     <string name="cancel">Скасувати</string>
     <string name="ok">Гаразд</string>
     <string name="snackbar_undo">СКАСУВАТИ</string>
-    <string name="snackbar_deleted_from_server">Видалено із сервера</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d нотатка видалена із сервера</item>
         <item quantity="few">%d нотатки видалено із сервера</item>
