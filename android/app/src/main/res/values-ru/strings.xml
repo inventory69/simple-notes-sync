@@ -130,7 +130,6 @@
     <string name="import_dialog_found">Найдено %d файлов для импорта</string>
     <string name="import_button_import">Импортировать %d файлов</string>
     <string name="import_no_files_found">Файлов для импорта не найдено</string>
-    <string name="import_summary_title">Результат импорта</string>
     <string name="import_dialog_complete">%1$d импортировано, %2$d пропущено, %3$d с ошибкой</string>
     <string name="import_server_info">Сканирует ваш WebDAV сервер на наличие файлов заметок для импорта во всех подпапках. JSON файлы с соответствующими ID заметок будут синхронизированы напрямую.</string>
     <string name="import_local_info">Выберите файлы .md, .json или .txt непосредственно из памяти вашего устройства.</string>
