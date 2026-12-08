@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +139,11 @@ fun MarkdownPreview(
     // abfragbar; das Kontextmenü baut seine Einträge aber bei jeder Änderung neu, und „Kopieren“ steht nur bei
     // Auswahl darin. appendTextContextMenuComponents läuft vor den Filtern jedes Neuaufbaus.
     val hasSelection = remember { AtomicBoolean(false) }
+    // E10 Stufe 2: Oberkante je Block im Inhalt (NaN = nicht gezeichnet, z. B. Folgebild einer Reihe),
+    // am Ende die Unterkante des letzten. Der Editor findet den getippten Block so im Quelltext wieder.
+    // Dazu das Ende des Inhalts (= Oberkante des Abstands danach), damit der Abstand den Anteil nicht verzerrt.
+    val blockTops = remember(blocks) { FloatArray(blocks.size + 1) { Float.NaN } }
+    val blockBottoms = remember(blocks) { FloatArray(blocks.size) { Float.NaN } }
     val tapModifier = if (onTextTap != null) {
         Modifier
             .appendTextContextMenuComponents { hasSelection.set(false) }
@@ -148,7 +155,8 @@ fun MarkdownPreview(
                 // x ohne den Spaltenrand: das Feld im Bearbeiten-Modus misst ab Textanfang (sonst ein Zeichen daneben).
                 detectTapGestures { pos ->
                     if (!hasSelection.get()) {
-                        currentOnTextTap?.invoke(TapAnchor(pos.x - Dimensions.SpacingSmall.toPx(), pos.y, scrollState.value + pos.y))
+                        val x = pos.x - Dimensions.SpacingSmall.toPx()
+                        currentOnTextTap?.invoke(TapAnchor.at(x, pos.y, scrollState.value, blockTops, blockBottoms))
                     }
                 }
             }
@@ -165,6 +173,10 @@ fun MarkdownPreview(
         ) {
             var i = 0
             while (i < blocks.size) {
+                // Unsichtbarer Marker: merkt sich die Oberkante des folgenden Blocks.
+                val index = i
+                if (onTextTap != null) Spacer(Modifier.onPlaced { blockTops[index] = it.positionInParent().y })
+                val blockEnd = if (onTextTap != null) Modifier.onPlaced { blockBottoms[index] = it.positionInParent().y } else Modifier
                 val rowLength = MarkdownEngine.imageRowLength(blocks, i)
                 if (rowLength > 0) {
                     ImageRowBlock(
@@ -172,14 +184,14 @@ fun MarkdownPreview(
                         onTap = { viewerAsset = it.assetName },
                         onLongPress = onImageTokensChange?.let { _ -> { image: MarkdownBlock.Image -> menuTarget = image } }
                     )
-                    Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                    Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     i += rowLength
                     continue
                 }
                 when (val block = blocks[i]) {
                     is MarkdownBlock.Heading -> {
                         HeadingBlock(block, compactHeaders)
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingLarge).then(blockEnd))
                     }
 
                     is MarkdownBlock.Paragraph -> {
@@ -190,27 +202,27 @@ fun MarkdownPreview(
                             onImageTap = { viewerAsset = it },
                             onImageLongPress = onImageTokensChange?.let { { image -> menuTarget = image } }
                         )
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
                     is MarkdownBlock.TaskList -> {
                         TaskListBlock(block, bodyStyle)
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
                     is MarkdownBlock.UnorderedList -> {
                         UnorderedListBlock(block, bodyStyle)
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
                     is MarkdownBlock.CodeBlock -> {
                         CodeBlockSurface(block)
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
                     is MarkdownBlock.Table -> {
                         TableBlock(block, bodyStyle)
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
                     MarkdownBlock.HorizontalRule -> {
@@ -235,11 +247,12 @@ fun MarkdownPreview(
                             onTap = { viewerAsset = it.assetName },
                             onLongPress = onImageTokensChange?.let { _ -> { image: MarkdownBlock.Image -> menuTarget = image } }
                         )
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
                 }
                 i++
             }
+            if (onTextTap != null) Spacer(Modifier.onPlaced { blockTops[blocks.size] = it.positionInParent().y })
         }
     }
 
@@ -1043,8 +1056,33 @@ internal fun markdownInlineToHtml(text: String): String = buildString {
 
 /**
  * UI-Beta (E10): Tippstelle im Lesemodus. [x]/[viewportY] im sichtbaren Bereich, [contentY] ab Textanfang.
- * Weil Lesen und Bearbeiten an derselben Stelle beginnen (E2), trifft dieselbe Höhe im Quelltext ungefähr
- * dieselbe Zeile; Tabellen und Bilder sind gerendert höher als ihre Quelle, darunter driftet es.
+ * [block] ist der getippte Block aus [MarkdownEngine.parse] (-1 = unbekannt), [blockFraction] die Höhe
+ * darin (0 oben, 1 unten). Der Editor setzt den Cursor anteilig in die Quellzeilen dieses Blocks, denn
+ * gerendert sind Tabellen, Bilder und Überschriften anders hoch als ihr Quelltext.
  */
 @Immutable
-data class TapAnchor(val x: Float, val viewportY: Float, val contentY: Float)
+data class TapAnchor(
+    val x: Float,
+    val viewportY: Float,
+    val contentY: Float,
+    val block: Int = -1,
+    val blockFraction: Float = 0f
+) {
+    companion object {
+        /**
+         * Tipp bei [viewportY] und Scroll [scroll]; [tops] und [bottoms] wie in MarkdownPreview gemessen
+         * (Unterkante ohne Abstand, NaN = Block ohne eigenen Abstand). Ungemessen ohne Block.
+         */
+        fun at(x: Float, viewportY: Float, scroll: Int, tops: FloatArray, bottoms: FloatArray): TapAnchor {
+            val contentY = scroll + viewportY
+            val plain = TapAnchor(x, viewportY, contentY)
+            val block = (tops.size - 2 downTo 0).firstOrNull { !tops[it].isNaN() && tops[it] <= contentY } ?: return plain
+            val bottom = bottoms[block].takeUnless(Float::isNaN)
+                ?: (block + 1 until tops.size).firstNotNullOfOrNull { tops[it].takeUnless(Float::isNaN) }
+                ?: return plain
+            val height = bottom - tops[block]
+            val fraction = if (height > 0f) ((contentY - tops[block]) / height).coerceIn(0f, 1f) else 0f
+            return plain.copy(block = block, blockFraction = fraction)
+        }
+    }
+}

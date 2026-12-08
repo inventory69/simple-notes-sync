@@ -36,6 +36,13 @@ class LayoutBreaksTest {
         assertEquals(0, toSourceOffset(text, 0))
     }
 
+    @Test fun `stored offsets map to the display and back`() {
+        val text = "x".repeat(3_000) + "\n- [ ] Aufgabe"
+        for (offset in listOf(0, 999, 1_000, 1_001, 2_500, 3_000, text.length)) {
+            assertEquals(offset, toSourceOffset(text, toDisplayOffset(text, offset)))
+        }
+    }
+
     @Test fun `styles keep covering their own text`() {
         val styled = buildAnnotatedString {
             append("x".repeat(1_500))
