@@ -95,7 +95,6 @@
     <!-- SNACKBAR MESSAGES             -->
     <!-- ============================= -->
     <string name="snackbar_undo">GERİ AL</string>
-    <string name="snackbar_deleted_from_server">Sunucudan silindi</string>
     <plurals name="snackbar_notes_deleted_from_server">
         <item quantity="one">%d not sunucudan silindi</item>
         <item quantity="other">%d not sunucudan silindi</item>
