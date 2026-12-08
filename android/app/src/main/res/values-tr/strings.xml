@@ -102,7 +102,6 @@
     </plurals>
     <string name="snackbar_notes_deleted_from_server_partial">%2$d notun %1$d tanesi sunucudan silindi</string>
     <string name="snackbar_server_delete_failed">Sunucudan silme başarısız</string>
-    <string name="snackbar_server_error">Sunucu hatası: %s</string>
     <string name="snackbar_server_unreachable">Sunucuya ulaşılamıyor</string>
     <string name="snackbar_connection_timeout">Bağlantı zaman aşımı</string>
     <string name="snackbar_nothing_to_sync">ℹ️ Senkronize edilecek bir şey yok</string>
