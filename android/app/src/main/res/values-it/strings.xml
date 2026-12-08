@@ -74,7 +74,6 @@
     <string name="snackbar_notes_deleted_from_server_partial">%1$d di %2$d note sono state eliminate dal server</string>
     <string name="snackbar_server_delete_failed">Eliminazione dal server non riuscita</string>
     <string name="snackbar_delete_queued_for_sync">Server non raggiungibile - verrà eliminato alla prossima sincronizzazione</string>
-    <string name="snackbar_server_error">Errore del server: %s</string>
     <string name="snackbar_server_unreachable">Connessione al server non riuscita</string>
     <string name="snackbar_connection_timeout">Risposta del server troppo lenta</string>
     <string name="snackbar_nothing_to_sync">Niente da sincronizzare</string>
