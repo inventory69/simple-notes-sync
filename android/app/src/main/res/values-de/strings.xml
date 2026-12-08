@@ -201,7 +201,6 @@
     <string name="snackbar_server_delete_failed">Server-Löschung fehlgeschlagen</string>
     <string name="snackbar_delete_queued_for_sync">Server nicht erreichbar – Löschung wird beim nächsten Sync ausgeführt</string>
     <string name="snackbar_delete_queued_e2ee">Sync pausiert: Löschung vorgemerkt, bis der Sync wieder läuft</string>
-    <string name="snackbar_server_error">Server-Fehler: %s</string>
     <string name="snackbar_server_unreachable">Keine Verbindung zum Server</string>
     <string name="snackbar_connection_timeout">Der Server hat zu lange nicht geantwortet</string>
     <string name="snackbar_nothing_to_sync">Nichts zu syncen</string>
@@ -780,7 +779,8 @@
     <string name="toggle_filter_row">Filterleiste ein-/ausblenden</string>
     <!-- 🆕 v1.9.0 (F07): Markdown-Vorschau -->
     <string name="editor_toggle_preview">Markdown-Vorschau umschalten</string>
-    <string name="editor_toggle_read_mode">Leseansicht umschalten</string> <!-- 🆕 Issue #156 -->
+    <string name="editor_toggle_read_mode">Leseansicht umschalten</string>
+    <!-- 🆕 Issue #156 -->
     <!-- 🆕 v1.9.0 (F07): Markdown Toolbar -->
     <string name="md_toolbar_bold">Fett</string>
     <string name="md_toolbar_italic">Kursiv</string>
