@@ -182,6 +182,12 @@ fun SettingsHint(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** S1/S3: Gruppenname links über der Gruppen-Karte, auf Höhe der Symbole. */
+@Composable
+fun GroupHeader(text: String) {
+    SettingsSectionHeader(modifier = Modifier.padding(start = 18.dp, top = 8.dp), text = text)
+}
+
 /**
  * Section header text
  */

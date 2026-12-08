@@ -31,10 +31,10 @@ import com.google.gson.Gson
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Contributor
 import dev.dettmer.simplenotes.models.ContributorsFile
+import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionHeader
 import java.util.Locale
 
 private val ROLES = listOf(
@@ -70,13 +70,7 @@ fun ContributorsScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             groups.forEach { (titleRes, entries) ->
-                item {
-                    // wie GroupHeader im Hauptmenü
-                    SettingsSectionHeader(
-                        modifier = Modifier.padding(start = 18.dp, top = 8.dp),
-                        text = stringResource(titleRes)
-                    )
-                }
+                item { GroupHeader(stringResource(titleRes)) }
                 itemsIndexed(entries) { index, entry ->
                     ContributorRow(entry, positionOf(index, entries.size))
                 }
