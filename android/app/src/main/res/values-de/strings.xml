@@ -253,7 +253,6 @@
     <string name="settings_activity_log_subtitle">Sehen, was mit deinen Notizen passiert ist und wann</string>
     <string name="activity_log_empty_state">Noch keine Aktivität</string>
     <string name="activity_log_share_cd">Protokoll teilen</string>
-    <string name="activity_log_share_empty">Noch nichts zum Teilen</string>
     <string name="activity_log_clear_cd">Protokoll löschen</string>
     <string name="activity_log_clear_confirm_title">Aktivitätsprotokoll löschen?</string>
     <string name="activity_log_clear_confirm_message">Löscht nur das Protokoll auf diesem Gerät. Deine Notizen sind davon nicht betroffen.</string>
