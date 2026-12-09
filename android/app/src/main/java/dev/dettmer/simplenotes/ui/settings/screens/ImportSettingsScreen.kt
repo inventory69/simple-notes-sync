@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,12 +21,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,14 +52,13 @@ import dev.dettmer.simplenotes.noteimport.NotesImportWizard
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.BackupProgressCard
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
-import dev.dettmer.simplenotes.ui.settings.components.SettingsButton
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
-import dev.dettmer.simplenotes.ui.settings.components.SettingsInfoCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsOutlinedButton
+import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
 import dev.dettmer.simplenotes.ui.settings.keepimport.KeepImportHost
 import kotlinx.coroutines.launch
 
@@ -109,20 +114,14 @@ fun ImportSettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Globale Info-Card
-            SettingsInfoCard(text = stringResource(R.string.import_info_text))
-
             // Fortschrittsanzeige während Import
             if (isImporting) {
                 BackupProgressCard(
                     statusText = stringResource(R.string.import_dialog_scanning)
                 )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             WebDavImportSection(
                 isServerConfigured = isServerConfigured,
@@ -186,8 +185,6 @@ fun ImportSettingsScreen(
             importSummary?.let { summary ->
                 ImportSummarySection(summary = summary)
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
@@ -227,32 +224,47 @@ private fun WebDavImportSection(
     onCancelScan: () -> Unit,
     onImportSelected: () -> Unit
 ) {
-    SettingsSectionCard(title = stringResource(R.string.import_section_server)) {
-        SettingsHint(text = stringResource(R.string.import_server_info))
-        SettingsButton(
-            text = stringResource(R.string.settings_import_from_server),
-            onClick = onScanClick,
-            enabled = !isScanning && !isImporting && isServerConfigured,
-            isLoading = isScanning,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-        if (!isServerConfigured) {
-            SettingsHint(text = stringResource(R.string.settings_sync_offline_mode))
+    SettingsGroup(
+        title = stringResource(R.string.import_section_server),
+        rows = buildList {
+            add { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.CloudSync,
+                    title = stringResource(R.string.settings_import_from_server),
+                    subtitle = if (isServerConfigured) {
+                        stringResource(R.string.import_server_info)
+                    } else {
+                        stringResource(R.string.settings_sync_offline_mode)
+                    },
+                    groupPosition = pos,
+                    enabled = !isScanning && !isImporting && isServerConfigured,
+                    onClick = onScanClick,
+                    trailing = {
+                        if (isScanning) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                )
+            }
+            if (showScanResults && scanResults.isNotEmpty()) {
+                add { pos ->
+                    SettingsGroupCard(groupPosition = pos, contentPadding = PaddingValues(bottom = 12.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            ScanResultsContent(
+                                scanResults = scanResults,
+                                selectedCandidates = selectedCandidates,
+                                conflictStrategy = conflictStrategy,
+                                onStrategyChange = onStrategyChange,
+                                onSelectAll = onSelectAll,
+                                onDeselectAll = onDeselectAll,
+                                onSelectionChange = onSelectionChange,
+                                onCancelScan = onCancelScan,
+                                onImportSelected = onImportSelected
+                            )
+                        }
+                    }
+                }
+            }
         }
-        if (showScanResults && scanResults.isNotEmpty()) {
-            ScanResultsContent(
-                scanResults = scanResults,
-                selectedCandidates = selectedCandidates,
-                conflictStrategy = conflictStrategy,
-                onStrategyChange = onStrategyChange,
-                onSelectAll = onSelectAll,
-                onDeselectAll = onDeselectAll,
-                onSelectionChange = onSelectionChange,
-                onCancelScan = onCancelScan,
-                onImportSelected = onImportSelected
-            )
-        }
-    }
+    )
 }
 
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
@@ -336,17 +348,12 @@ private fun ScanResultsContent(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
-        SettingsOutlinedButton(
-            text = stringResource(R.string.import_cancel),
-            onClick = onCancelScan,
-            modifier = Modifier.weight(1f)
-        )
-        SettingsButton(
-            text = stringResource(R.string.import_button_import, selectedCandidates.size),
-            onClick = onImportSelected,
-            enabled = selectedCandidates.isNotEmpty(),
-            modifier = Modifier.weight(1f)
-        )
+        OutlinedButton(onClick = onCancelScan, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.import_cancel))
+        }
+        Button(onClick = onImportSelected, enabled = selectedCandidates.isNotEmpty(), modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.import_button_import, selectedCandidates.size))
+        }
     }
 }
 
@@ -355,15 +362,22 @@ private fun LocalImportSection(
     isImporting: Boolean,
     onPickFiles: () -> Unit
 ) {
-    SettingsSectionCard(title = stringResource(R.string.import_section_local)) {
-        SettingsHint(text = stringResource(R.string.import_local_info))
-        SettingsButton(
-            text = stringResource(R.string.settings_import_from_file),
-            onClick = onPickFiles,
-            enabled = !isImporting,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-    }
+    SettingsGroup(
+        title = stringResource(R.string.import_section_local),
+        rows = listOf<GroupRow>(
+            { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.FolderOpen,
+                    title = stringResource(R.string.settings_import_from_file),
+                    subtitle = stringResource(R.string.import_local_info),
+                    groupPosition = pos,
+                    enabled = !isImporting,
+                    onClick = onPickFiles
+                )
+            }
+        ),
+        footer = stringResource(R.string.import_info_text)
+    )
 }
 
 @Composable

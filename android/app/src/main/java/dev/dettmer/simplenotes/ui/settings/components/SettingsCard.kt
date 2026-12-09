@@ -82,13 +82,13 @@ fun SettingsCard(
         // Content
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
+                text = title.withoutLeadingEmoji(),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             if (subtitle != null) {
                 Text(
-                    text = subtitle,
+                    text = subtitle.withoutLeadingEmoji(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -97,7 +97,7 @@ fun SettingsCard(
             }
             if (statusText != null) {
                 Text(
-                    text = statusText,
+                    text = statusText.withoutLeadingEmoji(),
                     style = MaterialTheme.typography.bodySmall,
                     color = statusColor
                 )
@@ -123,13 +123,15 @@ fun SettingsCard(
 
 /**
  * Eine Karte innerhalb einer Einstellungsgruppe: Ecken und Fugen nach [groupPosition] wie im
- * Hauptmenü. [onClick] null = nicht anklickbar.
+ * Hauptmenü. [onClick] null = nicht anklickbar; [enabled] false = anklickbar gemeldet, aber gesperrt
+ * (TalkBack sagt „deaktiviert“).
  */
 @Composable
 fun SettingsGroupCard(
     groupPosition: GroupPosition,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     contentPadding: PaddingValues = ROW_PADDING,
     content: @Composable RowScope.() -> Unit
 ) {
@@ -148,7 +150,7 @@ fun SettingsGroupCard(
             // 2 dp Fuge in Hintergrundfarbe = Trennlinie innerhalb der Gruppe
             .padding(start = 16.dp, end = 16.dp, top = gapTop, bottom = gapBottom)
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -268,6 +270,27 @@ fun SettingsPickerCard(
     }
 }
 
+/**
+ * Aktion als Gruppenzeile (Backup erstellen, Logs teilen, …): ohne Pfeil, weil sie nichts öffnet.
+ * [danger] färbt Symbol und Titel rot, [trailing] steht rechts (Spinner, Status).
+ */
+@Composable
+fun SettingsActionCard(
+    icon: ImageVector,
+    title: String,
+    groupPosition: GroupPosition,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    SettingsGroupCard(groupPosition = groupPosition, onClick = onClick, enabled = enabled) {
+        EntryText(icon, title, subtitle, enabled, subtitleMaxLines = Int.MAX_VALUE, danger = danger)
+        trailing()
+    }
+}
+
 /** Symbol + Titel/Untertitel einer Gruppenzeile, nimmt die Restbreite. */
 @Composable
 fun RowScope.EntryText(
@@ -276,27 +299,30 @@ fun RowScope.EntryText(
     subtitle: String? = null,
     enabled: Boolean = true,
     subtitleMaxLines: Int = SUMMARY_MAX_LINES,
-    titleMaxLines: Int = Int.MAX_VALUE
+    titleMaxLines: Int = Int.MAX_VALUE,
+    danger: Boolean = false
 ) {
     val alpha = if (enabled) 1f else DISABLED_ALPHA
+    val accent = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+        tint = accent.copy(alpha = alpha),
         modifier = Modifier.size(24.dp)
     )
     Spacer(modifier = Modifier.width(18.dp))
     Column(modifier = Modifier.weight(1f)) {
+        // S4: Emoji, die Weblate-Übersetzungen noch vorn tragen, zentral hier statt an jedem Aufruf
         Text(
-            text = title,
+            text = title.withoutLeadingEmoji(),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            color = (if (danger) accent else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle != null) {
             Text(
-                text = subtitle,
+                text = subtitle.withoutLeadingEmoji(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                 maxLines = subtitleMaxLines,

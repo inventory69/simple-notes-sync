@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -79,7 +81,6 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitch
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import dev.dettmer.simplenotes.ui.settings.components.splitParenthetical
 import dev.dettmer.simplenotes.ui.theme.ColorTheme
@@ -322,12 +323,24 @@ private fun GridColumnsCard(viewModel: SettingsViewModel, position: GroupPositio
         subtitle = stringResource(R.string.grid_scaling_info),
         groupPosition = position
     ) {
-        SettingsSwitch(
-            title = stringResource(R.string.grid_adaptive_scaling_title),
-            subtitle = stringResource(R.string.grid_adaptive_scaling_subtitle),
-            checked = gridAdaptiveScaling,
-            onCheckedChange = { viewModel.appearance.setGridAdaptiveScaling(it) }
-        )
+        // Schalter ohne eigene Karte: er gehört zur Spaltensteuerung dieser Karte
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { viewModel.appearance.setGridAdaptiveScaling(!gridAdaptiveScaling) }
+                .padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.grid_adaptive_scaling_title), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(R.string.grid_adaptive_scaling_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = gridAdaptiveScaling, onCheckedChange = { viewModel.appearance.setGridAdaptiveScaling(it) })
+        }
         AnimatedVisibility(visible = !gridAdaptiveScaling) {
             GridColumnSelector(
                 currentColumns = gridManualColumns,

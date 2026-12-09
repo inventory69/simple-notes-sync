@@ -1,45 +1,42 @@
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,18 +47,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.CertificateTrustDialog
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RemoteChangeDialog
+import dev.dettmer.simplenotes.ui.settings.components.SegmentLabel
+import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import dev.dettmer.simplenotes.ui.settings.components.withoutLeadingEmoji
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.utils.Constants
@@ -75,7 +80,7 @@ import dev.dettmer.simplenotes.utils.CredentialStore
  *   remoteTargetChangePending + RemoteChangeDialog (no save-on-exit anymore)
  */
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
-@Suppress("LongMethod", "MagicNumber", "CyclomaticComplexMethod") // Compose UI + Color hex values
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun ServerSettingsScreen(
     viewModel: SettingsViewModel,
@@ -99,7 +104,6 @@ fun ServerSettingsScreen(
     val certificatePrompt by viewModel.connection.certificatePrompt.collectAsState() // 🆕 v2.21.0
 
     var passwordVisible by remember { mutableStateOf(false) }
-    var showAdvanced by remember { mutableStateOf(false) } // 🆕 v1.9.0
 
     // 🆕 Reveal-Button nur bei Erst-Eingabe aktiv; bereits gespeichertes Passwort bleibt maskiert
     val context = LocalContext.current
@@ -153,391 +157,307 @@ fun ServerSettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(vertical = 8.dp)
         ) {
-            // ═══════════════════════════════════════════════════════════════
-            // 🌟 v1.6.0: Offline-Modus Toggle (TOP)
-            // ═══════════════════════════════════════════════════════════════
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.server.setOfflineMode(!offlineMode) },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (offlineMode) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    }
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.server_offline_mode_title),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = stringResource(R.string.server_offline_mode_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = offlineMode,
-                        onCheckedChange = { viewModel.server.setOfflineMode(it) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ═══════════════════════════════════════════════════════════════
-            // Server Configuration (grayed out when offline mode)
-            // ═══════════════════════════════════════════════════════════════
-
             val fieldsEnabled = !offlineMode
-            val fieldsAlpha = if (offlineMode) 0.5f else 1f
 
-            Column(modifier = Modifier.alpha(fieldsAlpha)) {
-                // Verbindungstyp
-                Text(
-                    text = stringResource(R.string.server_connection_type),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = !isHttps,
-                        onClick = { viewModel.server.updateProtocol(false) },
-                        label = { Text(stringResource(R.string.server_connection_http).withoutLeadingEmoji()) },
-                        leadingIcon = { Icon(Icons.Outlined.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        enabled = fieldsEnabled,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = isHttps,
-                        onClick = { viewModel.server.updateProtocol(true) },
-                        label = { Text(stringResource(R.string.server_connection_https).withoutLeadingEmoji()) },
-                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        enabled = fieldsEnabled,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Text(
-                    text = if (!isHttps) {
-                        stringResource(R.string.server_connection_http_hint)
-                    } else {
-                        stringResource(R.string.server_connection_https_hint)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-                )
-
-                // 🌟 v1.6.0: Server-Adresse with non-editable prefix
-                OutlinedTextField(
-                    value = serverHost, // Only host part is editable
-                    onValueChange = { viewModel.server.updateServerHost(it) },
-                    label = { Text(stringResource(R.string.server_address)) },
-                    supportingText = { Text(stringResource(R.string.server_address_hint)) },
-                    prefix = {
-                        // Protocol prefix is displayed but not editable
-                        Text(
-                            text = if (isHttps) "https://" else "http://",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (fieldsEnabled) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            }
+            // Kein Gruppenname: der Screen-Titel sagt schon, worum es geht. Offline-Modus zuerst,
+            // weil er alles darunter sperrt.
+            SettingsGroup(
+                title = null,
+                rows = listOf<GroupRow>(
+                    // 🌟 v1.6.0: Offline-Modus Toggle (TOP)
+                    { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.Default.CloudOff,
+                            title = stringResource(R.string.server_offline_mode_title),
+                            subtitle = stringResource(R.string.server_offline_mode_subtitle),
+                            checked = offlineMode,
+                            onCheckedChange = { viewModel.server.setOfflineMode(it) },
+                            groupPosition = pos
                         )
                     },
-                    leadingIcon = { Icon(Icons.Default.Language, null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = fieldsEnabled,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Benutzername
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { viewModel.server.updateUsername(it) },
-                    label = { Text(stringResource(R.string.username)) },
-                    leadingIcon = { Icon(Icons.Default.Person, null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = fieldsEnabled
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Passwort
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        viewModel.server.updatePassword(it)
-                        if (it.isEmpty()) passwordFullyCleared = true
+                    { pos ->
+                        SettingsPickerCard(
+                            icon = if (isHttps) Icons.Outlined.Public else Icons.Outlined.Home,
+                            title = stringResource(R.string.server_connection_type),
+                            subtitle = if (isHttps) {
+                                stringResource(R.string.server_connection_https_hint)
+                            } else {
+                                stringResource(R.string.server_connection_http_hint)
+                            },
+                            groupPosition = pos,
+                            enabled = fieldsEnabled
+                        ) {
+                            SettingsSegmentedRow(
+                                options = listOf(false, true),
+                                selected = isHttps,
+                                onSelect = { viewModel.server.updateProtocol(it) },
+                                enabled = { fieldsEnabled }
+                            ) { https ->
+                                val label = if (https) R.string.server_connection_https else R.string.server_connection_http
+                                SegmentLabel(stringResource(label).withoutLeadingEmoji())
+                            }
+                        }
                     },
-                    label = { Text(stringResource(R.string.password)) },
-                    leadingIcon = { Icon(Icons.Default.Lock, null) },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }, enabled = canRevealPassword) {
-                            Icon(
-                                imageVector = if (passwordVisible) {
-                                    Icons.Default.VisibilityOff
-                                } else {
-                                    Icons.Default.Visibility
+                    // 🌟 v1.6.0: Server-Adresse with non-editable prefix
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            OutlinedTextField(
+                                value = serverHost, // Only host part is editable
+                                onValueChange = { viewModel.server.updateServerHost(it) },
+                                label = { Text(stringResource(R.string.server_address)) },
+                                supportingText = { Text(stringResource(R.string.server_address_hint)) },
+                                prefix = {
+                                    // Protocol prefix is displayed but not editable
+                                    Text(
+                                        text = if (isHttps) "https://" else "http://",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = affixColor(fieldsEnabled)
+                                    )
                                 },
-                                contentDescription = if (passwordVisible) {
-                                    stringResource(R.string.server_password_hide)
-                                } else {
-                                    stringResource(R.string.server_password_show)
-                                }
+                                leadingIcon = { Icon(Icons.Default.Language, null) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                enabled = fieldsEnabled,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                             )
                         }
                     },
-                    visualTransformation = if (passwordVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = fieldsEnabled,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-
-                // 🆕 v2.17.0: Dauerhafte Hinweise direkt unter den Feldern, in denen man sie behebt.
-                // Unverschlüsselt: der KeyStore konnte die Zugangsdaten nicht verschlüsseln — die
-                // Snackbar beim Tippen ist zu flüchtig für einen Zustand, der das Passwort im Klartext
-                // auf der Platte liegen lässt. Fehlend: Server eingerichtet, aber nichts gespeichert,
-                // typisch nach einem Gerätewechsel, weil Zugangsdaten nicht mitkommen.
-                val credentialsWarning = when {
-                    credentialsUnencrypted -> R.string.server_credentials_unencrypted_warning
-                    isServerConfigured && (username.isBlank() || password.isBlank()) ->
-                        R.string.server_credentials_missing_warning
-                    else -> null
-                }
-                if (credentialsWarning != null) {
-                    Spacer(modifier = Modifier.height(Dimensions.SpacingMedium))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(Dimensions.SpacingMediumLarge),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { viewModel.server.updateUsername(it) },
+                                label = { Text(stringResource(R.string.username)) },
+                                leadingIcon = { Icon(Icons.Default.Person, null) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                enabled = fieldsEnabled
                             )
-                            Spacer(modifier = Modifier.width(Dimensions.SpacingMediumLarge))
-                            Text(
-                                text = stringResource(credentialsWarning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                        }
+                    },
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = {
+                                    viewModel.server.updatePassword(it)
+                                    if (it.isEmpty()) passwordFullyCleared = true
+                                },
+                                label = { Text(stringResource(R.string.password)) },
+                                leadingIcon = { Icon(Icons.Default.Lock, null) },
+                                trailingIcon = {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }, enabled = canRevealPassword) {
+                                        Icon(
+                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (passwordVisible) {
+                                                stringResource(R.string.server_password_hide)
+                                            } else {
+                                                stringResource(R.string.server_password_show)
+                                            }
+                                        )
+                                    }
+                                },
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                enabled = fieldsEnabled,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                             )
                         }
                     }
-                }
+                ),
+                // 🆕 v1.9.0: Ordnername und Timeout bleiben hinter „Erweitert“: der Ordner gehört nur
+                // in kundige Hände (siehe Hinweis am Feld)
+                advanced = serverAdvancedRows(viewModel, syncFolderName, connectionTimeoutSeconds, fieldsEnabled),
+                advancedSummary = listOf(
+                    stringResource(R.string.sync_folder_name),
+                    stringResource(R.string.server_timeout_label, connectionTimeoutSeconds)
+                ).joinToString()
+            )
 
-                // 🆕 v1.9.0: Ausklappbarer "Erweitert"-Bereich
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = fieldsEnabled) { showAdvanced = !showAdvanced }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+            // 🆕 v2.17.0: Dauerhafte Hinweise unter der Gruppe mit den Feldern, in denen man sie behebt.
+            // Unverschlüsselt: der KeyStore konnte die Zugangsdaten nicht verschlüsseln — die
+            // Snackbar beim Tippen ist zu flüchtig für einen Zustand, der das Passwort im Klartext
+            // auf der Platte liegen lässt. Fehlend: Server eingerichtet, aber nichts gespeichert,
+            // typisch nach einem Gerätewechsel, weil Zugangsdaten nicht mitkommen.
+            val credentialsWarning = when {
+                credentialsUnencrypted -> R.string.server_credentials_unencrypted_warning
+                isServerConfigured && (username.isBlank() || password.isBlank()) ->
+                    R.string.server_credentials_missing_warning
+                else -> null
+            }
+            if (credentialsWarning != null) CredentialsWarningCard(credentialsWarning)
+
+            ServerStatusGroup(
+                serverStatus = serverStatus,
+                fieldsEnabled = fieldsEnabled,
+                isSyncing = isSyncing,
+                onTest = { viewModel.connection.testConnection() },
+                onSync = {
+                    if (remoteTargetChangePending) viewModel.server.requestRemoteChangeDecision() else viewModel.connection.syncNow()
+                }
+            )
+        }
+    }
+}
+
+/** Sync-Ordner und Verbindungs-Timeout, hinter „Erweitert“. */
+private fun serverAdvancedRows(
+    viewModel: SettingsViewModel,
+    syncFolderName: String,
+    connectionTimeoutSeconds: Int,
+    fieldsEnabled: Boolean
+): List<GroupRow> = listOf(
+    { pos ->
+        SettingsGroupCard(groupPosition = pos) {
+            OutlinedTextField(
+                value = syncFolderName,
+                onValueChange = { viewModel.server.updateSyncFolderName(it) },
+                label = { Text(stringResource(R.string.sync_folder_name)) },
+                supportingText = { Text(stringResource(R.string.sync_folder_name_hint)) },
+                prefix = { Text("/", style = MaterialTheme.typography.bodyLarge, color = affixColor(fieldsEnabled)) },
+                suffix = { Text("/", style = MaterialTheme.typography.bodyLarge, color = affixColor(fieldsEnabled)) },
+                leadingIcon = { Icon(Icons.Default.Folder, null) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                enabled = fieldsEnabled,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+            )
+        }
+    },
+    // 🆕 v1.10.0: Connection Timeout Slider
+    { pos ->
+        SettingsPickerCard(
+            icon = Icons.Default.Timer,
+            title = stringResource(R.string.server_timeout_label, connectionTimeoutSeconds),
+            subtitle = stringResource(R.string.server_timeout_description),
+            groupPosition = pos,
+            enabled = fieldsEnabled
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Slider(
+                    value = connectionTimeoutSeconds.toFloat(),
+                    onValueChange = { viewModel.connection.setConnectionTimeoutSeconds(it.toInt()) },
+                    valueRange =
+                    Constants.MIN_CONNECTION_TIMEOUT_SECONDS.toFloat()..Constants.MAX_CONNECTION_TIMEOUT_SECONDS.toFloat(),
+                    steps = Constants.MAX_CONNECTION_TIMEOUT_SECONDS - Constants.MIN_CONNECTION_TIMEOUT_SECONDS - 1,
+                    enabled = fieldsEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        text = stringResource(R.string.server_advanced_settings),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "${Constants.MIN_CONNECTION_TIMEOUT_SECONDS}s",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                AnimatedVisibility(visible = showAdvanced) {
-                    Column {
-                        OutlinedTextField(
-                            value = syncFolderName,
-                            onValueChange = { viewModel.server.updateSyncFolderName(it) },
-                            label = { Text(stringResource(R.string.sync_folder_name)) },
-                            supportingText = { Text(stringResource(R.string.sync_folder_name_hint)) },
-                            prefix = {
-                                Text(
-                                    "/",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            suffix = {
-                                Text(
-                                    "/",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Default.Folder, null) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = fieldsEnabled,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // 🆕 v1.10.0: Connection Timeout Slider
-                        Text(
-                            text = stringResource(R.string.server_timeout_label, connectionTimeoutSeconds),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.server_timeout_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        Slider(
-                            value = connectionTimeoutSeconds.toFloat(),
-                            onValueChange = { viewModel.connection.setConnectionTimeoutSeconds(it.toInt()) },
-                            valueRange =
-                            Constants.MIN_CONNECTION_TIMEOUT_SECONDS.toFloat()..Constants.MAX_CONNECTION_TIMEOUT_SECONDS.toFloat(),
-                            steps = Constants.MAX_CONNECTION_TIMEOUT_SECONDS -
-                                Constants.MIN_CONNECTION_TIMEOUT_SECONDS - 1,
-                            enabled = fieldsEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${Constants.MIN_CONNECTION_TIMEOUT_SECONDS}s",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${Constants.MAX_CONNECTION_TIMEOUT_SECONDS}s",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Server-Status
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.server_status_label), style = MaterialTheme.typography.labelLarge)
                     Text(
-                        text = when (serverStatus) {
-                            is SettingsViewModel.ServerStatus.OfflineMode -> stringResource(
-                                R.string.server_status_offline_mode
-                            )
-                            is SettingsViewModel.ServerStatus.Reachable -> stringResource(
-                                R.string.server_status_reachable
-                            )
-                            is SettingsViewModel.ServerStatus.Unreachable -> stringResource(
-                                R.string.server_status_unreachable
-                            )
-                            is SettingsViewModel.ServerStatus.CertificateProblem -> stringResource(
-                                R.string.server_status_certificate
-                            )
-                            is SettingsViewModel.ServerStatus.Checking -> stringResource(
-                                R.string.server_status_checking
-                            )
-                            is SettingsViewModel.ServerStatus.NotConfigured -> stringResource(
-                                R.string.server_status_not_configured
-                            )
-                            else -> stringResource(R.string.server_status_unknown)
-                        },
-                        color = when (serverStatus) {
-                            is SettingsViewModel.ServerStatus.OfflineMode -> MaterialTheme.colorScheme.tertiary
-                            is SettingsViewModel.ServerStatus.Reachable -> ServerReachableColor
-                            is SettingsViewModel.ServerStatus.Unreachable -> ServerUnreachableColor
-                            is SettingsViewModel.ServerStatus.CertificateProblem -> ServerUnreachableColor
-                            is SettingsViewModel.ServerStatus.NotConfigured -> MaterialTheme.colorScheme.tertiary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        text = "${Constants.MAX_CONNECTION_TIMEOUT_SECONDS}s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Action Buttons (disabled in offline mode)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(fieldsAlpha),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { viewModel.connection.testConnection() },
-                    enabled = fieldsEnabled,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(stringResource(R.string.test_connection))
-                }
-
-                Button(
-                    onClick = {
-                        if (remoteTargetChangePending) viewModel.server.requestRemoteChangeDecision() else viewModel.connection.syncNow()
-                    },
-                    enabled = fieldsEnabled && !isSyncing,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(stringResource(R.string.sync_now))
                 }
             }
         }
     }
+)
+
+@Composable
+private fun CredentialsWarningCard(@StringRes text: Int) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimensions.SpacingLarge, vertical = Dimensions.SpacingMedium),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Row(
+            modifier = Modifier.padding(Dimensions.SpacingMediumLarge),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Spacer(modifier = Modifier.width(Dimensions.SpacingMediumLarge))
+            Text(
+                text = stringResource(text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
 }
+
+/** Status rechts in der Test-Zeile; Testen und Synchronisieren sind im Offline-Modus gesperrt. */
+@Composable
+private fun ServerStatusGroup(
+    serverStatus: SettingsViewModel.ServerStatus,
+    fieldsEnabled: Boolean,
+    isSyncing: Boolean,
+    onTest: () -> Unit,
+    onSync: () -> Unit
+) {
+    val (statusRes, statusColor) = when (serverStatus) {
+        is SettingsViewModel.ServerStatus.OfflineMode -> R.string.server_status_offline_mode to MaterialTheme.colorScheme.tertiary
+        is SettingsViewModel.ServerStatus.Reachable -> R.string.server_status_reachable to ServerReachableColor
+        is SettingsViewModel.ServerStatus.Unreachable -> R.string.server_status_unreachable to ServerUnreachableColor
+        is SettingsViewModel.ServerStatus.CertificateProblem -> R.string.server_status_certificate to ServerUnreachableColor
+        is SettingsViewModel.ServerStatus.Checking -> R.string.server_status_checking to MaterialTheme.colorScheme.onSurfaceVariant
+        is SettingsViewModel.ServerStatus.NotConfigured -> R.string.server_status_not_configured to MaterialTheme.colorScheme.tertiary
+        else -> R.string.server_status_unknown to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    SettingsGroup(
+        // „Server-Status:“ ohne Doppelpunkt (auch „ :“ und „：“ der Übersetzungen)
+        title = stringResource(R.string.server_status_label).trimEnd(':', '：', ' ', '\u00A0'),
+        rows = listOf<GroupRow>(
+            { pos ->
+                SettingsActionCard(
+                    icon = Icons.Default.NetworkCheck,
+                    title = stringResource(R.string.test_connection),
+                    groupPosition = pos,
+                    enabled = fieldsEnabled,
+                    onClick = onTest,
+                    trailing = {
+                        Text(
+                            text = stringResource(statusRes).withoutLeadingEmoji(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = statusColor,
+                            textAlign = TextAlign.End,
+                            // Lange Meldungen („Zertifikat nicht vertrauenswürdig“) brechen rechts um,
+                            // statt den Titel zu verdrängen; kurze lassen dem Titel die Restbreite
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .widthIn(max = STATUS_MAX_WIDTH)
+                        )
+                    }
+                )
+            },
+            { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.Sync,
+                    title = stringResource(R.string.sync_now),
+                    groupPosition = pos,
+                    enabled = fieldsEnabled && !isSyncing,
+                    onClick = onSync,
+                    trailing = {
+                        if (isSyncing) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                )
+            }
+        )
+    )
+}
+
+private val STATUS_MAX_WIDTH = 140.dp
+private const val DISABLED_AFFIX_ALPHA = 0.38f
+
+/** Fester Präfix/Suffix im Textfeld; gesperrt wie der Feldinhalt ausgegraut. */
+@Composable
+private fun affixColor(enabled: Boolean) =
+    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED_AFFIX_ALPHA)

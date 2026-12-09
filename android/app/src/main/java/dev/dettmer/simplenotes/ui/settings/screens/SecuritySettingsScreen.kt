@@ -5,14 +5,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,12 +31,11 @@ import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.security.showAppLockPrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.SegmentLabel
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionHeader
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitch
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
 @Suppress("LongMethod")
@@ -79,6 +77,27 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         )
     }
 
+    val onToggle: (Boolean) -> Unit = { checked ->
+        if (!checked) {
+            // Settings is already behind the lock — no re-auth needed
+            viewModel.setAppLockEnabled(false)
+            activity?.let { AppLock.applySecureFlag(it) }
+        } else if (activity != null) {
+            when (AppLock.canAuthenticate(context)) {
+                BiometricManager.BIOMETRIC_SUCCESS -> showAppLockPrompt(
+                    activity = activity,
+                    onSuccess = {
+                        viewModel.setAppLockEnabled(true)
+                        AppLock.applySecureFlag(activity)
+                    },
+                    onCancelled = { /* toggle stays off */ },
+                    onUnrecoverable = { showNoBiometricDialog = true }
+                )
+                else -> showNoBiometricDialog = true
+            }
+        }
+    }
+
     SettingsScaffold(
         title = stringResource(R.string.settings_security),
         onBack = onBack
@@ -88,47 +107,35 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            SettingsSectionCard(title = stringResource(R.string.app_lock_section)) {
-                SettingsSwitch(
-                    title = stringResource(R.string.app_lock_toggle),
-                    subtitle = stringResource(R.string.app_lock_toggle_subtitle),
-                    checked = appLockEnabled,
-                    onCheckedChange = { checked ->
-                        if (checked) {
-                            if (activity == null) return@SettingsSwitch
-                            when (AppLock.canAuthenticate(context)) {
-                                BiometricManager.BIOMETRIC_SUCCESS -> showAppLockPrompt(
-                                    activity = activity,
-                                    onSuccess = {
-                                        viewModel.setAppLockEnabled(true)
-                                        AppLock.applySecureFlag(activity)
-                                    },
-                                    onCancelled = { /* toggle stays off */ },
-                                    onUnrecoverable = { showNoBiometricDialog = true }
-                                )
-                                else -> showNoBiometricDialog = true
+            SettingsGroup(
+                title = stringResource(R.string.app_lock_section),
+                rows = buildList {
+                    add { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.app_lock_toggle),
+                            subtitle = stringResource(R.string.app_lock_toggle_subtitle),
+                            checked = appLockEnabled,
+                            onCheckedChange = onToggle,
+                            groupPosition = pos
+                        )
+                    }
+                    if (appLockEnabled) {
+                        add { pos ->
+                            SettingsPickerCard(
+                                icon = Icons.Filled.Timer,
+                                title = stringResource(R.string.app_lock_timeout_title),
+                                groupPosition = pos
+                            ) {
+                                GraceTimeSelector(currentMs = appLockGraceMs, onSelected = { viewModel.setAppLockGraceMs(it) })
                             }
-                        } else {
-                            // Settings is already behind the lock — no re-auth needed
-                            viewModel.setAppLockEnabled(false)
-                            activity?.let { AppLock.applySecureFlag(it) }
                         }
-                    },
-                    icon = Icons.Filled.Lock
-                )
-
-                if (appLockEnabled) {
-                    SettingsSectionHeader(text = stringResource(R.string.app_lock_timeout_title))
-                    GraceTimeSelector(currentMs = appLockGraceMs, onSelected = { viewModel.setAppLockGraceMs(it) })
-                }
-
-                SettingsHint(text = stringResource(R.string.app_lock_info))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+                    }
+                },
+                footer = stringResource(R.string.app_lock_info)
+            )
         }
     }
 }
