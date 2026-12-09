@@ -201,6 +201,10 @@ fun NotesListWidgetContent(
             ) {}
         }
 
+        // Issue #167: Glance vergibt in Listeneinträgen dieselben View-IDs wie hier. Bis Android 14
+        // hängen die Einträge ohne eigenen ID-Namensraum in der ListView, und beim Reapply eines
+        // Updates trifft die Suche nach dieser Box zuerst die Kartenfläche des obersten Eintrags.
+        // Deren padding(0.dp) in NoteCard/FolderCard setzt den Wert beim Neubinden zurück.
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -255,6 +259,7 @@ private fun NoteCard(
                 .fillMaxWidth()
                 .cornerRadius(12.dp)
                 .background(cardBg)
+                .padding(0.dp) // Issue #167: immer setzen, siehe Kommentar an der FAB-Box
                 .clickable(
                     actionStartActivity(
                         ComponentName(context, ComposeNoteEditorActivity::class.java),
@@ -297,6 +302,7 @@ private fun FolderCard(folder: Folder, noteCount: Int, bgOpacity: Float, fontSiz
                 .fillMaxWidth()
                 .cornerRadius(12.dp)
                 .background(folderBg)
+                .padding(0.dp) // Issue #167: immer setzen, siehe Kommentar an der FAB-Box
                 .clickable(
                     actionStartActivity(
                         ComponentName(context, ComposeMainActivity::class.java),
