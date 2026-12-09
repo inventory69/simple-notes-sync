@@ -2,9 +2,10 @@ package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -28,11 +29,12 @@ import dev.dettmer.simplenotes.ui.editor.Strategy
 import dev.dettmer.simplenotes.ui.editor.calendarParsingStrategy
 import dev.dettmer.simplenotes.ui.editor.computePreview
 import dev.dettmer.simplenotes.ui.editor.setCalendarParsingStrategy
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
 import dev.dettmer.simplenotes.utils.Constants
 
 @Composable
@@ -53,71 +55,89 @@ fun CalendarParsingExperimentScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            SettingsGroup(
+                title = stringResource(R.string.calendar_experiment_input_label),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            OutlinedTextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                ),
+                footer = stringResource(R.string.calendar_experiment_hint)
+            )
 
-            SettingsSectionCard(title = stringResource(R.string.calendar_experiment_input_label)) {
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    label = { Text(stringResource(R.string.calendar_experiment_input_label)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                )
-
-                SettingsHint(text = stringResource(R.string.calendar_experiment_hint))
-            }
-
-            SettingsSectionCard(title = stringResource(R.string.calendar_experiment_strategy_section)) {
-                SettingsRadioGroup(
-                    options = listOf(
-                        RadioOption(
-                            Strategy.RAW,
-                            stringResource(R.string.calendar_experiment_strategy_raw),
-                            stringResource(R.string.calendar_experiment_strategy_raw_subtitle)
-                        ),
-                        RadioOption(
-                            Strategy.POSITIONAL,
-                            stringResource(R.string.calendar_experiment_strategy_positional),
-                            stringResource(R.string.calendar_experiment_strategy_positional_subtitle)
-                        ),
-                        RadioOption(
-                            Strategy.PHONE_REGEX,
-                            stringResource(R.string.calendar_experiment_strategy_phone_regex),
-                            stringResource(R.string.calendar_experiment_strategy_phone_regex_subtitle)
-                        ),
-                        RadioOption(
-                            Strategy.LABEL_PREFIX,
-                            stringResource(R.string.calendar_experiment_strategy_label_prefix),
-                            stringResource(R.string.calendar_experiment_strategy_label_prefix_subtitle)
-                        ),
-                        RadioOption(
-                            Strategy.PHONE_EMAIL_REGEX,
-                            stringResource(R.string.calendar_experiment_strategy_phone_email_regex),
-                            stringResource(R.string.calendar_experiment_strategy_phone_email_regex_subtitle)
-                        )
-                    ),
-                    selectedValue = selectedStrategy,
-                    onValueSelected = {
-                        selectedStrategy = it
-                        prefs.setCalendarParsingStrategy(it)
+            SettingsGroup(
+                title = stringResource(R.string.calendar_experiment_strategy_section),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos, contentPadding = PaddingValues(vertical = 4.dp)) {
+                            StrategyRadioGroup(
+                                selected = selectedStrategy,
+                                onSelected = {
+                                    selectedStrategy = it
+                                    prefs.setCalendarParsingStrategy(it)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 )
-            }
+            )
 
-            SettingsSectionCard(title = stringResource(R.string.calendar_experiment_preview_section)) {
-                PreviewContent(preview)
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            SettingsGroup(
+                title = stringResource(R.string.calendar_experiment_preview_section),
+                rows = listOf<GroupRow>({ pos -> SettingsGroupCard(groupPosition = pos) { PreviewContent(preview) } })
+            )
         }
     }
 }
 
 @Composable
-private fun PreviewContent(preview: Preview) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+private fun StrategyRadioGroup(selected: Strategy, onSelected: (Strategy) -> Unit, modifier: Modifier) {
+    SettingsRadioGroup(
+        options = listOf(
+            RadioOption(
+                Strategy.RAW,
+                stringResource(R.string.calendar_experiment_strategy_raw),
+                stringResource(R.string.calendar_experiment_strategy_raw_subtitle)
+            ),
+            RadioOption(
+                Strategy.POSITIONAL,
+                stringResource(R.string.calendar_experiment_strategy_positional),
+                stringResource(R.string.calendar_experiment_strategy_positional_subtitle)
+            ),
+            RadioOption(
+                Strategy.PHONE_REGEX,
+                stringResource(R.string.calendar_experiment_strategy_phone_regex),
+                stringResource(R.string.calendar_experiment_strategy_phone_regex_subtitle)
+            ),
+            RadioOption(
+                Strategy.LABEL_PREFIX,
+                stringResource(R.string.calendar_experiment_strategy_label_prefix),
+                stringResource(R.string.calendar_experiment_strategy_label_prefix_subtitle)
+            ),
+            RadioOption(
+                Strategy.PHONE_EMAIL_REGEX,
+                stringResource(R.string.calendar_experiment_strategy_phone_email_regex),
+                stringResource(R.string.calendar_experiment_strategy_phone_email_regex_subtitle)
+            )
+        ),
+        selectedValue = selected,
+        onValueSelected = onSelected,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun RowScope.PreviewContent(preview: Preview) {
+    Column(modifier = Modifier.weight(1f)) {
         PreviewRow(stringResource(R.string.calendar_experiment_preview_title), preview.title, TAG_PREVIEW_TITLE)
         Spacer(modifier = Modifier.height(8.dp))
         PreviewRow(stringResource(R.string.calendar_experiment_preview_location), preview.location, TAG_PREVIEW_LOCATION)

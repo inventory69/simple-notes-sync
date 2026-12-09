@@ -6,15 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -40,12 +43,13 @@ import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
-import dev.dettmer.simplenotes.ui.settings.components.SettingsButton
-import dev.dettmer.simplenotes.ui.settings.components.SettingsDangerButton
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
+import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
+import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitch
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import dev.dettmer.simplenotes.utils.Logger
 import java.io.File
 import kotlinx.coroutines.launch
@@ -126,9 +130,7 @@ private fun resolveMailTargets(context: Context, share: Intent): List<String> {
 @Suppress("LongMethod")
 @Composable
 fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavigate: (SettingsRoute) -> Unit) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
     val fileLoggingEnabled by viewModel.debug.fileLoggingEnabled.collectAsState()
     val syncDebugLoggingEnabled by viewModel.debug.syncDebugLoggingEnabled.collectAsState()
 
@@ -159,181 +161,90 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            SettingsSectionCard(title = stringResource(R.string.debug_logging_section)) {
-                SettingsSwitch(
-                    title = stringResource(R.string.debug_file_logging_title),
-                    subtitle = stringResource(R.string.debug_file_logging_subtitle),
-                    checked = fileLoggingEnabled,
-                    onCheckedChange = { viewModel.debug.setFileLogging(it) },
-                    icon = Icons.AutoMirrored.Filled.Notes
-                )
-
-                // 🆕 v2.2.0: Persistent sync debug log toggle
-                SettingsSwitch(
-                    title = stringResource(R.string.debug_sync_debug_logging_title),
-                    subtitle = stringResource(R.string.debug_sync_debug_logging_subtitle),
-                    checked = syncDebugLoggingEnabled,
-                    onCheckedChange = { viewModel.debug.setSyncDebugLogging(it) },
-                    icon = Icons.Filled.BugReport
-                )
-
-                SettingsHint(text = stringResource(R.string.debug_privacy_info))
-            }
-
-            SettingsSectionCard(title = stringResource(R.string.debug_log_actions_section)) {
-                // Export Logs Button
-                val logsSubject = stringResource(R.string.debug_logs_subject)
-                val logsShareVia = stringResource(R.string.debug_logs_share_via)
-                val exportEmptyMsg = stringResource(R.string.debug_export_empty_message)
-                val exportFailedMsg = stringResource(R.string.debug_export_failed_toast)
-                val exportPreparingMsg = stringResource(R.string.debug_export_preparing)
-
-                SettingsButton(
-                    text = stringResource(R.string.debug_export_logs),
-                    icon = Icons.Outlined.Share,
-                    onClick = {
-                        // 🆕 v2.14.0: Geteilt werden anonymisierte Kopien, nie die Originale —
-                        // das Lesen/Schreiben läuft im ViewModel auf Dispatchers.IO.
-                        scope.launch {
-                            viewModel.showSnackbar(exportPreparingMsg)
-                            val logFiles = viewModel.debug.prepareLogsForSharing()
-                            if (logFiles.isEmpty()) {
-                                viewModel.showSnackbar(exportEmptyMsg)
-                                return@launch
-                            }
-                            val shareIntent = buildLogShareIntent(
-                                context,
-                                logFiles,
-                                logsSubject,
-                                body = null,
-                                recipient = null
-                            )
-                            try {
-                                context.startActivity(Intent.createChooser(shareIntent, logsShareVia))
-                                if (fileLoggingEnabled) pendingDisableDialog = true
-                            } catch (e: ActivityNotFoundException) {
-                                Logger.w(TAG, "No app available to handle share intent for logs: ${e.message}")
-                                viewModel.showSnackbar(exportFailedMsg)
-                            }
-                        }
+            SettingsGroup(
+                title = stringResource(R.string.debug_logging_section),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.AutoMirrored.Filled.Notes,
+                            title = stringResource(R.string.debug_file_logging_title),
+                            subtitle = stringResource(R.string.debug_file_logging_subtitle),
+                            checked = fileLoggingEnabled,
+                            onCheckedChange = { viewModel.debug.setFileLogging(it) },
+                            groupPosition = pos
+                        )
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
+                    // 🆕 v2.2.0: Persistent sync debug log toggle
+                    { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.Filled.BugReport,
+                            title = stringResource(R.string.debug_sync_debug_logging_title),
+                            subtitle = stringResource(R.string.debug_sync_debug_logging_subtitle),
+                            checked = syncDebugLoggingEnabled,
+                            onCheckedChange = { viewModel.debug.setSyncDebugLogging(it) },
+                            groupPosition = pos
+                        )
+                    }
+                ),
+                footer = stringResource(R.string.debug_privacy_info)
+            )
 
-                // 🆕 v2.14.0: Direktweg für Beta-Tester. In Release-Builds bewusst nicht sichtbar
-                // — dort führt der Weg über ein Issue, sonst kommen Logs ohne Kontext an.
-                if (BuildConfig.BETA_BUILD) {
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val mailSubject = stringResource(
-                        R.string.debug_logs_mail_subject,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                        BuildConfig.GIT_HASH
-                    )
-                    val mailBody = stringResource(
-                        R.string.debug_logs_mail_body,
-                        "${Build.MANUFACTURER} ${Build.MODEL}",
-                        Build.VERSION.RELEASE,
-                        Build.VERSION.SDK_INT
-                    )
-                    val noMailAppMsg = stringResource(R.string.debug_send_no_mail_app)
-
-                    SettingsButton(
-                        text = stringResource(R.string.debug_send_to_developer),
-                        onClick = {
-                            scope.launch {
-                                viewModel.showSnackbar(exportPreparingMsg)
-                                val logFiles = viewModel.debug.prepareLogsForSharing()
-                                if (logFiles.isEmpty()) {
-                                    viewModel.showSnackbar(exportEmptyMsg)
-                                    return@launch
-                                }
-                                // Bewusst ohne pendingDisableDialog — wer gerade einen Fehler
-                                // meldet, soll das Logging anlassen.
-                                val share = buildLogShareIntent(
-                                    context,
-                                    logFiles,
-                                    mailSubject,
-                                    mailBody,
-                                    MAINTAINER_EMAIL
-                                )
-                                val targets = resolveMailTargets(context, share)
-                                    .map { Intent(share).setPackage(it) }
-                                if (targets.isEmpty()) {
-                                    Logger.w(TAG, "No mail app available for log hand-off")
-                                    viewModel.showSnackbar(noMailAppMsg)
-                                    return@launch
-                                }
-                                // Chooser über das erste Ziel, der Rest als initial intents —
-                                // so bleibt die Liste auf Mail-Apps beschränkt.
-                                val picker = Intent.createChooser(targets.first(), logsShareVia)
-                                if (targets.size > 1) {
-                                    picker.putExtra(
-                                        Intent.EXTRA_INITIAL_INTENTS,
-                                        targets.drop(1).toTypedArray()
-                                    )
-                                }
-                                try {
-                                    context.startActivity(picker)
-                                } catch (e: ActivityNotFoundException) {
-                                    Logger.w(TAG, "Mail app vanished before hand-off: ${e.message}")
-                                    viewModel.showSnackbar(noMailAppMsg)
-                                }
-                            }
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Clear Logs Button
-                SettingsDangerButton(
-                    text = stringResource(R.string.debug_delete_logs),
-                    onClick = { showClearLogsDialog = true },
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
+            LogActionsGroup(
+                viewModel = viewModel,
+                onExported = { if (fileLoggingEnabled) pendingDisableDialog = true },
+                onDeleteClick = { showClearLogsDialog = true }
+            )
 
             // v1.8.0: Test Mode Section
-            SettingsSectionCard(title = stringResource(R.string.debug_test_section)) {
-                SettingsHint(text = stringResource(R.string.debug_reset_changelog_desc))
-
-                val changelogResetToast = stringResource(R.string.debug_changelog_reset)
-
-                SettingsButton(
-                    text = stringResource(R.string.debug_reset_changelog),
-                    onClick = {
-                        viewModel.debug.resetChangelogVersion()
-                        viewModel.showSnackbar(changelogResetToast)
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp)
+            val changelogResetToast = stringResource(R.string.debug_changelog_reset)
+            SettingsGroup(
+                title = stringResource(R.string.debug_test_section),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Filled.RestartAlt,
+                            title = stringResource(R.string.debug_reset_changelog),
+                            subtitle = stringResource(R.string.debug_reset_changelog_desc),
+                            groupPosition = pos,
+                            onClick = {
+                                viewModel.debug.resetChangelogVersion()
+                                viewModel.showSnackbar(changelogResetToast)
+                            }
+                        )
+                    }
                 )
-            }
+            )
 
-            SettingsSectionCard(title = stringResource(R.string.debug_sync_section)) {
-                SettingsHint(text = stringResource(R.string.debug_clear_etag_cache_subtitle))
-
-                SettingsButton(
-                    text = stringResource(R.string.debug_clear_etag_cache_title),
-                    onClick = { showClearETagCacheDialog = true },
-                    modifier = Modifier.padding(horizontal = 16.dp)
+            SettingsGroup(
+                title = stringResource(R.string.debug_sync_section),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Filled.Cached,
+                            title = stringResource(R.string.debug_clear_etag_cache_title),
+                            subtitle = stringResource(R.string.debug_clear_etag_cache_subtitle),
+                            groupPosition = pos,
+                            onClick = { showClearETagCacheDialog = true }
+                        )
+                    }
                 )
-            }
+            )
 
-            SettingsSectionCard(title = stringResource(R.string.debug_calendar_experiment_section)) {
-                SettingsButton(
-                    text = stringResource(R.string.calendar_experiment_open),
-                    onClick = { onNavigate(SettingsRoute.CalendarParsingExperiment) },
-                    modifier = Modifier.padding(horizontal = 16.dp)
+            SettingsGroup(
+                title = stringResource(R.string.debug_calendar_experiment_section),
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsCard(
+                            icon = Icons.Outlined.Event,
+                            title = stringResource(R.string.calendar_experiment_open),
+                            groupPosition = pos,
+                            onClick = { onNavigate(SettingsRoute.CalendarParsingExperiment) }
+                        )
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            )
         }
     }
 
@@ -409,4 +320,123 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
             }
         )
     }
+}
+
+/** Log-Aktionen: teilen, an den Entwickler senden (nur Beta), löschen. [onExported] nach dem Teilen. */
+@Composable
+private fun LogActionsGroup(viewModel: SettingsViewModel, onExported: () -> Unit, onDeleteClick: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logsSubject = stringResource(R.string.debug_logs_subject)
+    val logsShareVia = stringResource(R.string.debug_logs_share_via)
+    val exportEmptyMsg = stringResource(R.string.debug_export_empty_message)
+    val exportFailedMsg = stringResource(R.string.debug_export_failed_toast)
+    val exportPreparingMsg = stringResource(R.string.debug_export_preparing)
+
+    val exportLogs: () -> Unit = {
+        // 🆕 v2.14.0: Geteilt werden anonymisierte Kopien, nie die Originale —
+        // das Lesen/Schreiben läuft im ViewModel auf Dispatchers.IO.
+        scope.launch {
+            viewModel.showSnackbar(exportPreparingMsg)
+            val logFiles = viewModel.debug.prepareLogsForSharing()
+            if (logFiles.isEmpty()) {
+                viewModel.showSnackbar(exportEmptyMsg)
+                return@launch
+            }
+            val shareIntent = buildLogShareIntent(context, logFiles, logsSubject, body = null, recipient = null)
+            try {
+                context.startActivity(Intent.createChooser(shareIntent, logsShareVia))
+                onExported()
+            } catch (e: ActivityNotFoundException) {
+                Logger.w(TAG, "No app available to handle share intent for logs: ${e.message}")
+                viewModel.showSnackbar(exportFailedMsg)
+            }
+        }
+    }
+
+    SettingsGroup(
+        title = stringResource(R.string.debug_log_actions_section),
+        rows = buildList {
+            add { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.Share,
+                    title = stringResource(R.string.debug_export_logs),
+                    groupPosition = pos,
+                    onClick = exportLogs
+                )
+            }
+            // 🆕 v2.14.0: Direktweg für Beta-Tester. In Release-Builds bewusst nicht sichtbar
+            // — dort führt der Weg über ein Issue, sonst kommen Logs ohne Kontext an.
+            if (BuildConfig.BETA_BUILD) add { pos -> SendLogsToDeveloperCard(viewModel, pos) }
+            add { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.Delete,
+                    title = stringResource(R.string.debug_delete_logs),
+                    groupPosition = pos,
+                    danger = true,
+                    onClick = onDeleteClick
+                )
+            }
+        }
+    )
+}
+
+/** Nur Beta: Logs per Mail an den Entwickler, Auswahl auf Mail-Apps beschränkt. */
+@Composable
+private fun SendLogsToDeveloperCard(viewModel: SettingsViewModel, position: GroupPosition) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logsShareVia = stringResource(R.string.debug_logs_share_via)
+    val exportEmptyMsg = stringResource(R.string.debug_export_empty_message)
+    val exportPreparingMsg = stringResource(R.string.debug_export_preparing)
+    val mailSubject = stringResource(
+        R.string.debug_logs_mail_subject,
+        BuildConfig.VERSION_NAME,
+        BuildConfig.VERSION_CODE,
+        BuildConfig.GIT_HASH
+    )
+    val mailBody = stringResource(
+        R.string.debug_logs_mail_body,
+        "${Build.MANUFACTURER} ${Build.MODEL}",
+        Build.VERSION.RELEASE,
+        Build.VERSION.SDK_INT
+    )
+    val noMailAppMsg = stringResource(R.string.debug_send_no_mail_app)
+    SettingsActionCard(
+        icon = Icons.Outlined.Email,
+        title = stringResource(R.string.debug_send_to_developer),
+        groupPosition = position,
+        onClick = {
+            scope.launch {
+                viewModel.showSnackbar(exportPreparingMsg)
+                val logFiles = viewModel.debug.prepareLogsForSharing()
+                if (logFiles.isEmpty()) {
+                    viewModel.showSnackbar(exportEmptyMsg)
+                    return@launch
+                }
+                // Bewusst ohne onExported — wer gerade einen Fehler meldet, soll
+                // das Logging anlassen.
+                val share = buildLogShareIntent(context, logFiles, mailSubject, mailBody, MAINTAINER_EMAIL)
+                val targets = resolveMailTargets(context, share)
+                    .map { Intent(share).setPackage(it) }
+                if (targets.isEmpty()) {
+                    Logger.w(TAG, "No mail app available for log hand-off")
+                    viewModel.showSnackbar(noMailAppMsg)
+                    return@launch
+                }
+                // Chooser über das erste Ziel, der Rest als initial intents —
+                // so bleibt die Liste auf Mail-Apps beschränkt.
+                val picker = Intent.createChooser(targets.first(), logsShareVia)
+                if (targets.size > 1) {
+                    picker.putExtra(Intent.EXTRA_INITIAL_INTENTS, targets.drop(1).toTypedArray())
+                }
+                try {
+                    context.startActivity(picker)
+                } catch (e: ActivityNotFoundException) {
+                    Logger.w(TAG, "Mail app vanished before hand-off: ${e.message}")
+                    viewModel.showSnackbar(noMailAppMsg)
+                }
+            }
+        }
+    )
 }

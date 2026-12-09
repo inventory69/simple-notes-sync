@@ -2,9 +2,8 @@ package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,11 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
 
 /**
  * Language selection settings screen
@@ -124,25 +124,30 @@ fun LanguageSettingsScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            SettingsSectionCard(title = stringResource(R.string.settings_language)) {
-                SettingsRadioGroup(
-                    options = languageOptions,
-                    selectedValue = selectedLanguage,
-                    onValueSelected = { newLanguage ->
-                        if (newLanguage != selectedLanguage) {
-                            selectedLanguage = newLanguage
-                            setAppLanguage(newLanguage)
+            // Kein Gruppenname: er wiederholte nur den Screen-Titel
+            SettingsGroup(
+                title = null,
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos, contentPadding = PaddingValues(vertical = 4.dp)) {
+                            SettingsRadioGroup(
+                                options = languageOptions,
+                                selectedValue = selectedLanguage,
+                                onValueSelected = { newLanguage ->
+                                    if (newLanguage != selectedLanguage) {
+                                        selectedLanguage = newLanguage
+                                        setAppLanguage(newLanguage)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
-                )
-
-                SettingsHint(text = stringResource(R.string.language_info))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+                ),
+                footer = stringResource(R.string.language_info)
+            )
         }
     }
 }

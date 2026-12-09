@@ -43,15 +43,13 @@ import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.BackupPasswordDialog
 import dev.dettmer.simplenotes.ui.settings.components.BackupProgressCard
 import dev.dettmer.simplenotes.ui.settings.components.BackupResultCard
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
-import dev.dettmer.simplenotes.ui.settings.components.SettingsButton
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
-import dev.dettmer.simplenotes.ui.settings.components.SettingsInfoCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsOutlinedButton
+import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitch
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,14 +159,8 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Info Card
-            SettingsInfoCard(
-                text = stringResource(R.string.backup_auto_info)
-            )
-
             // v1.8.0: Progress indicator (visible during backup/restore)
             if (isBackupInProgress) {
                 val backupStatus by viewModel.backup.backupStatusText.collectAsState()
@@ -187,87 +179,93 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            SettingsSectionCard(title = stringResource(R.string.backup_local_section)) {
-                // 🔐 v1.7.0: Encryption toggle
-                SettingsSwitch(
-                    title = stringResource(R.string.backup_encryption_title),
-                    subtitle = stringResource(R.string.backup_encryption_subtitle),
-                    checked = encryptBackup,
-                    onCheckedChange = { encryptBackup = it },
-                    icon = Icons.Filled.Lock
-                )
-
-                // v1.9.0: Include server settings option
-                SettingsSwitch(
-                    title = stringResource(R.string.backup_include_server_settings_title),
-                    subtitle = stringResource(R.string.backup_include_server_settings_subtitle),
-                    checked = includeServerSettings,
-                    onCheckedChange = { includeServerSettings = it },
-                    icon = Icons.Filled.Dns
-                )
-
-                if (includeServerSettings && !encryptBackup) {
-                    SettingsHint(text = stringResource(R.string.backup_server_settings_encryption_hint))
-                }
-
-                SettingsButton(
-                    text = stringResource(R.string.backup_create),
-                    icon = Icons.Outlined.Save,
-                    onClick = {
-                        val timestamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US)
-                            .format(Date())
-                        val filename = "simplenotes_backup_$timestamp.json"
-                        // v1.9.0: Snapshot state before launching file picker
-                        // to prevent Activity lifecycle from causing a stale read
-                        pendingIncludeServerSettings = includeServerSettings
-                        createBackupLauncher.launch(filename)
-                    },
-                    isLoading = isBackupInProgress,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingsOutlinedButton(
-                    text = stringResource(R.string.backup_restore_file),
-                    icon = Icons.Outlined.FolderOpen,
-                    onClick = {
-                        // Nicht jeder Provider meldet für .json "application/json" (Downloads,
-                        // Cloud-Provider, manche Dateimanager liefern octet-stream oder text/plain)
-                        // — mit dem engen Filter ist die eigene Backup-Datei dann ausgegraut.
-                        // Gleiche Liste wie im Import-Screen.
-                        restoreFileLauncher.launch(
-                            arrayOf("application/json", "application/octet-stream", "text/plain")
+            SettingsGroup(
+                title = stringResource(R.string.backup_local_section),
+                rows = listOf<GroupRow>(
+                    // 🔐 v1.7.0: Encryption toggle
+                    { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.backup_encryption_title),
+                            subtitle = stringResource(R.string.backup_encryption_subtitle),
+                            checked = encryptBackup,
+                            onCheckedChange = { encryptBackup = it },
+                            groupPosition = pos
                         )
                     },
-                    isLoading = isBackupInProgress,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-
-            SettingsSectionCard(title = stringResource(R.string.backup_server_section)) {
-                // 🌟 v1.6.0: Disabled when offline mode active
-                SettingsOutlinedButton(
-                    text = stringResource(R.string.backup_restore_server),
-                    icon = Icons.Outlined.CloudDownload,
-                    onClick = {
-                        restoreSource = RestoreSource.Server
-                        showRestoreDialog = true
+                    // v1.9.0: Include server settings option
+                    { pos ->
+                        SettingsSwitchCard(
+                            icon = Icons.Filled.Dns,
+                            title = stringResource(R.string.backup_include_server_settings_title),
+                            subtitle = stringResource(R.string.backup_include_server_settings_subtitle),
+                            checked = includeServerSettings,
+                            onCheckedChange = { includeServerSettings = it },
+                            groupPosition = pos
+                        )
                     },
-                    isLoading = isBackupInProgress,
-                    enabled = isServerConfigured,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                // 🌟 v1.6.0: Show hint when offline
-                if (!isServerConfigured) {
-                    SettingsHint(text = stringResource(R.string.settings_sync_offline_mode))
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Outlined.Save,
+                            title = stringResource(R.string.backup_create),
+                            groupPosition = pos,
+                            enabled = !isBackupInProgress,
+                            onClick = {
+                                val timestamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US)
+                                    .format(Date())
+                                val filename = "simplenotes_backup_$timestamp.json"
+                                // v1.9.0: Snapshot state before launching file picker
+                                // to prevent Activity lifecycle from causing a stale read
+                                pendingIncludeServerSettings = includeServerSettings
+                                createBackupLauncher.launch(filename)
+                            }
+                        )
+                    },
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = stringResource(R.string.backup_restore_file),
+                            groupPosition = pos,
+                            enabled = !isBackupInProgress,
+                            onClick = {
+                                // Nicht jeder Provider meldet für .json "application/json" (Downloads,
+                                // Cloud-Provider, manche Dateimanager liefern octet-stream oder text/plain)
+                                // — mit dem engen Filter ist die eigene Backup-Datei dann ausgegraut.
+                                // Gleiche Liste wie im Import-Screen.
+                                restoreFileLauncher.launch(
+                                    arrayOf("application/json", "application/octet-stream", "text/plain")
+                                )
+                            }
+                        )
+                    }
+                ),
+                footer = if (includeServerSettings && !encryptBackup) {
+                    stringResource(R.string.backup_server_settings_encryption_hint)
+                } else {
+                    null
                 }
-            }
+            )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            SettingsGroup(
+                title = stringResource(R.string.backup_server_section),
+                rows = listOf<GroupRow>(
+                    // 🌟 v1.6.0: Disabled when offline mode active
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Outlined.CloudDownload,
+                            title = stringResource(R.string.backup_restore_server),
+                            subtitle = if (isServerConfigured) null else stringResource(R.string.settings_sync_offline_mode),
+                            groupPosition = pos,
+                            enabled = isServerConfigured && !isBackupInProgress,
+                            onClick = {
+                                restoreSource = RestoreSource.Server
+                                showRestoreDialog = true
+                            }
+                        )
+                    }
+                ),
+                footer = stringResource(R.string.backup_auto_info)
+            )
         }
     }
 

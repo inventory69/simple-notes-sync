@@ -77,7 +77,6 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
-import dev.dettmer.simplenotes.ui.settings.components.withoutLeadingEmoji
 import kotlinx.coroutines.launch
 
 /**
@@ -624,7 +623,7 @@ private fun MarkdownSection(viewModel: SettingsViewModel, isServerConfigured: Bo
                     ) {
                         EntryText(
                             icon = Icons.Outlined.Sync,
-                            title = stringResource(R.string.markdown_manual_sync_button).withoutLeadingEmoji(),
+                            title = stringResource(R.string.markdown_manual_sync_button),
                             subtitle = stringResource(R.string.markdown_manual_sync_info),
                             enabled = isServerConfigured,
                             subtitleMaxLines = Int.MAX_VALUE
