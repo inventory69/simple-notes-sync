@@ -1,7 +1,15 @@
 package dev.dettmer.simplenotes.ui.settings.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -13,22 +21,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.dettmer.simplenotes.R
 
 private val GROUP_OUTER_RADIUS = 18.dp
 private val GROUP_INNER_RADIUS = 4.dp
+private val ROW_PADDING = PaddingValues(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
+private const val DISABLED_ALPHA = 0.38f
+private const val SUMMARY_MAX_LINES = 2
 
 /**
  * Clickable Settings entry with icon, title, subtitle and optional status
@@ -110,23 +130,23 @@ fun SettingsGroupCard(
     groupPosition: GroupPosition,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = ROW_PADDING,
     content: @Composable RowScope.() -> Unit
 ) {
     val outerTop = groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.FIRST
     val outerBottom = groupPosition == GroupPosition.SINGLE || groupPosition == GroupPosition.LAST
-    val top = if (outerTop) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS
-    val bottom = if (outerBottom) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS
+    // Ecken und Fugen gleiten, wenn sich die Lage ändert (Zeile kommt dazu, „Erweitert“ klappt zu),
+    // statt für einen Frame eckig stehen zu bleiben
+    val top by animateDpAsState(if (outerTop) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS, label = "groupTop")
+    val bottom by animateDpAsState(if (outerBottom) GROUP_OUTER_RADIUS else GROUP_INNER_RADIUS, label = "groupBottom")
+    val gapTop by animateDpAsState(if (outerTop) 4.dp else 2.dp, label = "groupGapTop")
+    val gapBottom by animateDpAsState(if (outerBottom) 4.dp else 0.dp, label = "groupGapBottom")
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                // 2 dp Fuge in Hintergrundfarbe = Trennlinie innerhalb der Gruppe
-                top = if (outerTop) 4.dp else 2.dp,
-                bottom = if (outerBottom) 4.dp else 0.dp
-            )
+            // 2 dp Fuge in Hintergrundfarbe = Trennlinie innerhalb der Gruppe
+            .padding(start = 16.dp, end = 16.dp, top = gapTop, bottom = gapBottom)
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
@@ -137,9 +157,151 @@ fun SettingsGroupCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
+    }
+}
+
+/** Lage des [index]-ten von [size] Einträgen einer Gruppe. */
+fun positionOf(index: Int, size: Int) = when {
+    size == 1 -> GroupPosition.SINGLE
+    index == 0 -> GroupPosition.FIRST
+    index == size - 1 -> GroupPosition.LAST
+    else -> GroupPosition.MIDDLE
+}
+
+/** Zeile einer [SettingsGroup]; bekommt ihre Lage in der Gruppe, weil Zeilen bedingt erscheinen. */
+typealias GroupRow = @Composable (GroupPosition) -> Unit
+
+/**
+ * Gruppe im Stil des Hauptmenüs: Name außen, Zeilen als verbundene Karten, [footer] als Hinweis darunter.
+ * [advanced] steht hinter einer Zeile „Erweitert“ (zugeklappt mit [advancedSummary] als Untertitel), die
+ * auf- und wieder zuklappt. Beim nächsten Öffnen des Screens ist sie wieder zu.
+ */
+@Composable
+fun SettingsGroup(
+    title: String?,
+    rows: List<GroupRow>,
+    advanced: List<GroupRow> = emptyList(),
+    advancedSummary: String? = null,
+    footer: String? = null
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val collapsedCount = rows.size + if (advanced.isEmpty()) 0 else 1
+    val expandedCount = collapsedCount + advanced.size
+    // „Erweitert“ wird beim Zuklappen sofort wieder letzte Zeile; ihre Ecken runden sich, während die
+    // Zeilen darunter einfahren. Die einfahrenden Zeilen behalten ihre Lage, bis sie weg sind.
+    val total = if (expanded) expandedCount else collapsedCount
+
+    if (title != null) GroupHeader(title)
+    rows.forEachIndexed { index, row -> row(positionOf(index, total)) }
+    if (advanced.isEmpty()) {
+        footer?.let { SettingsHint(text = it, modifier = Modifier.padding(start = 18.dp)) }
+        return
+    }
+    SettingsGroupCard(groupPosition = positionOf(rows.size, total), onClick = { expanded = !expanded }) {
+        EntryText(
+            icon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            title = stringResource(R.string.server_advanced_settings),
+            subtitle = if (expanded) null else advancedSummary
+        )
+    }
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        Column {
+            advanced.forEachIndexed { index, row -> row(positionOf(rows.size + 1 + index, expandedCount)) }
+        }
+    }
+    footer?.let { SettingsHint(text = it, modifier = Modifier.padding(start = 18.dp)) }
+}
+
+/** Schalter als Gruppenzeile: Symbol in Akzentfarbe wie im Hauptmenü, die ganze Zeile schaltet. */
+@Composable
+fun SettingsSwitchCard(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    groupPosition: GroupPosition,
+    subtitle: String? = null,
+    enabled: Boolean = true
+) {
+    SettingsGroupCard(
+        groupPosition = groupPosition,
+        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null
+    ) {
+        EntryText(icon, title, subtitle, enabled, subtitleMaxLines = Int.MAX_VALUE)
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+/**
+ * Gruppenzeile mit Kopf (Symbol, Titel) und darunter einer Auswahl in voller Kartenbreite.
+ * [enabled] dimmt nur den Kopf; die Auswahl in [content] muss der Aufrufer selbst sperren.
+ */
+@Composable
+fun SettingsPickerCard(
+    icon: ImageVector,
+    title: String,
+    groupPosition: GroupPosition,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    // Auswahl-Bausteine bringen ihren Seitenrand selbst mit, daher hier nur oben und unten
+    SettingsGroupCard(groupPosition = groupPosition, contentPadding = PaddingValues(vertical = 12.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.padding(start = 18.dp, end = 14.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EntryText(icon, title, subtitle, enabled, subtitleMaxLines = Int.MAX_VALUE)
+            }
+            content()
+        }
+    }
+}
+
+/** Symbol + Titel/Untertitel einer Gruppenzeile, nimmt die Restbreite. */
+@Composable
+fun RowScope.EntryText(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    subtitleMaxLines: Int = SUMMARY_MAX_LINES,
+    titleMaxLines: Int = Int.MAX_VALUE
+) {
+    val alpha = if (enabled) 1f else DISABLED_ALPHA
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+        modifier = Modifier.size(24.dp)
+    )
+    Spacer(modifier = Modifier.width(18.dp))
+    Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                maxLines = subtitleMaxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

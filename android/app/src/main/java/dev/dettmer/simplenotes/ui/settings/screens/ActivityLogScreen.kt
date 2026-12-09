@@ -1,12 +1,10 @@
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,11 +38,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.editor.ComposeNoteEditorActivity
+import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
+import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -152,13 +154,11 @@ private fun ActivityLogList(
         modifier = modifier,
         contentPadding = PaddingValues(vertical = Dimensions.SpacingMedium)
     ) {
-        var lastDay = -1L
         // Key enthält den Listenindex: Zeitstempel + Op + ID sind NICHT eindeutig (zwei Ordner in
         // derselben Millisekunde gelöscht ⇒ zweimal derselbe Key ⇒ LazyColumn wirft). Der Index ist
         // gleichzeitig der Sekundärschlüssel für stabile Reihenfolge bei Uhren-Drift (Edge Case 3).
         entries.forEachIndexed { index, uiEntry ->
-            if (uiEntry.dayStartMs != lastDay) {
-                lastDay = uiEntry.dayStartMs
+            if (index == 0 || entries[index - 1].dayStartMs != uiEntry.dayStartMs) {
                 item(key = "header_${uiEntry.dayStartMs}", contentType = "DayHeader") {
                     DayHeader(uiEntry.dayStartMs)
                 }
@@ -166,6 +166,7 @@ private fun ActivityLogList(
             item(key = "entry_${index}_${uiEntry.entry.ts}", contentType = "Entry") {
                 ActivityRow(
                     uiEntry = uiEntry,
+                    position = dayPosition(entries, index),
                     noteExists = uiEntry.entry.id != null && uiEntry.entry.id in existingNoteIds,
                     onClick = {
                         val id = uiEntry.entry.id
@@ -189,6 +190,19 @@ private fun ActivityLogList(
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
             info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 1
         }.collect { isEnd -> if (isEnd && hasMore) onLoadMore() }
+    }
+}
+
+/** Ein Tag = eine Gruppe wie im Hauptmenü. */
+private fun dayPosition(entries: List<ActivityUiEntry>, index: Int): GroupPosition {
+    val day = entries[index].dayStartMs
+    val first = index == 0 || entries[index - 1].dayStartMs != day
+    val last = index == entries.lastIndex || entries[index + 1].dayStartMs != day
+    return when {
+        first && last -> GroupPosition.SINGLE
+        first -> GroupPosition.FIRST
+        last -> GroupPosition.LAST
+        else -> GroupPosition.MIDDLE
     }
 }
 
@@ -238,15 +252,7 @@ private fun DayHeader(dayStartMs: Long) {
         today - MS_PER_DAY -> stringResource(R.string.activity_log_yesterday)
         else -> formatDayHeader(dayStartMs)
     }
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(
-            horizontal = Dimensions.SpacingLarge,
-            vertical = Dimensions.SpacingSmall
-        )
-    )
+    GroupHeader(label)
 }
 
 private const val MS_PER_DAY = 24L * 60 * 60 * 1000
@@ -261,20 +267,20 @@ private fun startOfToday(): Long = Calendar.getInstance().apply {
 @Composable
 private fun ActivityRow(
     uiEntry: ActivityUiEntry,
+    position: GroupPosition,
     noteExists: Boolean,
     onClick: () -> Unit
 ) {
     val entry = uiEntry.entry
     val clickable = entry.id != null && noteExists
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { if (clickable) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = Dimensions.SpacingLarge, vertical = Dimensions.SpacingMedium),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimensions.SpacingMedium)
+    // Links weniger Rand: die feste Spalte des Herkunfts-Symbols zentriert es selbst
+    SettingsGroupCard(
+        groupPosition = position,
+        onClick = if (clickable) onClick else null,
+        contentPadding = PaddingValues(start = Dimensions.SpacingSmall, end = 14.dp, top = 10.dp, bottom = 10.dp)
     ) {
         OriginIndicator(entry)
+        Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.title?.takeIf { it.isNotBlank() }
@@ -300,12 +306,14 @@ private fun ActivityRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
         if (entry.id != null && !noteExists) {
             Icon(
                 imageVector = Icons.Default.CloudOff,
                 contentDescription = stringResource(R.string.activity_log_note_gone_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
         }
         Text(
             text = uiEntry.timeLabel,
@@ -338,7 +346,7 @@ private fun OriginIndicator(entry: ActivityLog.Entry) {
         Icon(
             imageVector = if (isRemoteOrigin) Icons.Default.Sync else Icons.Default.PhoneAndroid,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.primary
         )
         Text(
             text = if (isRemoteOrigin) {

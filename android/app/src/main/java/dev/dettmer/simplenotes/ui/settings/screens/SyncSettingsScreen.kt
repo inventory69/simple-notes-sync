@@ -12,17 +12,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -33,11 +30,11 @@ import androidx.compose.material.icons.filled.PhonelinkRing
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,15 +66,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
+import dev.dettmer.simplenotes.ui.settings.components.EntryText
+import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
+import dev.dettmer.simplenotes.ui.settings.components.GroupRow
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
-import dev.dettmer.simplenotes.ui.settings.components.SettingsButton
-import dev.dettmer.simplenotes.ui.settings.components.SettingsHint
-import dev.dettmer.simplenotes.ui.settings.components.SettingsInfoCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
+import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionCard
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSectionHeader
-import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitch
+import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
+import dev.dettmer.simplenotes.ui.settings.components.withoutLeadingEmoji
 import kotlinx.coroutines.launch
 
 /**
@@ -147,67 +147,38 @@ fun SyncSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavig
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // ── Server not configured / Offline mode warning ──
+            // ── Server not configured / Offline mode ──
             if (!isServerConfigured) {
-                SettingsInfoCard(
-                    text = if (offlineMode) {
-                        stringResource(R.string.sync_offline_mode_message)
-                    } else {
-                        stringResource(R.string.sync_no_server_message)
-                    },
-                    isWarning = offlineMode
-                )
-
-                Button(
-                    onClick = onNavigateToServerSettings,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text(stringResource(R.string.sync_offline_mode_button))
+                SettingsGroupCard(groupPosition = GroupPosition.FIRST) {
+                    Text(
+                        text = if (offlineMode) {
+                            stringResource(R.string.sync_offline_mode_message)
+                        } else {
+                            stringResource(R.string.sync_no_server_message)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
+                SettingsCard(
+                    icon = Icons.Default.Cloud,
+                    title = stringResource(R.string.sync_offline_mode_button),
+                    groupPosition = GroupPosition.LAST,
+                    onClick = onNavigateToServerSettings
+                )
             }
 
-            // ═══════════════════════════════════════════════════════════════
-            // SECTION 1: SYNC TRIGGERS
-            // ═══════════════════════════════════════════════════════════════
+            SyncTriggersSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
 
-            SyncTriggersSection(
-                viewModel = viewModel,
-                isServerConfigured = isServerConfigured
-            )
+            // v1.11.0
+            NotificationSettingsSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
 
-            // ═══════════════════════════════════════════════════════════════
-            // SECTION 2: NETWORK
-            // ═══════════════════════════════════════════════════════════════
+            NetworkSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
 
-            NetworkSection(
-                viewModel = viewModel,
-                isServerConfigured = isServerConfigured
-            )
-
-            // ═══════════════════════════════════════════════════════════════
-            // SECTION 3: NOTIFICATIONS (v1.11.0)
-            // ═══════════════════════════════════════════════════════════════
-
-            NotificationSettingsSection(
-                viewModel = viewModel,
-                isServerConfigured = isServerConfigured
-            )
-
-            // ═══════════════════════════════════════════════════════════════
-            // SECTION 4: MARKDOWN — gefaltet aus dem früheren MarkdownSettingsScreen
-            // ═══════════════════════════════════════════════════════════════
-
-            MarkdownSection(
-                viewModel = viewModel,
-                isServerConfigured = isServerConfigured
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
+            // gefaltet aus dem früheren MarkdownSettingsScreen
+            MarkdownSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
         }
     }
 }
@@ -232,88 +203,88 @@ private fun SyncTriggersSection(viewModel: SettingsViewModel, isServerConfigured
     val triggerBoot by viewModel.sync.triggerBoot.collectAsState()
     val syncInterval by viewModel.sync.syncInterval.collectAsState()
 
-    SettingsSectionCard(title = stringResource(R.string.sync_section_triggers)) {
-        SettingsSwitch(
-            title = stringResource(R.string.sync_trigger_on_save_title),
-            subtitle = stringResource(R.string.sync_trigger_on_save_subtitle),
-            checked = triggerOnSave,
-            onCheckedChange = { viewModel.sync.setTriggerOnSave(it) },
-            icon = Icons.Default.Save,
-            enabled = isServerConfigured
-        )
-
-        SettingsSwitch(
-            title = stringResource(R.string.sync_trigger_on_resume_title),
-            subtitle = stringResource(R.string.sync_trigger_on_resume_subtitle),
-            checked = triggerOnResume,
-            onCheckedChange = { viewModel.sync.setTriggerOnResume(it) },
-            icon = Icons.Default.PhonelinkRing,
-            enabled = isServerConfigured
-        )
-
-        SettingsSwitch(
-            title = stringResource(R.string.sync_trigger_wifi_connect_title),
-            subtitle = stringResource(R.string.sync_trigger_wifi_connect_subtitle),
-            checked = triggerWifiConnect,
-            onCheckedChange = { viewModel.sync.setTriggerWifiConnect(it) },
-            icon = Icons.Default.Wifi,
-            enabled = isServerConfigured
-        )
-
-        SettingsSwitch(
-            title = stringResource(R.string.sync_trigger_periodic_title),
-            subtitle = stringResource(R.string.sync_trigger_periodic_subtitle),
-            checked = triggerPeriodic,
-            onCheckedChange = { viewModel.sync.setTriggerPeriodic(it) },
-            icon = Icons.Default.Schedule,
-            enabled = isServerConfigured
-        )
-
-        // Interval selector (only visible when periodic is active)
-        if (triggerPeriodic && isServerConfigured) {
-            val intervalOptions = listOf(
-                RadioOption(
-                    value = 15L,
-                    title = stringResource(R.string.sync_interval_15min_title),
-                    subtitle = null
-                ),
-                RadioOption(
-                    value = 30L,
-                    title = stringResource(R.string.sync_interval_30min_title),
-                    subtitle = null
-                ),
-                RadioOption(
-                    value = 60L,
-                    title = stringResource(R.string.sync_interval_60min_title),
-                    subtitle = null
+    SettingsGroup(
+        title = stringResource(R.string.sync_section_triggers),
+        rows = buildList {
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.Save,
+                    title = stringResource(R.string.sync_trigger_on_save_title),
+                    subtitle = stringResource(R.string.sync_trigger_on_save_subtitle),
+                    checked = triggerOnSave,
+                    onCheckedChange = { viewModel.sync.setTriggerOnSave(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
                 )
-            )
-
-            SettingsRadioGroup(
-                options = intervalOptions,
-                selectedValue = syncInterval,
-                onValueSelected = { viewModel.sync.setSyncInterval(it) }
-            )
-        }
-
-        SettingsSwitch(
-            title = stringResource(R.string.sync_trigger_boot_title),
-            subtitle = stringResource(R.string.sync_trigger_boot_subtitle),
-            checked = triggerBoot,
-            onCheckedChange = { viewModel.sync.setTriggerBoot(it) },
-            icon = Icons.Default.SettingsInputAntenna,
-            enabled = isServerConfigured
-        )
-
-        // Manual sync hint
-        SettingsHint(
-            text = if (isServerConfigured) {
-                stringResource(R.string.sync_manual_hint)
-            } else {
-                stringResource(R.string.sync_manual_hint_disabled)
             }
-        )
-    }
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.PhonelinkRing,
+                    title = stringResource(R.string.sync_trigger_on_resume_title),
+                    subtitle = stringResource(R.string.sync_trigger_on_resume_subtitle),
+                    checked = triggerOnResume,
+                    onCheckedChange = { viewModel.sync.setTriggerOnResume(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.Wifi,
+                    title = stringResource(R.string.sync_trigger_wifi_connect_title),
+                    subtitle = stringResource(R.string.sync_trigger_wifi_connect_subtitle),
+                    checked = triggerWifiConnect,
+                    onCheckedChange = { viewModel.sync.setTriggerWifiConnect(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.Schedule,
+                    title = stringResource(R.string.sync_trigger_periodic_title),
+                    subtitle = stringResource(R.string.sync_trigger_periodic_subtitle),
+                    checked = triggerPeriodic,
+                    onCheckedChange = { viewModel.sync.setTriggerPeriodic(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+            // Intervall direkt unter seinem Schalter, nur wenn er an ist
+            if (triggerPeriodic && isServerConfigured) {
+                add { pos ->
+                    SettingsGroupCard(groupPosition = pos, contentPadding = PaddingValues(vertical = 4.dp)) {
+                        SettingsRadioGroup(
+                            options = listOf(
+                                RadioOption(value = 15L, title = stringResource(R.string.sync_interval_15min_title)),
+                                RadioOption(value = 30L, title = stringResource(R.string.sync_interval_30min_title)),
+                                RadioOption(value = 60L, title = stringResource(R.string.sync_interval_60min_title))
+                            ),
+                            selectedValue = syncInterval,
+                            onValueSelected = { viewModel.sync.setSyncInterval(it) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.SettingsInputAntenna,
+                    title = stringResource(R.string.sync_trigger_boot_title),
+                    subtitle = stringResource(R.string.sync_trigger_boot_subtitle),
+                    checked = triggerBoot,
+                    onCheckedChange = { viewModel.sync.setTriggerBoot(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+        },
+        footer = if (isServerConfigured) {
+            stringResource(R.string.sync_manual_hint)
+        } else {
+            stringResource(R.string.sync_manual_hint_disabled)
+        }
+    )
 }
 
 /**
@@ -326,49 +297,49 @@ private fun NetworkSection(viewModel: SettingsViewModel, isServerConfigured: Boo
     val wifiOnlySync by viewModel.sync.wifiOnlySync.collectAsState()
     val maxParallelConnections by viewModel.sync.maxParallelConnections.collectAsState()
 
-    SettingsSectionCard(title = stringResource(R.string.sync_section_network_performance)) {
-        // WiFi-Only Toggle
-        SettingsSwitch(
-            title = stringResource(R.string.sync_wifi_only_title),
-            subtitle = stringResource(R.string.sync_wifi_only_subtitle),
-            checked = wifiOnlySync,
-            onCheckedChange = { viewModel.sync.setWifiOnlySync(it) },
-            icon = Icons.Default.Wifi,
-            enabled = isServerConfigured
-        )
+    val parallelTitle = stringResource(R.string.sync_parallel_connections_title)
+    val unit = stringResource(R.string.sync_parallel_connections_unit)
 
-        if (wifiOnlySync && isServerConfigured) {
-            SettingsHint(text = stringResource(R.string.sync_wifi_only_hint))
-        }
-
+    SettingsGroup(
+        title = stringResource(R.string.sync_section_network_performance),
+        rows = listOf<GroupRow>(
+            { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.Wifi,
+                    title = stringResource(R.string.sync_wifi_only_title),
+                    subtitle = stringResource(R.string.sync_wifi_only_subtitle),
+                    checked = wifiOnlySync,
+                    onCheckedChange = { viewModel.sync.setWifiOnlySync(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+        ),
         // 🔧 v1.9.0: Unified parallel connections (downloads + uploads)
-        val parallelOptions = listOf(
-            RadioOption(
-                value = 1,
-                title = "1 ${stringResource(R.string.sync_parallel_connections_unit)}",
-                subtitle = stringResource(R.string.sync_parallel_connections_desc_1)
-            ),
-            RadioOption(
-                value = 3,
-                title = "3 ${stringResource(R.string.sync_parallel_connections_unit)}",
-                subtitle = stringResource(R.string.sync_parallel_connections_desc_3)
-            ),
-            RadioOption(
-                value = 5,
-                title = "5 ${stringResource(R.string.sync_parallel_connections_unit)}",
-                subtitle = stringResource(R.string.sync_parallel_connections_desc_5)
-            )
-        )
-
-        SettingsSectionHeader(text = stringResource(R.string.sync_parallel_connections_title), enabled = isServerConfigured)
-
-        SettingsRadioGroup(
-            options = parallelOptions,
-            selectedValue = maxParallelConnections,
-            onValueSelected = { viewModel.sync.setMaxParallelConnections(it) },
-            enabled = isServerConfigured
-        )
-    }
+        advanced = listOf<GroupRow>(
+            { pos ->
+                SettingsPickerCard(
+                    icon = Icons.Default.Speed,
+                    title = parallelTitle,
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                ) {
+                    SettingsRadioGroup(
+                        options = listOf(
+                            RadioOption(value = 1, title = "1 $unit", subtitle = stringResource(R.string.sync_parallel_connections_desc_1)),
+                            RadioOption(value = 3, title = "3 $unit", subtitle = stringResource(R.string.sync_parallel_connections_desc_3)),
+                            RadioOption(value = 5, title = "5 $unit", subtitle = stringResource(R.string.sync_parallel_connections_desc_5))
+                        ),
+                        selectedValue = maxParallelConnections,
+                        onValueSelected = { viewModel.sync.setMaxParallelConnections(it) },
+                        enabled = isServerConfigured
+                    )
+                }
+            }
+        ),
+        advancedSummary = parallelTitle,
+        footer = if (wifiOnlySync && isServerConfigured) stringResource(R.string.sync_wifi_only_hint) else null
+    )
 }
 
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
@@ -505,78 +476,90 @@ private fun NotificationSettingsSection(viewModel: SettingsViewModel, isServerCo
         )
     }
 
-    SettingsSectionCard(title = stringResource(R.string.sync_section_notifications)) {
-        SettingsSwitch(
-            title = stringResource(R.string.notifications_enabled_title),
-            subtitle = stringResource(R.string.notifications_enabled_subtitle),
-            checked = notificationsEnabled,
-            onCheckedChange = { enabled ->
-                if (enabled) {
-                    // User wants to enable notifications — check permission first
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        if (hasNotificationPermission.value) {
-                            // Permission already granted — just enable
-                            viewModel.sync.setNotificationsEnabled(true)
-                        } else if (activity != null &&
-                            ActivityCompat.shouldShowRequestPermissionRationale(
-                                activity,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            )
-                        ) {
-                            // Permission denied once — show rationale, then re-ask
-                            showPermissionRationale = true
-                        } else {
-                            // Either never asked OR permanently denied
-                            val prefs = context.getSharedPreferences(
-                                dev.dettmer.simplenotes.utils.Constants.PREFS_NAME,
-                                Context.MODE_PRIVATE
-                            )
-                            val wasPermissionRequested = prefs.getBoolean(
-                                "notification_permission_requested",
-                                false
-                            )
-                            if (wasPermissionRequested) {
-                                // Permanently denied — redirect to system settings
-                                showPermissionSettingsDialog = true
-                            } else {
-                                // First time asking from settings screen
-                                prefs.edit { putBoolean("notification_permission_requested", true) }
-                                notificationPermissionLauncher.launch(
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                            }
-                        }
-                    } else {
-                        // Pre-Android 13 — no runtime permission needed
-                        viewModel.sync.setNotificationsEnabled(true)
-                    }
+    val onNotificationsToggle: (Boolean) -> Unit = { enabled ->
+        if (enabled) {
+            // User wants to enable notifications — check permission first
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (hasNotificationPermission.value) {
+                    // Permission already granted — just enable
+                    viewModel.sync.setNotificationsEnabled(true)
+                } else if (activity != null &&
+                    ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                ) {
+                    // Permission denied once — show rationale, then re-ask
+                    showPermissionRationale = true
                 } else {
-                    // User wants to disable — always allowed
-                    viewModel.sync.setNotificationsEnabled(false)
+                    // Either never asked OR permanently denied
+                    val prefs = context.getSharedPreferences(
+                        dev.dettmer.simplenotes.utils.Constants.PREFS_NAME,
+                        Context.MODE_PRIVATE
+                    )
+                    val wasPermissionRequested = prefs.getBoolean(
+                        "notification_permission_requested",
+                        false
+                    )
+                    if (wasPermissionRequested) {
+                        // Permanently denied — redirect to system settings
+                        showPermissionSettingsDialog = true
+                    } else {
+                        // First time asking from settings screen
+                        prefs.edit { putBoolean("notification_permission_requested", true) }
+                        notificationPermissionLauncher.launch(
+                            Manifest.permission.POST_NOTIFICATIONS
+                        )
+                    }
                 }
-            },
-            icon = if (notificationsEnabled) Icons.Default.Notifications else Icons.Default.NotificationsOff,
-            enabled = isServerConfigured
-        )
-
-        if (notificationsEnabled && isServerConfigured) {
-            SettingsSwitch(
-                title = stringResource(R.string.notifications_errors_only_title),
-                subtitle = stringResource(R.string.notifications_errors_only_subtitle),
-                checked = notificationsErrorsOnly,
-                onCheckedChange = { viewModel.sync.setNotificationsErrorsOnly(it) },
-                icon = Icons.Default.ErrorOutline
-            )
-
-            SettingsSwitch(
-                title = stringResource(R.string.notifications_server_warning_title),
-                subtitle = stringResource(R.string.notifications_server_warning_subtitle),
-                checked = notificationsServerWarning,
-                onCheckedChange = { viewModel.sync.setNotificationsServerWarning(it) },
-                icon = Icons.Default.Warning
-            )
+            } else {
+                // Pre-Android 13 — no runtime permission needed
+                viewModel.sync.setNotificationsEnabled(true)
+            }
+        } else {
+            // User wants to disable — always allowed
+            viewModel.sync.setNotificationsEnabled(false)
         }
     }
+
+    SettingsGroup(
+        title = stringResource(R.string.sync_section_notifications),
+        rows = buildList {
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = if (notificationsEnabled) Icons.Default.Notifications else Icons.Default.NotificationsOff,
+                    title = stringResource(R.string.notifications_enabled_title),
+                    subtitle = stringResource(R.string.notifications_enabled_subtitle),
+                    checked = notificationsEnabled,
+                    onCheckedChange = onNotificationsToggle,
+                    groupPosition = pos,
+                    enabled = isServerConfigured
+                )
+            }
+            if (notificationsEnabled && isServerConfigured) {
+                add { pos ->
+                    SettingsSwitchCard(
+                        icon = Icons.Default.ErrorOutline,
+                        title = stringResource(R.string.notifications_errors_only_title),
+                        subtitle = stringResource(R.string.notifications_errors_only_subtitle),
+                        checked = notificationsErrorsOnly,
+                        onCheckedChange = { viewModel.sync.setNotificationsErrorsOnly(it) },
+                        groupPosition = pos
+                    )
+                }
+                add { pos ->
+                    SettingsSwitchCard(
+                        icon = Icons.Default.Warning,
+                        title = stringResource(R.string.notifications_server_warning_title),
+                        subtitle = stringResource(R.string.notifications_server_warning_subtitle),
+                        checked = notificationsServerWarning,
+                        onCheckedChange = { viewModel.sync.setNotificationsServerWarning(it) },
+                        groupPosition = pos
+                    )
+                }
+            }
+        }
+    )
 }
 
 /**
@@ -589,75 +572,67 @@ private fun MarkdownSection(viewModel: SettingsViewModel, isServerConfigured: Bo
     val markdownAutoSync by viewModel.markdown.markdownAutoSync.collectAsState()
     val folderPath by viewModel.server.markdownFolderUrl.collectAsState()
 
-    SettingsSectionCard(title = stringResource(R.string.settings_markdown)) {
-        SettingsHint(text = stringResource(R.string.markdown_info))
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
-        // Used MD folder (only meaningful once a server is connected)
-        if (isServerConfigured) {
-            val clipboard = LocalClipboard.current
-            val scope = rememberCoroutineScope()
-
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.primary
+    SettingsGroup(
+        title = stringResource(R.string.settings_markdown),
+        rows = buildList {
+            // 🌟 v1.6.0: Disabled when offline mode active
+            add { pos ->
+                SettingsSwitchCard(
+                    icon = Icons.Default.Description,
+                    title = stringResource(R.string.markdown_auto_sync_title),
+                    subtitle = if (!isServerConfigured) {
+                        stringResource(R.string.settings_sync_offline_mode)
+                    } else {
+                        stringResource(R.string.markdown_auto_sync_subtitle)
+                    },
+                    checked = markdownAutoSync,
+                    onCheckedChange = { viewModel.markdown.setMarkdownAutoSync(it) },
+                    groupPosition = pos,
+                    enabled = isServerConfigured
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.markdown_folder_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = folderPath,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                IconButton(onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", folderPath)))
+            }
+            // Used MD folder (only meaningful once a server is connected)
+            if (isServerConfigured) {
+                add { pos ->
+                    SettingsGroupCard(groupPosition = pos) {
+                        EntryText(
+                            icon = Icons.Default.FolderOpen,
+                            title = stringResource(R.string.markdown_folder_label),
+                            subtitle = folderPath,
+                            subtitleMaxLines = Int.MAX_VALUE
+                        )
+                        IconButton(onClick = {
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", folderPath))) }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.markdown_folder_copy_cd)
+                            )
+                        }
                     }
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = stringResource(R.string.markdown_folder_copy_cd)
-                    )
                 }
             }
-        }
-
-        // 🌟 v1.6.0: Disabled when offline mode active
-        SettingsSwitch(
-            title = stringResource(R.string.markdown_auto_sync_title),
-            subtitle = if (!isServerConfigured) {
-                stringResource(R.string.settings_sync_offline_mode)
-            } else {
-                stringResource(R.string.markdown_auto_sync_subtitle)
-            },
-            checked = markdownAutoSync,
-            onCheckedChange = { viewModel.markdown.setMarkdownAutoSync(it) },
-            icon = Icons.Default.Description,
-            enabled = isServerConfigured
-        )
-
-        // Manual sync button (only visible when auto-sync is off)
-        if (!markdownAutoSync) {
-            SettingsHint(text = stringResource(R.string.markdown_manual_sync_info))
-
-            SettingsButton(
-                text = stringResource(R.string.markdown_manual_sync_button),
-                icon = Icons.Outlined.Sync,
-                onClick = { viewModel.markdown.performManualMarkdownSync() },
-                enabled = isServerConfigured,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-    }
+            // Manual sync (only when auto-sync is off)
+            if (!markdownAutoSync) {
+                add { pos ->
+                    SettingsGroupCard(
+                        groupPosition = pos,
+                        onClick = if (isServerConfigured) ({ viewModel.markdown.performManualMarkdownSync() }) else null
+                    ) {
+                        EntryText(
+                            icon = Icons.Outlined.Sync,
+                            title = stringResource(R.string.markdown_manual_sync_button).withoutLeadingEmoji(),
+                            subtitle = stringResource(R.string.markdown_manual_sync_info),
+                            enabled = isServerConfigured,
+                            subtitleMaxLines = Int.MAX_VALUE
+                        )
+                    }
+                }
+            }
+        },
+        footer = stringResource(R.string.markdown_info)
+    )
 }
