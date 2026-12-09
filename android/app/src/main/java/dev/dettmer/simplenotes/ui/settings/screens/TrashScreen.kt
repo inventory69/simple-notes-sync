@@ -4,20 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.AutoDelete
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,13 +33,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.NoteType
+import dev.dettmer.simplenotes.ui.settings.components.EntryText
+import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.RadioOption
+import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
+import dev.dettmer.simplenotes.ui.settings.components.positionOf
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.utils.Constants
 
@@ -71,12 +75,6 @@ fun TrashScreen(
         title = stringResource(R.string.trash_title),
         onBack = onBack,
         actions = {
-            IconButton(onClick = { showRetentionDialog = true }) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.trash_retention_settings_cd)
-                )
-            }
             if (notes.isNotEmpty()) {
                 IconButton(onClick = { showEmptyConfirm = true }) {
                     Icon(
@@ -91,7 +89,21 @@ fun TrashScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .padding(top = Dimensions.SpacingMedium)
         ) {
+            // Aufbewahrung als eigene Zeile statt Zahnrad oben: so ist sie auch bei leerem Papierkorb auffindbar
+            SettingsGroupCard(groupPosition = GroupPosition.SINGLE, onClick = { showRetentionDialog = true }) {
+                EntryText(
+                    icon = Icons.Default.AutoDelete,
+                    title = stringResource(R.string.trash_retention_settings_cd),
+                    subtitle = if (retentionDays == 0) {
+                        stringResource(R.string.trash_retention_hint_immediate)
+                    } else {
+                        stringResource(R.string.trash_retention_hint, retentionDays)
+                    },
+                    subtitleMaxLines = Int.MAX_VALUE
+                )
+            }
             if (!isReady) {
                 // 🔧 Noch am Laden: Spinner statt des Hint-only-Zwischenzustands. Verhindert den
                 // Flash beim Öffnen (leere Liste mit Hinweis → dann Items springen rein) und
@@ -109,27 +121,13 @@ fun TrashScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = Dimensions.SpacingMedium)
+                    contentPadding = PaddingValues(top = Dimensions.SpacingLarge, bottom = Dimensions.SpacingMedium)
                 ) {
-                    item {
-                        Text(
-                            text = if (retentionDays == 0) {
-                                stringResource(R.string.trash_retention_hint_immediate)
-                            } else {
-                                stringResource(R.string.trash_retention_hint, retentionDays)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                horizontal = Dimensions.SpacingLarge,
-                                vertical = Dimensions.SpacingMedium
-                            )
-                        )
-                    }
-                    items(notes, key = { it.id }) { note ->
+                    itemsIndexed(notes, key = { _, note -> note.id }) { index, note ->
                         TrashItem(
                             note = note,
                             retentionDays = retentionDays,
+                            position = positionOf(index, notes.size),
                             onRestore = {
                                 viewModel.restore(note)
                                 onShowSnackbar(restoredMessage)
@@ -232,56 +230,38 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TrashItem(note: Note, retentionDays: Int, onRestore: () -> Unit, onDeleteForever: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimensions.SpacingLarge, vertical = Dimensions.SpacingSmall),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
+private fun TrashItem(
+    note: Note,
+    retentionDays: Int,
+    position: GroupPosition,
+    onRestore: () -> Unit,
+    onDeleteForever: () -> Unit
+) {
+    // Knöpfe bringen ihre 48 dp Tippfläche mit, daher rechts und oben/unten weniger Rand
+    SettingsGroupCard(
+        groupPosition = position,
+        contentPadding = PaddingValues(start = 18.dp, end = Dimensions.SpacingSmall, top = 4.dp, bottom = 4.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = Dimensions.SpacingLarge,
-                    top = Dimensions.SpacingMedium,
-                    bottom = Dimensions.SpacingMedium,
-                    end = Dimensions.SpacingSmall
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimensions.SpacingSmall)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = note.title.ifBlank { stringResource(R.string.untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val days = remember(note.trashedAt, retentionDays) { daysLeft(note, retentionDays) }
-                Text(
-                    text = pluralStringResource(R.plurals.trash_days_left, days, days),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onRestore) {
-                Icon(
-                    imageVector = Icons.Default.RestoreFromTrash,
-                    contentDescription = stringResource(R.string.trash_restore_cd),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(onClick = onDeleteForever) {
-                Icon(
-                    imageVector = Icons.Default.DeleteForever,
-                    contentDescription = stringResource(R.string.trash_delete_forever_cd),
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
+        val days = remember(note.trashedAt, retentionDays) { daysLeft(note, retentionDays) }
+        EntryText(
+            icon = if (note.noteType == NoteType.CHECKLIST) Icons.Default.Checklist else Icons.AutoMirrored.Filled.Notes,
+            title = note.title.ifBlank { stringResource(R.string.untitled) },
+            titleMaxLines = 1,
+            subtitle = pluralStringResource(R.plurals.trash_days_left, days, days)
+        )
+        IconButton(onClick = onRestore) {
+            Icon(
+                imageVector = Icons.Default.RestoreFromTrash,
+                contentDescription = stringResource(R.string.trash_restore_cd),
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        IconButton(onClick = onDeleteForever) {
+            Icon(
+                imageVector = Icons.Default.DeleteForever,
+                contentDescription = stringResource(R.string.trash_delete_forever_cd),
+                tint = MaterialTheme.colorScheme.error
+            )
         }
     }
 }

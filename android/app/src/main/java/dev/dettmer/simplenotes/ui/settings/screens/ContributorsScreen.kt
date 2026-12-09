@@ -35,6 +35,7 @@ import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
+import dev.dettmer.simplenotes.ui.settings.components.positionOf
 import java.util.Locale
 
 private val ROLES = listOf(
@@ -88,13 +89,6 @@ private fun Contributor.toEntry(locale: Locale) = Entry(
     } ?: note,
     url = github?.let { "https://github.com/$it" } ?: weblate?.let { "https://hosted.weblate.org/user/$it/" }
 )
-
-private fun positionOf(index: Int, size: Int) = when {
-    size == 1 -> GroupPosition.SINGLE
-    index == 0 -> GroupPosition.FIRST
-    index == size - 1 -> GroupPosition.LAST
-    else -> GroupPosition.MIDDLE
-}
 
 @Composable
 private fun ContributorRow(entry: Entry, position: GroupPosition) {
