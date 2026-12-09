@@ -201,6 +201,10 @@ fun NotesListWidgetContent(
             ) {}
         }
 
+        // Issue #167: Glance vergibt in Listeneinträgen dieselben View-IDs wie hier. Bis Android 14
+        // hängen die Einträge ohne eigenen ID-Namensraum in der ListView, und beim Reapply eines
+        // Updates trifft die Suche nach dieser Box zuerst die Kartenfläche des obersten Eintrags.
+        // Deren padding(0.dp) in NoteCard/FolderCard setzt den Wert beim Neubinden zurück.
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -255,6 +259,7 @@ private fun NoteCard(
                 .fillMaxWidth()
                 .cornerRadius(12.dp)
                 .background(cardBg)
+                .padding(0.dp) // Issue #167: immer setzen, siehe Kommentar an der FAB-Box
                 .clickable(
                     actionStartActivity(
                         ComponentName(context, ComposeNoteEditorActivity::class.java),
@@ -297,6 +302,7 @@ private fun FolderCard(folder: Folder, noteCount: Int, bgOpacity: Float, fontSiz
                 .fillMaxWidth()
                 .cornerRadius(12.dp)
                 .background(folderBg)
+                .padding(0.dp) // Issue #167: immer setzen, siehe Kommentar an der FAB-Box
                 .clickable(
                     actionStartActivity(
                         ComponentName(context, ComposeMainActivity::class.java),
@@ -513,10 +519,12 @@ private fun CreateFab(expanded: Boolean) {
             horizontalAlignment = Alignment.Horizontal.End
         ) {
             // 🆕 v2.16.0 (Issue #119): Einstellungen, vorher das Zahnrad oben rechts.
+            // Issue #167: nur das Zahnrad, der Text steht als contentDescription bereit.
             FabSubAction(
                 iconRes = R.drawable.ic_settings,
                 label = context.getString(R.string.notes_list_widget_config_title),
-                onClick = actionRunCallback<OpenNotesListConfigAction>()
+                onClick = actionRunCallback<OpenNotesListConfigAction>(),
+                showLabel = false
             )
             Spacer(GlanceModifier.height(8.dp))
             FabSubAction(
@@ -569,30 +577,32 @@ private fun createNoteAction(noteType: NoteType): Action = actionRunCallback<Cre
 )
 
 @Composable
-private fun FabSubAction(iconRes: Int, label: String, onClick: Action) {
+private fun FabSubAction(iconRes: Int, label: String, onClick: Action, showLabel: Boolean = true) {
     Row(
         modifier = GlanceModifier
             .cornerRadius(24.dp)
             .background(GlanceTheme.colors.primaryContainer)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = if (showLabel) 12.dp else 10.dp, vertical = 10.dp)
             .clickable(onClick),
         verticalAlignment = Alignment.Vertical.CenterVertically
     ) {
         Image(
             provider = ImageProvider(iconRes),
-            contentDescription = null,
+            contentDescription = if (showLabel) null else label,
             modifier = GlanceModifier.size(18.dp),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer)
         )
-        Spacer(GlanceModifier.width(8.dp))
-        Text(
-            text = label,
-            style = TextStyle(
-                color = GlanceTheme.colors.onPrimaryContainer,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
+        if (showLabel) {
+            Spacer(GlanceModifier.width(8.dp))
+            Text(
+                text = label,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onPrimaryContainer,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
             )
-        )
+        }
     }
 }
 
