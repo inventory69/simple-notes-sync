@@ -353,7 +353,6 @@
     <string name="action_move_section_down">Sposta giù</string>
     <string name="section_reorder_hint">Suggerimento: tieni premuta la freccia per riordinare le sezioni.</string>
     <string name="trash_retention_duration_title">Elimina le note nel cestino dopo</string>
-    <string name="trash_retention_settings_cd">Impostazioni di conservazione nel cestino</string>
     <string name="trash_retention_immediate">Immediatamente</string>
     <string name="trash_retention_immediate_hint">Gli elementi nel cestino verranno eliminati immediatamente.</string>
     <string name="trash_retention_hint_immediate">Le note eliminate dal cestino verranno rimosse definitivamente subito dopo la finestra di annullamento.</string>
