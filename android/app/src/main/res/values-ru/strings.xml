@@ -728,7 +728,6 @@
     <string name="toast_folder_switched">Папка переключена. Заметок загружено из новой папки: %1$d.</string>
     <string name="toast_folder_switch_offline">Невозможно переключить папки в автономном режиме — ваши заметки сохранены.</string>
     <string name="toast_server_switched">Сервер переключён. Заметок загружено с нового сервера: %1$d.</string>
-    <string name="keep_import_snackbar_done">Импорт выполнен: %1$d новых, %2$d пропущено</string>
     <string name="keep_import_snackbar_cancelled">Импорт отменён</string>
     <string name="keep_import_snackbar_error">Ошибка импорта</string>
     <string name="keep_import_snackbar_retry_action">Повторить</string>
