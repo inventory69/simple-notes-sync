@@ -529,7 +529,6 @@
     <string name="keep_import_prescan_labels">• %1$d forskjellige etiketter</string>
     <string name="keep_import_prescan_shared">• %1$d notater fra delte lister</string>
     <string name="keep_import_prescan_attachments">• %1$d notater med vedlegg (blir ikke importert)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Stort arkiv (%1$d MB), analysen kan ta en stund.</string>
     <string name="keep_import_large_zip_title">Stort arkiv</string>
     <string name="keep_import_large_zip_body">Dette arkivet er %1$d MB. Importen kan ta flere minutter og bruke mye batteri. Fortsette allikevel?</string>
     <string name="keep_import_large_zip_button_continue">Fortsett</string>
