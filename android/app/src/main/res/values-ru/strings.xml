@@ -754,7 +754,6 @@
     <string name="keep_import_prescan_labels">• различных меток: %1$d</string>
     <string name="keep_import_prescan_shared">• заметок из общих списков: %1$d</string>
     <string name="keep_import_prescan_attachments">• заметок с вложениями (не будут импортированы): %1$d</string>
-    <string name="keep_import_prescan_large_warning">Большой архив (%1$d МБ), анализ может занять минуту.</string>
     <string name="keep_import_large_zip_title">Большой архив</string>
     <string name="keep_import_large_zip_body">Этот архив имеет размер %1$d МБ. Импорт может занять несколько минут и потреблять значительный заряд батареи. Продолжить?</string>
     <string name="keep_import_large_zip_button_continue">Продолжить</string>
