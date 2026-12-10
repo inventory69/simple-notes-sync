@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
@@ -47,6 +48,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 private const val GITHUB_REPO_URL = "https://github.com/inventory69/simple-notes-sync"
 private const val GITHUB_PROFILE_URL = "https://github.com/inventory69"
 private const val LICENSE_URL = "https://github.com/inventory69/simple-notes-sync/blob/main/LICENSE"
+private const val DONATE_URL = "https://liberapay.com/inventory/"
 private const val REQUIRED_TAPS = 5
 private val APP_ICON_SIZE = 72.dp
 
@@ -101,6 +103,17 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
                 external = true,
                 onClick = { uriHandler.openUri(GITHUB_PROFILE_URL) }
             )
+            // Nicht bei Google Play: dessen Zahlungsrichtlinie lässt externe Spendenlinks an Entwickler nicht sicher zu.
+            if (BuildConfig.FLAVOR != "play") {
+                SettingsCard(
+                    icon = Icons.Default.Favorite,
+                    title = stringResource(R.string.about_donate_title),
+                    subtitle = stringResource(R.string.about_donate_subtitle),
+                    groupPosition = GroupPosition.MIDDLE,
+                    external = true,
+                    onClick = { uriHandler.openUri(DONATE_URL) }
+                )
+            }
             SettingsCard(
                 icon = Icons.Default.Policy,
                 title = stringResource(R.string.about_license_title),

@@ -832,6 +832,8 @@
     <string name="about_github_subtitle">Quellcode, Issues &amp; Dokumentation</string>
     <string name="about_developer_title">Entwickler</string>
     <string name="about_developer_subtitle">GitHub Profil: @inventory69</string>
+    <string name="about_donate_title">Spenden</string>
+    <string name="about_donate_subtitle">Entwicklung über Liberapay unterstützen</string>
     <string name="about_license_title">Lizenz</string>
     <string name="about_license_subtitle">AGPL v3 Lizenz - Open Source</string>
     <!-- v1.8.0: Changelog Link in About -->

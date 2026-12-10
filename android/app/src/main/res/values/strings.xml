@@ -839,6 +839,8 @@
     <string name="about_github_subtitle">Source code, issues &amp; documentation</string>
     <string name="about_developer_title">Developer</string>
     <string name="about_developer_subtitle">GitHub Profile: @inventory69</string>
+    <string name="about_donate_title">Donate</string>
+    <string name="about_donate_subtitle">Support development on Liberapay</string>
     <string name="about_license_title">License</string>
     <string name="about_license_subtitle">AGPL v3 License - Open Source</string>
     <!-- v1.8.0: Changelog Link in About -->
