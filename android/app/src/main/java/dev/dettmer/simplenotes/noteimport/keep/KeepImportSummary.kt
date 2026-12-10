@@ -9,7 +9,7 @@ package dev.dettmer.simplenotes.noteimport.keep
  *  - [skipped]: per SKIP-Strategy oder Filter übersprungen.
  *  - [failed]: Per-Entry-Fehler (Soft-Fail-Pfad, Analyseplan §3.5).
  *  - [notesWithDroppedAttachments]: Notizen, die mind. 1 Attachment hatten.
- *  - [labelsImported]: Anzahl distinkter Labels nach Import.
+ *  - [labelsImported]: Anzahl distinkter Labels der neuen und ersetzten Notizen.
  *  - [sharedNotesImported]: Notizen mit `sharees != []` (Kollaboratoren).
  *  - [notesWithColor]: Notizen mit nicht-DEFAULT Color.
  *  - [notesWithPin]: Notizen mit isPinned=true.
