@@ -30,6 +30,8 @@
     
     <color name="md_theme_dark_outline">#938F99</color>
     <color name="md_theme_dark_outlineVariant">#49454F</color>
-    <!-- Explicit background for widget previewLayout — avoids unresolvable theme attributes in launcher process -->
+    <!-- Explicit colors for widget previewLayout — avoids unresolvable theme attributes in launcher process -->
     <color name="widget_preview_bg">#FF1C1B1F</color>
+    <color name="widget_preview_text">@color/md_theme_dark_onSurface</color>
+    <color name="widget_preview_text_secondary">@color/md_theme_dark_onSurfaceVariant</color>
 </resources>
