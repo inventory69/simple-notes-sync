@@ -25,6 +25,8 @@ sealed class SettingsRoute(val route: String) {
 
     data object Import : SettingsRoute("settings_import") // 🆕 Issue #21
 
+    data object KeepImport : SettingsRoute("settings_keep_import")
+
     data object Trash : SettingsRoute("settings_trash") // 🆕 v2.9.0 (Trash)
 
     data object ActivityLog : SettingsRoute("settings_activity_log") // 🆕 Issue #128 Teil 3

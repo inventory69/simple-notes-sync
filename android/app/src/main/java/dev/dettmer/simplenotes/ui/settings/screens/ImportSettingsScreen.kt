@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -59,7 +61,6 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
-import dev.dettmer.simplenotes.ui.settings.keepimport.KeepImportHost
 import kotlinx.coroutines.launch
 
 private const val BYTES_PER_KB = 1024L
@@ -79,8 +80,7 @@ private const val BYTES_PER_MB = 1024L * 1024L
 fun ImportSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    // 🆕 v2.5.0: Keep-Import-Snackbar-Bridge an SettingsNavHost
-    onKeepImportSnackbar: (dev.dettmer.simplenotes.ui.main.MainViewModel.SnackbarData) -> Unit = {}
+    onNavigateToKeepImport: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
@@ -176,11 +176,9 @@ fun ImportSettingsScreen(
                             "application/octet-stream"
                         )
                     )
-                }
+                },
+                onNavigateToKeepImport = onNavigateToKeepImport
             )
-
-            // 🆕 v2.5.0: Google-Keep-Import-Section
-            KeepImportHost(onSnackbarEvent = onKeepImportSnackbar)
 
             importSummary?.let { summary ->
                 ImportSummarySection(summary = summary)
@@ -188,7 +186,7 @@ fun ImportSettingsScreen(
         }
     }
 
-    // Config-Dialog erscheint nach Dateiauswahl (wie KeepImportConfigDialog)
+    // Config-Dialog erscheint nach Dateiauswahl
     if (pendingLocalUris.isNotEmpty()) {
         LocalImportConfigDialog(
             fileCount = pendingLocalUris.size,
@@ -360,7 +358,8 @@ private fun ScanResultsContent(
 @Composable
 private fun LocalImportSection(
     isImporting: Boolean,
-    onPickFiles: () -> Unit
+    onPickFiles: () -> Unit,
+    onNavigateToKeepImport: () -> Unit
 ) {
     SettingsGroup(
         title = stringResource(R.string.import_section_local),
@@ -373,6 +372,24 @@ private fun LocalImportSection(
                     groupPosition = pos,
                     enabled = !isImporting,
                     onClick = onPickFiles
+                )
+            },
+            // Während eines Imports gesperrt: Verlassen des Screens bräche ihn ab
+            { pos ->
+                SettingsActionCard(
+                    icon = Icons.Outlined.FolderZip,
+                    title = stringResource(R.string.keep_import_section_title),
+                    subtitle = stringResource(R.string.keep_import_section_description),
+                    groupPosition = pos,
+                    enabled = !isImporting,
+                    onClick = onNavigateToKeepImport,
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 )
             }
         ),

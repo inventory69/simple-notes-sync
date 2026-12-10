@@ -1,7 +1,7 @@
 package dev.dettmer.simplenotes.noteimport.keep
 
 /**
- * v2.5.0 — End-Zusammenfassung. Wird im Result-Dialog (§4.2 [5]) angezeigt.
+ * v2.5.0 — End-Zusammenfassung. Wird im Ergebnis-Schritt (§4.2 [5]) angezeigt.
  *
  * Counter-Definitionen:
  *  - [imported]: neu erstellte Notizen.

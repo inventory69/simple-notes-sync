@@ -1,7 +1,7 @@
 package dev.dettmer.simplenotes.noteimport.keep.conflict
 
 /**
- * v2.5.0 — User-wählbare Konflikt-Strategie aus dem Configuring-Dialog (§4.2 [3]).
+ * v2.5.0 — User-wählbare Konflikt-Strategie aus dem Schritt „Optionen“ (§4.2 [3]).
  *
  *  - [ALWAYS_CREATE]: jede importierte Notiz wird neu erstellt; Hash-Match egal.
  *    Sicherste Option (Default), kann zu Duplikaten führen.

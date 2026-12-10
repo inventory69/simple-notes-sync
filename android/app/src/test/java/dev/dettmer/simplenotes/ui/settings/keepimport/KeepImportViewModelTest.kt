@@ -78,35 +78,33 @@ class KeepImportViewModelTest {
         sizeBytes = size
     )
 
-    private val defaultOptions = KeepImportOptionsHolder(
+    private val defaultOptions = KeepImportOptions(
         includeArchived = false,
         includeTrashed = false,
         conflictStrategy = ConflictStrategy.ALWAYS_CREATE
     )
 
-    // ───── onZipPicked → Configuring(scanning=true) → preScan-Update ─────
+    // ───── onZipPicked → Configuring(preScan=null) → preScan-Update ─────
     @Test
     fun `onZipPicked_setsConfiguringScanning_thenFillsPreScan`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
         vm.onZipPicked(fakeUri)
-        // Direkt nach Aufruf: scanning=true
+        // Direkt nach Aufruf: Analyse läuft
         val s1 = vm.state.value as KeepImportUiState.Configuring
-        assertTrue(s1.scanning)
         assertEquals(null, s1.preScan)
         // PreScan abwarten
         advanceUntilIdle()
         val s2 = vm.state.value as KeepImportUiState.Configuring
-        assertTrue(!s2.scanning)
         assertEquals(2, s2.preScan!!.totalNotes)
     }
 
-    // ───── preScan-Fehler → Error-State + Snackbar ─────
+    // ───── preScan-Fehler → Error-State mit Wiederholung ─────
     @Test
     fun `onZipPicked_preScanFails_setsErrorState`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } throws java.io.IOException("bad zip")
         vm.onZipPicked(fakeUri)
         advanceUntilIdle()
-        assertTrue(vm.state.value is KeepImportUiState.Error)
+        assertEquals(fakeUri, (vm.state.value as KeepImportUiState.Error).retryUri)
     }
 
     // ───── Kleines ZIP → Configuring → onConfigConfirmed → Running → Done ─────
@@ -125,45 +123,38 @@ class KeepImportViewModelTest {
         coVerify(exactly = 1) { useCase.import(eq(fakeUri), any(), any()) }
     }
 
-    // ───── Großes ZIP → ConfirmLargeZip-Step erscheint ─────
+    // ───── ZIP ohne Notizen → Fehler statt Optionen mit lauter Nullen ─────
     @Test
-    fun `onConfigConfirmed_largeZip_entersConfirmLargeZipState`() = runTest(dispatcher) {
-        val big = KeepImportViewModel.LARGE_ZIP_THRESHOLD_BYTES + 1
-        coEvery { zipReader.preScan(fakeUri) } returns preScan(size = big)
-
+    fun `onZipPicked_noNotes_setsErrorWithoutRetry`() = runTest(dispatcher) {
+        coEvery { zipReader.preScan(fakeUri) } returns KeepPreScanResult.EMPTY
         vm.onZipPicked(fakeUri)
         advanceUntilIdle()
-        vm.onConfigConfirmed(defaultOptions)
-
-        assertTrue(vm.state.value is KeepImportUiState.ConfirmLargeZip)
-        coVerify(exactly = 0) { useCase.import(any(), any(), any()) }
+        assertEquals(null, (vm.state.value as KeepImportUiState.Error).retryUri)
     }
 
+    // ───── Analyse abgebrochen → spätes Ergebnis holt die Optionen nicht zurück ─────
     @Test
-    fun `onLargeZipConfirmed_startsImport`() = runTest(dispatcher) {
-        val big = KeepImportViewModel.LARGE_ZIP_THRESHOLD_BYTES + 1
-        coEvery { zipReader.preScan(fakeUri) } returns preScan(size = big)
-        coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
-
+    fun `onReset_duringScan_ignoresLateResult`() = runTest(dispatcher) {
+        coEvery { zipReader.preScan(fakeUri) } returns preScan()
         vm.onZipPicked(fakeUri)
+        vm.onReset()
         advanceUntilIdle()
-        vm.onConfigConfirmed(defaultOptions)
-        vm.onLargeZipConfirmed()
-        advanceUntilIdle()
-
-        assertTrue(vm.state.value is KeepImportUiState.Done)
+        assertEquals(KeepImportUiState.Idle, vm.state.value)
     }
 
+    // ───── Fortschritt, der den Abbruch überholt, stellt nicht zurück auf Running ─────
     @Test
-    fun `onLargeZipDeclined_returnsToIdle`() = runTest(dispatcher) {
-        val big = KeepImportViewModel.LARGE_ZIP_THRESHOLD_BYTES + 1
-        coEvery { zipReader.preScan(fakeUri) } returns preScan(size = big)
-
+    fun `lateProgress_afterCancel_staysIdle`() = runTest(dispatcher) {
+        coEvery { zipReader.preScan(fakeUri) } returns preScan()
+        coEvery { useCase.import(any(), any(), any()) } coAnswers {
+            vm.onCancel()
+            arg<suspend (KeepImportProgress) -> Unit>(2)(KeepImportProgress(1, 2, "a.json"))
+            throw kotlinx.coroutines.CancellationException("cancelled")
+        }
         vm.onZipPicked(fakeUri)
         advanceUntilIdle()
         vm.onConfigConfirmed(defaultOptions)
-        vm.onLargeZipDeclined()
-
+        advanceUntilIdle()
         assertEquals(KeepImportUiState.Idle, vm.state.value)
     }
 
@@ -187,6 +178,34 @@ class KeepImportViewModelTest {
         assertEquals(KeepImportUiState.Idle, vm.state.value)
     }
 
+    // ───── Knöpfe des ausblendenden Schritts bleiben kurz antippbar ─────
+    @Test
+    fun `onReset_whileRunning_keepsImportVisible`() = runTest(dispatcher) {
+        coEvery { zipReader.preScan(fakeUri) } returns preScan()
+        coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
+
+        vm.onZipPicked(fakeUri)
+        advanceUntilIdle()
+        vm.onConfigConfirmed(defaultOptions)
+        vm.onReset()
+
+        assertTrue(vm.state.value is KeepImportUiState.Running)
+    }
+
+    @Test
+    fun `onCancel_afterDone_keepsResult`() = runTest(dispatcher) {
+        coEvery { zipReader.preScan(fakeUri) } returns preScan()
+        coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
+
+        vm.onZipPicked(fakeUri)
+        advanceUntilIdle()
+        vm.onConfigConfirmed(defaultOptions)
+        advanceUntilIdle()
+        vm.onCancel()
+
+        assertTrue(vm.state.value is KeepImportUiState.Done)
+    }
+
     // ───── Use-Case-Exception → Error-State ─────
     @Test
     fun `useCaseThrows_setsErrorState`() = runTest(dispatcher) {
@@ -202,9 +221,9 @@ class KeepImportViewModelTest {
         assertTrue(vm.state.value is KeepImportUiState.Error)
     }
 
-    // ───── onResultDismissed → Idle ─────
+    // ───── onReset → Idle ─────
     @Test
-    fun `onResultDismissed_resetsToIdle`() = runTest(dispatcher) {
+    fun `onReset_resetsToIdle`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
         coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
 
@@ -214,7 +233,7 @@ class KeepImportViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.state.value is KeepImportUiState.Done)
 
-        vm.onResultDismissed()
+        vm.onReset()
         assertEquals(KeepImportUiState.Idle, vm.state.value)
     }
 
