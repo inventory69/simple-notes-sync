@@ -16,6 +16,7 @@ import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.DeviceIdGenerator
 import dev.dettmer.simplenotes.utils.Logger
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * Ist das eine Simple-Notes-Backup-Datei (Backup & Restore) statt einer einzelnen Notiz?
@@ -192,13 +193,12 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
      *
      * @param strategy Konflikt-Strategie für lokale Dateien (content-hash-basiert).
      *   Für WebDAV-Quellen wird weiterhin UUID-basierte Duplikat-Erkennung verwendet (Commit 3).
-     * @param conflictResolver Optionaler vorinstanziierter Resolver; wenn null, wird ein neuer
-     *   erstellt. Für Batch-Imports sollte der Caller einen einzigen Resolver übergeben.
+     * @param conflictResolver Ein Resolver je Import-Lauf; [importFiles] teilt ihn über alle Dateien.
      */
     suspend fun importFile(
         candidate: ImportCandidate,
         strategy: ConflictStrategy = ConflictStrategy.SKIP,
-        conflictResolver: ConflictResolver? = null
+        conflictResolver: ConflictResolver = ConflictResolver(storage)
     ): ImportResult {
         return try {
             val content = readContent(candidate.source)
@@ -229,6 +229,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                 return ImportResult.Skipped(candidate.name, skipReason)
             }
             storage.saveNote(noteToSave)
+            conflictResolver.noteSaved(noteToSave)
 
             // Falls die Notiz vorher gelöscht wurde, aus dem DeletionTracker entfernen
             // (sonst überspringt der Sync sie als "lokal gelöscht")
@@ -241,6 +242,8 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
 
             Logger.d(TAG, "✅ Imported: ${candidate.name} → ${noteToSave.id} ('${noteToSave.title}')")
             ImportResult.Success(noteToSave, candidate.name)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Import failed for ${candidate.name}: ${e.message}")
             ImportResult.Failed(candidate.name, e.message ?: "Unknown error")
@@ -250,8 +253,8 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
     /**
      * Batch-Import: Importiert mehrere Dateien und gibt eine Zusammenfassung zurück.
      *
-     * Für lokale Dateien wird ein einziger [ConflictResolver] instanziiert (eine Storage-Abfrage
-     * für alle Kandidaten statt N einzelner Abfragen).
+     * Alle Dateien teilen sich einen [ConflictResolver] (eine Storage-Abfrage für alle Kandidaten
+     * statt N einzelner Abfragen).
      */
     suspend fun importFiles(
         candidates: List<ImportCandidate>,
@@ -260,15 +263,12 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
     ): ImportSummary {
         val results = mutableListOf<ImportResult>()
 
-        // Einmaligen Resolver für alle lokalen Kandidaten erstellen
-        val localCandidates = candidates.count { it.source is ImportSource.LocalFile }
-        val localResolver = if (localCandidates > 0) ConflictResolver(storage) else null
-        Logger.d(TAG, "📦 importFiles: ${candidates.size} candidates, strategy=$strategy, local=$localCandidates")
+        val conflictResolver = ConflictResolver(storage)
+        Logger.d(TAG, "📦 importFiles: ${candidates.size} candidates, strategy=$strategy")
 
         for ((index, candidate) in candidates.withIndex()) {
             onProgress(index + 1, candidates.size, candidate.name)
-            val resolver = if (candidate.source is ImportSource.LocalFile) localResolver else null
-            results.add(importFile(candidate, strategy, resolver))
+            results.add(importFile(candidate, strategy, conflictResolver))
         }
 
         return ImportSummary(
@@ -301,12 +301,11 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
         candidate: ImportCandidate,
         syncStatus: SyncStatus,
         strategy: ConflictStrategy,
-        conflictResolver: ConflictResolver?
+        conflictResolver: ConflictResolver
     ): Pair<Note?, String> = when (candidate.source) {
         is ImportSource.LocalFile -> {
             Logger.d(TAG, "🔍 Conflict check (local): '${candidate.name}' strategy=$strategy")
-            val resolver = conflictResolver ?: ConflictResolver(storage)
-            when (val resolution = resolver.resolve(note, strategy)) {
+            when (val resolution = conflictResolver.resolve(note, strategy)) {
                 is ConflictResolver.Resolution.Skip -> {
                     Logger.d(TAG, "⊘ Skipped (hash match): '${candidate.name}' — ${resolution.reason}")
                     Pair(null, resolution.reason)

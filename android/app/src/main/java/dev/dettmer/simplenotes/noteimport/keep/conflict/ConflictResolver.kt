@@ -6,6 +6,7 @@ import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Logger
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /**
  * v2.5.0 — Entscheidet pro Kandidat: `Create` / `Replace(existingId)` / `Skip(reason)`.
@@ -19,6 +20,9 @@ import java.security.MessageDigest
  *
  * Der Hash ist **stabil** über Re-Imports desselben Keep-Exports — neue UUIDs
  * pro Kandidat (vom Mapper vergeben) ändern den Hash nicht.
+ *
+ * Eine Instanz gilt für **genau einen Import**: Der Bestand wird beim ersten Abgleich einmal gehasht,
+ * danach hält ihn nur noch [noteSaved] aktuell.
  */
 class ConflictResolver(private val storage: NotesStorage) {
     sealed class Resolution {
@@ -29,33 +33,49 @@ class ConflictResolver(private val storage: NotesStorage) {
         data class Skip(val reason: String) : Resolution()
     }
 
+    /** Content-Hash → IDs der Notizen mit diesem Inhalt. null = noch nicht geladen. */
+    private var idsByHash: HashMap<String, MutableList<String>>? = null
+
     /**
      * Findet ein bestehendes Note-Match per Content-Hash und wendet die Strategy an.
-     *
-     * Caller-Tipp: Für große Imports `loadAllNotes()` **einmal pro Session** cachen
-     * (Use-Case Commit #10 hält die Hash-Tabelle in einem `MutableMap`-Field), damit
-     * dieser Resolver nicht n-mal die Storage scannt. Der Resolver selbst trifft
-     * keine Caching-Entscheidung.
+     * Nach dem Speichern muss der Aufrufer [noteSaved] melden, sonst bleiben Duplikate innerhalb
+     * desselben Imports unerkannt.
      */
     suspend fun resolve(candidate: Note, strategy: ConflictStrategy): Resolution {
         if (strategy == ConflictStrategy.ALWAYS_CREATE) return Resolution.Create
 
-        val candidateHash = computeContentHash(candidate)
-        val existing = try {
-            // 🆕 v2.9.0 (Trash): getrashte Notizen ignorieren — der Import legt sonst keine frische
-            // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz.
-            // 🆕 v2.11.0 (Archive): Dedup muss auch archivierte Notizen matchen (archiviert ≠ gelöscht).
-            storage.loadNonTrashedNotes().firstOrNull { computeContentHash(it) == candidateHash }
+        val existingId = try {
+            findMatch(computeContentHash(candidate))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.w(TAG, "Conflict scan failed: ${e.message}")
             null
         }
 
         return when {
-            existing == null -> Resolution.Create
+            existingId == null -> Resolution.Create
             strategy == ConflictStrategy.SKIP -> Resolution.Skip(reason = "duplicate (hash match)")
-            strategy == ConflictStrategy.REPLACE -> Resolution.Replace(existingId = existing.id)
+            strategy == ConflictStrategy.REPLACE -> Resolution.Replace(existingId)
             else -> Resolution.Create // unreachable; defensives Fallback
+        }
+    }
+
+    /** Meldet eine gespeicherte Notiz, damit spätere Kandidaten desselben Imports sie als Duplikat erkennen. */
+    fun noteSaved(note: Note) {
+        idsByHash?.getOrPut(computeContentHash(note)) { mutableListOf() }?.add(note.id)
+    }
+
+    private suspend fun findMatch(hash: String): String? {
+        // 🆕 v2.9.0 (Trash): getrashte Notizen ignorieren — der Import legt sonst keine frische
+        // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz.
+        // 🆕 v2.11.0 (Archive): Dedup muss auch archivierte Notizen matchen (archiviert ≠ gelöscht).
+        val index = idsByHash
+            ?: storage.loadNonTrashedNotes().groupByTo(HashMap(), ::computeContentHash) { it.id }.also { idsByHash = it }
+        // Frisch lesen: Sync oder Editor können die Notiz seit dem Aufbau der Tabelle geändert haben,
+        // "Ersetzen" würde diese Änderung sonst überschreiben.
+        return index[hash]?.firstOrNull { id ->
+            storage.loadNote(id)?.let { !it.isTrashed && computeContentHash(it) == hash } == true
         }
     }
 
