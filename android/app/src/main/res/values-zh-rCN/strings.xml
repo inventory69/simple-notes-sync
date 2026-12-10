@@ -621,7 +621,6 @@
     <string name="keep_import_prescan_labels">• %1$d 个不同的标签</string>
     <string name="keep_import_prescan_shared">• %1$d 个协作笔记</string>
     <string name="keep_import_prescan_attachments">• %1$d 个有着附件的笔记（不会被导入）</string>
-    <string name="keep_import_prescan_large_warning">大压缩包（%1$d MB），分析可能要一分钟。</string>
     <string name="keep_import_large_zip_title">大档案</string>
     <string name="keep_import_large_zip_body">这个档案是 %1$d MB。导入可能要几分钟并且显著消耗电量。继续吗？</string>
     <string name="keep_import_large_zip_button_continue">继续</string>
