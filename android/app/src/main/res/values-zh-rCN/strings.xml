@@ -791,7 +791,6 @@
     <string name="action_move_section_down">下移</string>
     <string name="section_reorder_hint">提示：长按箭头按钮来重新排列部分。</string>
     <string name="trash_retention_duration_title">在这之后删除垃圾桶中的笔记</string>
-    <string name="trash_retention_settings_cd">垃圾桶滞留设置</string>
     <string name="trash_retention_immediate">立刻</string>
     <string name="trash_retention_immediate_hint">垃圾桶中已存在的项目会立刻移除。</string>
     <string name="trash_retention_hint_immediate">已删除的笔记在撤销窗口之后永久移除。</string>
