@@ -150,7 +150,7 @@
     <string name="server_connection_http_hint">HTTP hanya untuk jaringan lokal (contoh: 192.168.x.x, 10.x.x.x)</string>
     <string name="server_connection_https_hint">HTTPS untuk koneksi aman melalui internet</string>
     <string name="server_address">Alamat Server</string>
-    <string name="server_address_hint">contoh: [http://192.168.0.188:8080/notes](http://192.168.0.188:8080/notes)</string>
+    <string name="server_address_hint">contoh: http://192.168.0.188:8080/notes</string>
     <string name="server_advanced_settings">Lanjutan</string>
     <string name="sync_folder_name">Folder sinkronisasi</string>
     <string name="sync_folder_name_hint">Nama folder di server WebDAV (default: notes). Ini juga memengaruhi folder Markdown (contoh: notes → notes-md). Ubah hanya jika Anda tahu apa yang Anda lakukan.</string>
