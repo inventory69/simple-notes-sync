@@ -1132,4 +1132,5 @@
     <string name="play_update_restart" tools:ignore="UnusedResources">重启</string>
     <string name="checklist_indent">缩进排版</string>
     <string name="checklist_outdent">伸出排版</string>
+    <string name="contributors_role_ideas">想法和报告</string>
 </resources>
