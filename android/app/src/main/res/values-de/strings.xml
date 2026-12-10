@@ -1021,7 +1021,6 @@
     <string name="keep_import_prescan_labels">• %1$d verschiedene Etiketten</string>
     <string name="keep_import_prescan_shared">• %1$d Notizen aus geteilten Listen</string>
     <string name="keep_import_prescan_attachments">• %1$d Notizen mit Anhängen (werden nicht importiert)</string>
-    <string name="keep_import_prescan_large_warning">Großes Archiv (%1$d MB), Analyse kann eine Minute dauern.</string>
     <string name="keep_import_large_zip_title">Großes Archiv</string>
     <string name="keep_import_large_zip_body">Dieses Archiv ist %1$d MB groß. Der Import kann mehrere Minuten dauern und viel Akku verbrauchen. Trotzdem starten?</string>
     <string name="keep_import_large_zip_button_continue">Fortfahren</string>
