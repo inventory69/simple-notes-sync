@@ -150,7 +150,7 @@
     <string name="server_connection_http_hint">HTTP hanya untuk jaringan lokal (contoh: 192.168.x.x, 10.x.x.x)</string>
     <string name="server_connection_https_hint">HTTPS untuk koneksi aman melalui internet</string>
     <string name="server_address">Alamat Server</string>
-    <string name="server_address_hint">contoh: [http://192.168.0.188:8080/notes](http://192.168.0.188:8080/notes)</string>
+    <string name="server_address_hint">contoh: http://192.168.0.188:8080/notes</string>
     <string name="server_advanced_settings">Lanjutan</string>
     <string name="sync_folder_name">Folder sinkronisasi</string>
     <string name="sync_folder_name_hint">Nama folder di server WebDAV (default: notes). Ini juga memengaruhi folder Markdown (contoh: notes → notes-md). Ubah hanya jika Anda tahu apa yang Anda lakukan.</string>
@@ -490,7 +490,6 @@
     <string name="debug_export_failed_toast">Tidak dapat membuka lembar berbagi — tidak ada aplikasi yang kompatibel terpasang</string>
     <string name="filter_color">Filter berdasarkan warna</string>
     <string name="filter_color_all">Semua warna</string>
-    <string name="keep_import_snackbar_done">Impor selesai: %1$d baru, %2$d dilewati</string>
     <string name="keep_import_snackbar_cancelled">Impor dibatalkan</string>
     <string name="keep_import_snackbar_error">Impor gagal</string>
     <string name="keep_import_snackbar_retry_action">Coba lagi</string>
@@ -517,7 +516,6 @@
     <string name="keep_import_prescan_labels">• %1$d label berbeda</string>
     <string name="keep_import_prescan_shared">• %1$d catatan dari daftar bersama</string>
     <string name="keep_import_prescan_attachments">• %1$d catatan dengan lampiran (tidak akan diimpor)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Arsip besar (%1$d MB), analisis mungkin memerlukan waktu satu menit.</string>
     <string name="keep_import_large_zip_title">Arsip besar</string>
     <string name="keep_import_large_zip_body">Ukuran arsip ini %1$d MB. Proses impor mungkin memerlukan beberapa menit dan menghabiskan baterai cukup banyak. Tetap lanjutkan?</string>
     <string name="keep_import_large_zip_button_continue">Lanjutkan</string>
@@ -688,7 +686,6 @@
     <string name="action_move_section_down">Pindahkan ke bawah</string>
     <string name="section_reorder_hint">Tip: Tekan dan tahan tombol panah untuk mengurutkan ulang bagian.</string>
     <string name="trash_retention_duration_title">Hapus catatan di sampah setelah</string>
-    <string name="trash_retention_settings_cd">Pengaturan retensi sampah</string>
     <string name="trash_retention_immediate">Segera</string>
     <string name="trash_retention_immediate_hint">Item yang sudah ada di sampah akan langsung dihapus.</string>
     <string name="trash_retention_hint_immediate">Catatan yang dihapus akan dihapus permanen segera setelah jendela urung berakhir.</string>

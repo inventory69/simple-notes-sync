@@ -521,7 +521,6 @@
     <string name="settings_trash_subtitle">Восстановите удалённые заметки или удалите их навсегда</string>
     <string name="trash_empty_state">Корзина пуста</string>
     <string name="trash_retention_duration_title">Удалять заметки в корзине через</string>
-    <string name="trash_retention_settings_cd">Настройки хранения в корзине</string>
     <string name="trash_retention_immediate">Немедленно</string>
     <string name="trash_retention_immediate_hint">Существующие элементы в корзине будут удалены немедленно.</string>
     <string name="trash_retention_hint">Заметки в корзине удаляются безвозвратно через %1$d дней.</string>
@@ -728,7 +727,6 @@
     <string name="toast_folder_switched">Папка переключена. Заметок загружено из новой папки: %1$d.</string>
     <string name="toast_folder_switch_offline">Невозможно переключить папки в автономном режиме — ваши заметки сохранены.</string>
     <string name="toast_server_switched">Сервер переключён. Заметок загружено с нового сервера: %1$d.</string>
-    <string name="keep_import_snackbar_done">Импорт выполнен: %1$d новых, %2$d пропущено</string>
     <string name="keep_import_snackbar_cancelled">Импорт отменён</string>
     <string name="keep_import_snackbar_error">Ошибка импорта</string>
     <string name="keep_import_snackbar_retry_action">Повторить</string>
@@ -755,7 +753,6 @@
     <string name="keep_import_prescan_labels">• различных меток: %1$d</string>
     <string name="keep_import_prescan_shared">• заметок из общих списков: %1$d</string>
     <string name="keep_import_prescan_attachments">• заметок с вложениями (не будут импортированы): %1$d</string>
-    <string name="keep_import_prescan_large_warning">Большой архив (%1$d МБ), анализ может занять минуту.</string>
     <string name="keep_import_large_zip_title">Большой архив</string>
     <string name="keep_import_large_zip_body">Этот архив имеет размер %1$d МБ. Импорт может занять несколько минут и потреблять значительный заряд батареи. Продолжить?</string>
     <string name="keep_import_large_zip_button_continue">Продолжить</string>

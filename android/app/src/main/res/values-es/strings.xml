@@ -385,7 +385,6 @@
     <string name="notification_sync_in_progress_title">Sincronización en progreso</string>
     <string name="notification_sync_in_progress_message">Las notas se están sincronizando…</string>
     <string name="notification_sync_error_title">Error de sincronización</string>
-    <string name="keep_import_snackbar_done">Importación realizada: %1$d nuevas, %2$d saltadas</string>
     <string name="keep_import_snackbar_cancelled">Importación cancelada</string>
     <string name="keep_import_snackbar_error">La importación falló</string>
     <string name="keep_import_snackbar_retry_action">Reintentar</string>
@@ -552,7 +551,6 @@
     <string name="keep_import_config_info_attachments">🖼️ Imágenes/adjuntos no se importan en esta versión. Cuando la app tenga soporte para imágenes, puedes re importar para cargarlas.</string>
     <string name="keep_import_config_info_color_pin">🎨 Los colores de las notas son importados y se muestran al instante. Las notas ancladas aparecerán en una sección anclada separada al inicio de tu lista de notas.</string>
     <string name="keep_import_prescan_header">📦 El archivo contiene:</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Archivo muy grande (%1$d MB), su análisis puede tomar un minuto.</string>
     <string name="keep_import_large_zip_title">Archivo grande</string>
     <string name="keep_import_large_zip_body">El archivo es %1$d MB. La importación puede tomar varios minutos y consumir mucha batería. ¿Desea continuar?</string>
     <string name="keep_import_result_attachments_dropped">🖼️ %1$d notas tienen archivos adjuntos — no importados (Puedes volver a importarlos una vez se tenga el soporte para imágenes).</string>

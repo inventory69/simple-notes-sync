@@ -503,7 +503,6 @@
     <string name="debug_export_failed_toast">Kunne ikke åpne delingsskjema — ingen kompatibel app installert</string>
     <string name="filter_color">Filtrer etter farge</string>
     <string name="filter_color_all">Alle farger</string>
-    <string name="keep_import_snackbar_done">Import fullført: %1$d ny(e), %2$d hoppet over</string>
     <string name="keep_import_snackbar_cancelled">Import avbrutt</string>
     <string name="keep_import_snackbar_error">Import mislykkes</string>
     <string name="keep_import_snackbar_retry_action">Prøv på nytt</string>
@@ -530,7 +529,6 @@
     <string name="keep_import_prescan_labels">• %1$d forskjellige etiketter</string>
     <string name="keep_import_prescan_shared">• %1$d notater fra delte lister</string>
     <string name="keep_import_prescan_attachments">• %1$d notater med vedlegg (blir ikke importert)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Stort arkiv (%1$d MB), analysen kan ta en stund.</string>
     <string name="keep_import_large_zip_title">Stort arkiv</string>
     <string name="keep_import_large_zip_body">Dette arkivet er %1$d MB. Importen kan ta flere minutter og bruke mye batteri. Fortsette allikevel?</string>
     <string name="keep_import_large_zip_button_continue">Fortsett</string>
@@ -699,7 +697,6 @@
     <string name="action_move_section_down">Flytt ned</string>
     <string name="section_reorder_hint">Tips: Hold inne på pilknappen for å flytte seksjoner.</string>
     <string name="trash_retention_duration_title">Slett notater i søppelbøtten etter</string>
-    <string name="trash_retention_settings_cd">Innstillinger for oppbevaring av søppel</string>
     <string name="trash_retention_immediate">Umiddelbart</string>
     <string name="trash_retention_immediate_hint">Eksisterende elementer i søppelbøtten blir fjernet umiddelbart.</string>
     <string name="trash_retention_hint_immediate">Slettede notater blir fjernet permanent, rett etter Angre-vinduet.</string>

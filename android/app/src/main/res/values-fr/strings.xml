@@ -100,7 +100,6 @@
     <string name="settings_trash_subtitle">Restaurer des notes ou les supprimer définitivement</string>
     <string name="trash_empty_state">La corbeille est vide</string>
     <string name="trash_retention_duration_title">Supprimer les notes de la corbeille après</string>
-    <string name="trash_retention_settings_cd">Paramètres de rétention de la corbeille</string>
     <string name="trash_retention_immediate">Immédiatement</string>
     <string name="trash_retention_immediate_hint">Les éléments actuels de la corbeille seront supprimés immédiatement.</string>
     <string name="trash_retention_hint">Les notes de la corbeille sont supprimées définitivement après %1$d jours.</string>
@@ -241,7 +240,7 @@
     <string name="server_connection_http_hint">HTTP uniquement pour les réseaux locaux (ex : 192.168.x.x, 10.x.x.x)</string>
     <string name="server_connection_https_hint">HTTPS pour les connexions sécurisées sur Internet</string>
     <string name="server_address">Adresse du serveur</string>
-    <string name="server_address_hint">ex : htt ://192.168.0.188 8080/notes</string>
+    <string name="server_address_hint">ex : http://192.168.0.188:8080/notes</string>
     <string name="server_advanced_settings">Avancé</string>
     <string name="sync_folder_name">Dossier de synchro</string>
     <string name="sync_folder_name_hint">Nom du dossier sur le serveur WebDAV (par défaut : notes). Cela affecte également le dossier Markdown (ex : notes → notes-md). Ne modifiez cela que si vous savez ce que vous faites.</string>
@@ -591,7 +590,6 @@
     <string name="notification_sync_in_progress_title">Synchronisation en cours</string>
     <string name="notification_sync_in_progress_message">Les notes sont en cours de synchronisation…</string>
     <string name="notification_sync_error_title">Erreur de synchronisation</string>
-    <string name="keep_import_snackbar_done">Importation terminée : %1$d nouvelles, %2$d ignorées</string>
     <string name="keep_import_snackbar_cancelled">Importation annulée</string>
     <string name="keep_import_snackbar_error">Échec de l\'importation</string>
     <string name="keep_import_snackbar_retry_action">Réessayer</string>
@@ -618,7 +616,6 @@
     <string name="keep_import_prescan_labels">• %1$d libellés différents</string>
     <string name="keep_import_prescan_shared">• %1$d notes issues de listes partagées</string>
     <string name="keep_import_prescan_attachments">• %1$d notes avec pièces jointes (ne seront pas importées)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Archive volumineuse (%1$d Mo), l\'analyse peut prendre une minute.</string>
     <string name="keep_import_large_zip_title">Archive volumineuse</string>
     <string name="keep_import_large_zip_body">Cette archive fait %1$d Mo. L\'importation peut prendre plusieurs minutes et consommer beaucoup de batterie. Continuer tout de même ?</string>
     <string name="keep_import_large_zip_button_continue">Continuer</string>

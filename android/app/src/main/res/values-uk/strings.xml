@@ -142,7 +142,7 @@
     <string name="server_connection_http_hint">HTTP лише для локальних мереж (наприклад: 192.168.x.x, 10.x.x.x)</string>
     <string name="server_connection_https_hint">HTTPS для безпечних з\'єднань у Інтернеті</string>
     <string name="server_address">Адреса Сервера</string>
-    <string name="server_address_hint">наприклад: e.g. http://192.168.0.188:8080/notes</string>
+    <string name="server_address_hint">наприклад: http://192.168.0.188:8080/notes</string>
     <string name="server_advanced_settings">Розширені</string>
     <string name="sync_folder_name">Тека синхронізації</string>
     <string name="sync_folder_name_hint">Назва теки на сервері WebDAV (типово: notes). Це також впливає на теку Markdown (наприклад: notes → notes-md). Змінюйте лише якщо ви знаєте, що робите.</string>
@@ -529,7 +529,6 @@
     <string name="settings_trash_subtitle">Відновити нотатки або остаточно їх видалити</string>
     <string name="trash_empty_state">Кошик порожній</string>
     <string name="trash_retention_duration_title">Видалити нотатки з кошика після</string>
-    <string name="trash_retention_settings_cd">Налаштування зберігання в кошику</string>
     <string name="trash_retention_immediate">Негайно</string>
     <string name="trash_retention_immediate_hint">Існуючі елементи в кошику будуть негайно видалені.</string>
     <string name="trash_retention_hint">Нотатки в кошику видаляються назавжди за %1$d днів.</string>

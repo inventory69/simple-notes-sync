@@ -212,7 +212,6 @@
     <string name="settings_trash_subtitle">Restore notes or delete them permanently</string>
     <string name="trash_empty_state">Trash is empty</string>
     <string name="trash_retention_duration_title">Delete notes in trash after</string>
-    <string name="trash_retention_settings_cd">Trash retention settings</string>
     <string name="trash_retention_immediate">Immediately</string>
     <string name="trash_retention_immediate_hint">Existing items in the trash will be removed immediately.</string>
     <string name="trash_retention_hint">Notes in the trash are deleted permanently after %1$d days.</string>
@@ -1001,8 +1000,6 @@
     <string name="notification_sync_in_progress_title">Synchronization in progress</string>
     <string name="notification_sync_in_progress_message">Notes are being synchronized…</string>
     <string name="notification_sync_error_title">Sync Error</string>
-    <!-- 🆕 v2.5.0: Google Keep Import — Snackbar messages (full set in Commit #12) -->
-    <string name="keep_import_snackbar_done">Import done: %1$d new, %2$d skipped</string>
     <string name="keep_import_snackbar_cancelled">Import cancelled</string>
     <string name="keep_import_snackbar_error">Import failed</string>
     <string name="keep_import_snackbar_retry_action">Retry</string>
@@ -1030,7 +1027,6 @@
     <string name="keep_import_prescan_labels">• %1$d different labels</string>
     <string name="keep_import_prescan_shared">• %1$d notes from shared lists</string>
     <string name="keep_import_prescan_attachments">• %1$d notes with attachments (will not be imported)</string>
-    <string name="keep_import_prescan_large_warning">Large archive (%1$d MB), analysis may take a minute.</string>
     <string name="keep_import_large_zip_title">Large archive</string>
     <string name="keep_import_large_zip_body">This archive is %1$d MB. The import may take several minutes and consume significant battery. Continue anyway?</string>
     <string name="keep_import_large_zip_button_continue">Continue</string>

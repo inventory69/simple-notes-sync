@@ -103,7 +103,6 @@
     <string name="settings_trash_subtitle">Przywróć notatki lub usuń je trwale</string>
     <string name="trash_empty_state">Kosz jest pusty</string>
     <string name="trash_retention_duration_title">Usuń notatki w koszu po</string>
-    <string name="trash_retention_settings_cd">Ustawienia retencji kosza</string>
     <string name="trash_retention_immediate">Natychmiast</string>
     <string name="trash_retention_immediate_hint">Istniejące elementy w koszu zostaną usunięte natychmiast.</string>
     <string name="trash_retention_hint">Notatki w koszu są trwale usuwane po %1$d dniach.</string>
@@ -721,7 +720,6 @@
     <string name="notification_sync_in_progress_title">Synchronizacja w toku</string>
     <string name="notification_sync_in_progress_message">Notatki są synchronizowane…</string>
     <string name="notification_sync_error_title">Błąd synchronizacji</string>
-    <string name="keep_import_snackbar_done">Import zakończony: %1$d nowych, %2$d pominiętych</string>
     <string name="keep_import_snackbar_cancelled">Import anulowany</string>
     <string name="keep_import_snackbar_error">Import nie powiódł się</string>
     <string name="keep_import_snackbar_retry_action">Ponów</string>
@@ -748,7 +746,6 @@
     <string name="keep_import_prescan_labels">• %1$d różnych etykiet</string>
     <string name="keep_import_prescan_shared">• %1$d notatek z list współdzielonych</string>
     <string name="keep_import_prescan_attachments">• %1$d notatek z załącznikami (nie zostaną zaimportowane)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Duże archiwum (%1$d MB), analiza może potrwać minutę.</string>
     <string name="keep_import_large_zip_title">Duże archiwum</string>
     <string name="keep_import_large_zip_body">To archiwum ma %1$d MB. Import może potrwać kilka minut i zużyć znaczną ilość baterii. Kontynuować mimo to?</string>
     <string name="keep_import_large_zip_button_continue">Kontynuuj</string>

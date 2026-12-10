@@ -595,7 +595,6 @@
     <string name="import_deselect_all">取消全选</string>
     <string name="filter_color">用颜色过滤</string>
     <string name="filter_color_all">所有颜色</string>
-    <string name="keep_import_snackbar_done">导入完成：新 %1$d，跳过 %2$d</string>
     <string name="keep_import_snackbar_cancelled">已取消导入</string>
     <string name="keep_import_snackbar_error">导入失败</string>
     <string name="keep_import_snackbar_retry_action">重试</string>
@@ -622,7 +621,6 @@
     <string name="keep_import_prescan_labels">• %1$d 个不同的标签</string>
     <string name="keep_import_prescan_shared">• %1$d 个协作笔记</string>
     <string name="keep_import_prescan_attachments">• %1$d 个有着附件的笔记（不会被导入）</string>
-    <string name="keep_import_prescan_large_warning">大压缩包（%1$d MB），分析可能要一分钟。</string>
     <string name="keep_import_large_zip_title">大档案</string>
     <string name="keep_import_large_zip_body">这个档案是 %1$d MB。导入可能要几分钟并且显著消耗电量。继续吗？</string>
     <string name="keep_import_large_zip_button_continue">继续</string>
@@ -793,7 +791,6 @@
     <string name="action_move_section_down">下移</string>
     <string name="section_reorder_hint">提示：长按箭头按钮来重新排列部分。</string>
     <string name="trash_retention_duration_title">在这之后删除垃圾桶中的笔记</string>
-    <string name="trash_retention_settings_cd">垃圾桶滞留设置</string>
     <string name="trash_retention_immediate">立刻</string>
     <string name="trash_retention_immediate_hint">垃圾桶中已存在的项目会立刻移除。</string>
     <string name="trash_retention_hint_immediate">已删除的笔记在撤销窗口之后永久移除。</string>

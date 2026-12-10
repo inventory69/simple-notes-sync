@@ -353,7 +353,6 @@
     <string name="action_move_section_down">Sposta giù</string>
     <string name="section_reorder_hint">Suggerimento: tieni premuta la freccia per riordinare le sezioni.</string>
     <string name="trash_retention_duration_title">Elimina le note nel cestino dopo</string>
-    <string name="trash_retention_settings_cd">Impostazioni di conservazione nel cestino</string>
     <string name="trash_retention_immediate">Immediatamente</string>
     <string name="trash_retention_immediate_hint">Gli elementi nel cestino verranno eliminati immediatamente.</string>
     <string name="trash_retention_hint_immediate">Le note eliminate dal cestino verranno rimosse definitivamente subito dopo la finestra di annullamento.</string>
@@ -593,7 +592,6 @@
     <string name="notification_sync_in_progress_title">Sincronizzazione in corso</string>
     <string name="notification_sync_in_progress_message">Sincronizzazione delle note in corso…</string>
     <string name="notification_sync_error_title">Errore sincronizzazione</string>
-    <string name="keep_import_snackbar_done">Importazione effettuata: %1$d nuove, %2$d saltate</string>
     <string name="keep_import_snackbar_cancelled">Importazione annullata</string>
     <string name="keep_import_snackbar_error">Importazione non riuscita</string>
     <string name="keep_import_snackbar_retry_action">Riprova</string>
@@ -620,7 +618,6 @@
     <string name="keep_import_prescan_labels">• %1$d etichette diverse</string>
     <string name="keep_import_prescan_shared">• %1$d note da liste condivise</string>
     <string name="keep_import_prescan_attachments">• %1$d note con allegati (non saranno importati)</string>
-    <string name="keep_import_prescan_large_warning">Archivio grande (%1$d MB), l\'analisi potrebbe richiedere un po\'.</string>
     <string name="keep_import_large_zip_title">Archivio grande</string>
     <string name="keep_import_large_zip_body">Questo archivio è di %1$d MB. L\'importazione potrebbe impiegare diversi minuti e consumare molta batteria. Continuare?</string>
     <string name="keep_import_large_zip_button_continue">Continua</string>

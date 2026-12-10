@@ -210,7 +210,6 @@
     <string name="settings_trash_subtitle">Notizen wiederherstellen oder endgültig löschen</string>
     <string name="trash_empty_state">Papierkorb ist leer</string>
     <string name="trash_retention_duration_title">Notizen im Papierkorb löschen nach</string>
-    <string name="trash_retention_settings_cd">Aufbewahrungsdauer einstellen</string>
     <string name="trash_retention_immediate">Sofort</string>
     <string name="trash_retention_immediate_hint">Bereits im Papierkorb liegende Einträge werden sofort gelöscht.</string>
     <string name="trash_retention_hint">Notizen im Papierkorb werden nach %1$d Tagen endgültig gelöscht.</string>
@@ -994,8 +993,6 @@
     <string name="notification_sync_in_progress_title">Synchronisierung läuft</string>
     <string name="notification_sync_in_progress_message">Notizen werden synchronisiert…</string>
     <string name="notification_sync_error_title">Sync Fehler</string>
-    <!-- 🆕 v2.5.0: Google Keep Import — Snackbar-Texte (vollständige Liste in Commit #12) -->
-    <string name="keep_import_snackbar_done">Import fertig: %1$d neu, %2$d übersprungen</string>
     <string name="keep_import_snackbar_cancelled">Import abgebrochen</string>
     <string name="keep_import_snackbar_error">Import fehlgeschlagen</string>
     <string name="keep_import_snackbar_retry_action">Erneut versuchen</string>
@@ -1023,7 +1020,6 @@
     <string name="keep_import_prescan_labels">• %1$d verschiedene Etiketten</string>
     <string name="keep_import_prescan_shared">• %1$d Notizen aus geteilten Listen</string>
     <string name="keep_import_prescan_attachments">• %1$d Notizen mit Anhängen (werden nicht importiert)</string>
-    <string name="keep_import_prescan_large_warning">Großes Archiv (%1$d MB), Analyse kann eine Minute dauern.</string>
     <string name="keep_import_large_zip_title">Großes Archiv</string>
     <string name="keep_import_large_zip_body">Dieses Archiv ist %1$d MB groß. Der Import kann mehrere Minuten dauern und viel Akku verbrauchen. Trotzdem starten?</string>
     <string name="keep_import_large_zip_button_continue">Fortfahren</string>
