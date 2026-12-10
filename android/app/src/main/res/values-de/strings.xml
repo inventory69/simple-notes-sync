@@ -210,7 +210,6 @@
     <string name="settings_trash_subtitle">Notizen wiederherstellen oder endgültig löschen</string>
     <string name="trash_empty_state">Papierkorb ist leer</string>
     <string name="trash_retention_duration_title">Notizen im Papierkorb löschen nach</string>
-    <string name="trash_retention_settings_cd">Aufbewahrungsdauer einstellen</string>
     <string name="trash_retention_immediate">Sofort</string>
     <string name="trash_retention_immediate_hint">Bereits im Papierkorb liegende Einträge werden sofort gelöscht.</string>
     <string name="trash_retention_hint">Notizen im Papierkorb werden nach %1$d Tagen endgültig gelöscht.</string>
