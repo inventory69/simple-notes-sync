@@ -41,11 +41,18 @@ SHA-256 des Signaturzertifikats: `42:A1:C6:13:BB:C6:73:04:5A:F3:DC:81:91:BF:9C:B
 ```bash
 git clone https://github.com/inventory69/simple-notes-sync.git
 cd simple-notes-sync/server
-cp config.yml.example config.yml   # Passwort unter users: setzen
+cp config.yml.example config.yml
+mkdir notes-data && sudo chown 1000:1000 notes-data
+docker run --rm -i ghcr.io/hacdias/webdav:v6 bcrypt   # Passwort eintippen, Enter drücken
+```
+
+Der letzte Befehl gibt dein Passwort als Hash aus. Ersetze damit `PASTE_HASH_HERE` in der `config.yml` und starte den Server:
+
+```bash
 docker compose up -d
 ```
 
-**App:** Einstellungen → Server-Einstellungen, Offline-Modus ausschalten, URL `http://SERVER-IP:8080/`, Benutzer `noteuser` und das Passwort aus `config.yml` eintragen, dann **Verbindung testen**.
+**App:** Einstellungen → Server-Einstellungen, Offline-Modus ausschalten, URL `http://SERVER-IP:8080/`, Benutzer `noteuser` und dein Passwort (nicht den Hash) eintragen, dann **Verbindung testen**.
 
 Nextcloud oder einen anderen WebDAV-Server hast du schon? Dann reicht der App-Teil.
 

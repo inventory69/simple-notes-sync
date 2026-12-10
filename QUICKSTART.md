@@ -12,9 +12,17 @@ Otherwise, this repository contains a small Docker setup based on [hacdias/webda
 git clone https://github.com/inventory69/simple-notes-sync.git
 cd simple-notes-sync/server
 cp config.yml.example config.yml
+mkdir notes-data
+sudo chown 1000:1000 notes-data
 ```
 
-Open `config.yml` and set a password under `users:`. The username `noteuser` can stay. Then start the server:
+The server stores your password as a hash. Run this, type your password and press Enter:
+
+```bash
+docker run --rm -i ghcr.io/hacdias/webdav:v6 bcrypt
+```
+
+Open `config.yml` and replace `PASTE_HASH_HERE` under `users:` with the output. Keep `{bcrypt}` and the single quotes around it. The username `noteuser` can stay. Then start the server:
 
 ```bash
 docker compose up -d

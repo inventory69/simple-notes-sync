@@ -76,11 +76,18 @@ All features: [docs/FEATURES.md](docs/FEATURES.md)
    git clone https://github.com/inventory69/simple-notes-sync.git
    cd simple-notes-sync/server
    ```
-2. Create the config and set a password under `users:`:
+2. Create the config and the folder for your notes:
    ```bash
    cp config.yml.example config.yml
+   mkdir notes-data
+   sudo chown 1000:1000 notes-data
    ```
-3. Start it:
+3. The server stores your password as a hash. Run this, type your password and press Enter:
+   ```bash
+   docker run --rm -i ghcr.io/hacdias/webdav:v6 bcrypt
+   ```
+   Then replace `PASTE_HASH_HERE` in `config.yml` with the output.
+4. Start it:
    ```bash
    docker compose up -d
    ```
@@ -89,7 +96,7 @@ All features: [docs/FEATURES.md](docs/FEATURES.md)
 
 1. Install it from one of the stores above.
 2. Open Settings → Server Settings, switch off Offline Mode and enter
-   URL `http://SERVER-IP:8080/`, username `noteuser` and the password from `config.yml`.
+   URL `http://SERVER-IP:8080/`, username `noteuser` and your password (not the hash).
 3. Tap **Test Connection**. From now on your notes sync on their own.
 
 Already running Nextcloud or another WebDAV server? Skip the server part. The [quick start guide](QUICKSTART.md) covers that, HTTPS and when the app syncs in the background.

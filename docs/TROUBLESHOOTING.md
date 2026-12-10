@@ -6,14 +6,18 @@ The **sync status dialog** is a good first stop: tap the icon next to the sync s
 
 ## Test Connection fails
 
-1. **Is the server running?** On the server: `docker compose ps` should show the container as up. `docker compose logs` shows why it is not.
+1. **Is the server running?** On the server: `docker compose ps` should show the container as up. `docker compose logs` shows why it is not. If it keeps restarting with `password must be a {bcrypt} hash` or `config.yml: permission denied`, the server was updated to v6, see [upgrading from v5](../server/README.md#upgrading-from-v5).
 2. **Can the phone reach it?** Open `http://SERVER-IP:8080/` in the phone's browser. If it does not load, the problem is the network, not the app: wrong IP address, phone on mobile data or a guest Wi-Fi, a firewall on the server (`sudo ufw allow 8080/tcp`), or a VPN on the phone that does not route to your home network.
 3. **Is the URL right?** It needs `http://` or `https://`, the port, and for Nextcloud and ownCloud the full WebDAV path, see [other WebDAV servers](../QUICKSTART.md#other-webdav-servers). Enter the base URL only, the app adds `notes/` itself.
 4. **"HTTP is only allowed for local servers"**: plain `http://` works only for addresses in your home network. Use the IP address instead of a host name, or set up HTTPS.
 
 ## 401 Unauthorized
 
-Username or password is wrong. For the Docker server, compare with `users:` in `config.yml`. After changing `config.yml`, restart the server with `docker compose restart`.
+Username or password is wrong. For the Docker server, compare the username with `users:` in `config.yml`. The password there is a hash, so if you are not sure, [create a new one](../server/README.md#setup). After changing `config.yml`, restart the server with `docker compose restart`.
+
+## "Server path not found" or 404 when uploading
+
+With the Docker server from this repo, this usually means that it cannot write to `notes-data/`. It runs as user 1000 since v6 and needs to own that folder. Run `sudo chown -R 1000:1000 notes-data` in the `server` folder, then sync again.
 
 ## Nothing syncs automatically
 

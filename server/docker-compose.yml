@@ -2,7 +2,8 @@ version: '3.8'
 
 services:
   webdav:
-    image: ghcr.io/hacdias/webdav:latest
+    # Pinned to the major version: v6 changed the config format, see "Upgrading from v5" in README.md
+    image: ghcr.io/hacdias/webdav:v6
     container_name: simple-notes-webdav
     restart: unless-stopped
     ports:
@@ -11,3 +12,6 @@ services:
       - ./config.yml:/config.yml:ro
       - ./notes-data:/data
     command: -c /config.yml
+    # The image checks port 6065, config.yml uses 8080
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/__webdav__/health"]
