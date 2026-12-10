@@ -721,7 +721,6 @@
     <string name="notification_sync_in_progress_title">Synchronizacja w toku</string>
     <string name="notification_sync_in_progress_message">Notatki są synchronizowane…</string>
     <string name="notification_sync_error_title">Błąd synchronizacji</string>
-    <string name="keep_import_snackbar_done">Import zakończony: %1$d nowych, %2$d pominiętych</string>
     <string name="keep_import_snackbar_cancelled">Import anulowany</string>
     <string name="keep_import_snackbar_error">Import nie powiódł się</string>
     <string name="keep_import_snackbar_retry_action">Ponów</string>
