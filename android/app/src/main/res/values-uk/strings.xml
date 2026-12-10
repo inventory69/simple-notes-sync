@@ -529,7 +529,6 @@
     <string name="settings_trash_subtitle">Відновити нотатки або остаточно їх видалити</string>
     <string name="trash_empty_state">Кошик порожній</string>
     <string name="trash_retention_duration_title">Видалити нотатки з кошика після</string>
-    <string name="trash_retention_settings_cd">Налаштування зберігання в кошику</string>
     <string name="trash_retention_immediate">Негайно</string>
     <string name="trash_retention_immediate_hint">Існуючі елементи в кошику будуть негайно видалені.</string>
     <string name="trash_retention_hint">Нотатки в кошику видаляються назавжди за %1$d днів.</string>
