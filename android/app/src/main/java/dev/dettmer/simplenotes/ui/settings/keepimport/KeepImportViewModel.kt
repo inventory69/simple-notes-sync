@@ -139,7 +139,7 @@ class KeepImportViewModel internal constructor(
         options: KeepImportOptionsHolder
     ) {
         // Initialer Progress-Snapshot, damit der Running-Dialog sofort etwas anzeigt.
-        val initialTotal = preScan.matchingCount(options.includeArchived, options.includeTrashed)
+        val initialTotal = preScan.totalNotes
         _state.value = KeepImportUiState.Running(
             progress = KeepImportProgress(processed = 0, total = initialTotal, currentName = ""),
             cancellable = true
@@ -154,7 +154,6 @@ class KeepImportViewModel internal constructor(
                         includeTrashed = options.includeTrashed,
                         conflictStrategy = options.conflictStrategy
                     ),
-                    preScan = preScan,
                     onProgress = { p ->
                         // StateFlow ist thread-safe — kein expliziter Main-Switch nötig.
                         _state.value = KeepImportUiState.Running(progress = p, cancellable = true)

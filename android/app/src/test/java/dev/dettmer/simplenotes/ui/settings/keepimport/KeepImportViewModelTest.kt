@@ -113,7 +113,7 @@ class KeepImportViewModelTest {
     @Test
     fun `onConfigConfirmed_smallZip_triggersImport`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan(size = 1_000L)
-        coEvery { useCase.import(any(), any(), any(), any()) } returns
+        coEvery { useCase.import(any(), any(), any()) } returns
             KeepImportSummary.EMPTY.copy(totalEntries = 2, imported = 2)
 
         vm.onZipPicked(fakeUri)
@@ -122,7 +122,7 @@ class KeepImportViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.state.value is KeepImportUiState.Done)
-        coVerify(exactly = 1) { useCase.import(eq(fakeUri), any(), any(), any()) }
+        coVerify(exactly = 1) { useCase.import(eq(fakeUri), any(), any()) }
     }
 
     // ───── Großes ZIP → ConfirmLargeZip-Step erscheint ─────
@@ -136,14 +136,14 @@ class KeepImportViewModelTest {
         vm.onConfigConfirmed(defaultOptions)
 
         assertTrue(vm.state.value is KeepImportUiState.ConfirmLargeZip)
-        coVerify(exactly = 0) { useCase.import(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { useCase.import(any(), any(), any()) }
     }
 
     @Test
     fun `onLargeZipConfirmed_startsImport`() = runTest(dispatcher) {
         val big = KeepImportViewModel.LARGE_ZIP_THRESHOLD_BYTES + 1
         coEvery { zipReader.preScan(fakeUri) } returns preScan(size = big)
-        coEvery { useCase.import(any(), any(), any(), any()) } returns KeepImportSummary.EMPTY
+        coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
 
         vm.onZipPicked(fakeUri)
         advanceUntilIdle()
@@ -171,7 +171,7 @@ class KeepImportViewModelTest {
     @Test
     fun `onCancel_duringRunning_returnsToIdle`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } coAnswers {
+        coEvery { useCase.import(any(), any(), any()) } coAnswers {
             // Simuliere lange Laufzeit: warte auf Cancel.
             kotlinx.coroutines.delay(60_000)
             KeepImportSummary.EMPTY
@@ -191,7 +191,7 @@ class KeepImportViewModelTest {
     @Test
     fun `useCaseThrows_setsErrorState`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } throws
+        coEvery { useCase.import(any(), any(), any()) } throws
             java.io.IOException("fatal zip")
 
         vm.onZipPicked(fakeUri)
@@ -206,7 +206,7 @@ class KeepImportViewModelTest {
     @Test
     fun `onResultDismissed_resetsToIdle`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } returns KeepImportSummary.EMPTY
+        coEvery { useCase.import(any(), any(), any()) } returns KeepImportSummary.EMPTY
 
         vm.onZipPicked(fakeUri)
         advanceUntilIdle()
@@ -222,7 +222,7 @@ class KeepImportViewModelTest {
     @Test
     fun `done_withImportedNotes_triggersSyncOnce`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } returns
+        coEvery { useCase.import(any(), any(), any()) } returns
             KeepImportSummary.EMPTY.copy(totalEntries = 2, imported = 2)
 
         vm.onZipPicked(fakeUri)
@@ -236,7 +236,7 @@ class KeepImportViewModelTest {
     @Test
     fun `done_withZeroImportedAndReplaced_skipsSync`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } returns
+        coEvery { useCase.import(any(), any(), any()) } returns
             KeepImportSummary.EMPTY.copy(totalEntries = 2, imported = 0, replaced = 0, skipped = 2)
 
         vm.onZipPicked(fakeUri)
@@ -251,8 +251,8 @@ class KeepImportViewModelTest {
     @Test
     fun `progressCallback_updatesRunningState`() = runTest(dispatcher) {
         coEvery { zipReader.preScan(fakeUri) } returns preScan()
-        coEvery { useCase.import(any(), any(), any(), any()) } coAnswers {
-            val cb = arg<suspend (KeepImportProgress) -> Unit>(3)
+        coEvery { useCase.import(any(), any(), any()) } coAnswers {
+            val cb = arg<suspend (KeepImportProgress) -> Unit>(2)
             cb(KeepImportProgress(processed = 1, total = 2, currentName = "a.json"))
             cb(KeepImportProgress(processed = 2, total = 2, currentName = "b.json"))
             KeepImportSummary.EMPTY.copy(totalEntries = 2, imported = 2)
@@ -271,7 +271,6 @@ class KeepImportViewModelTest {
                 match<KeepImportOptions> {
                     !it.includeArchived && !it.includeTrashed && it.conflictStrategy == ConflictStrategy.ALWAYS_CREATE
                 },
-                any(),
                 any()
             )
         }
