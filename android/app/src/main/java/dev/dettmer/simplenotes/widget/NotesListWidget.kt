@@ -18,6 +18,7 @@ import dev.dettmer.simplenotes.models.SortOption
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.ui.main.components.isHideCheckedInPreview
+import dev.dettmer.simplenotes.ui.theme.ThemePreferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.widget.NotesListWidgetState.KEY_APPLY_OPACITY_TO_CARDS
 import dev.dettmer.simplenotes.widget.NotesListWidgetState.KEY_BACKGROUND_OPACITY
@@ -86,9 +87,10 @@ class NotesListWidget : GlanceAppWidget() {
             // 🆕 Issue #120: globale Display-Setting (Constants.KEY_SHOW_NOTE_TYPE_ICON) statt
             // eigenem Widget-Config-Eintrag — kein remember nötig, provideContent läuft bei
             // jedem update() neu, WidgetUpdateHelper.refreshAllNotesListWidgets triggert das.
-            val showTypeIcon = context
-                .getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val appPrefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+            val showTypeIcon = appPrefs
                 .getBoolean(Constants.KEY_SHOW_NOTE_TYPE_ICON, Constants.DEFAULT_SHOW_NOTE_TYPE_ICON)
+            val newDesign = ThemePreferences.isNewDesign(appPrefs)
             // Issue #118: aus demselben Grund hier oben gelesen
             val hideChecked = context.isHideCheckedInPreview()
 
@@ -116,6 +118,7 @@ class NotesListWidget : GlanceAppWidget() {
                     fontSizeScale = fontSizeScale,
                     showTypeIcon = showTypeIcon,
                     hideChecked = hideChecked,
+                    newDesign = newDesign,
                     maxRows = maxRows
                 )
             }

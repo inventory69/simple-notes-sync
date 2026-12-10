@@ -88,6 +88,7 @@ class AppearanceSettings(private val ctx: SettingsContext) {
     fun setNewDesign(enabled: Boolean) {
         ThemePreferences.setNewDesign(prefs, enabled)
         _newDesign.value = enabled
+        ctx.scope.launch { WidgetUpdateHelper.refreshAllNotesListWidgets(ctx.app) } // Kartenfarben
     }
 
     fun setDisplayMode(mode: String) {
