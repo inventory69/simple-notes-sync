@@ -747,7 +747,6 @@
     <string name="keep_import_prescan_labels">• %1$d różnych etykiet</string>
     <string name="keep_import_prescan_shared">• %1$d notatek z list współdzielonych</string>
     <string name="keep_import_prescan_attachments">• %1$d notatek z załącznikami (nie zostaną zaimportowane)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Duże archiwum (%1$d MB), analiza może potrwać minutę.</string>
     <string name="keep_import_large_zip_title">Duże archiwum</string>
     <string name="keep_import_large_zip_body">To archiwum ma %1$d MB. Import może potrwać kilka minut i zużyć znaczną ilość baterii. Kontynuować mimo to?</string>
     <string name="keep_import_large_zip_button_continue">Kontynuuj</string>
