@@ -503,7 +503,6 @@
     <string name="debug_export_failed_toast">Kunne ikke åpne delingsskjema — ingen kompatibel app installert</string>
     <string name="filter_color">Filtrer etter farge</string>
     <string name="filter_color_all">Alle farger</string>
-    <string name="keep_import_snackbar_done">Import fullført: %1$d ny(e), %2$d hoppet over</string>
     <string name="keep_import_snackbar_cancelled">Import avbrutt</string>
     <string name="keep_import_snackbar_error">Import mislykkes</string>
     <string name="keep_import_snackbar_retry_action">Prøv på nytt</string>
