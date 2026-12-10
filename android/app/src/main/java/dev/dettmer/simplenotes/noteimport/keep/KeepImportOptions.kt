@@ -3,7 +3,7 @@ package dev.dettmer.simplenotes.noteimport.keep
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 
 /**
- * v2.5.0 — User-Auswahl aus dem Configuring-Dialog (§4.2 [3]).
+ * v2.5.0 — User-Auswahl aus dem Schritt „Optionen“ (§4.2 [3]).
  */
 data class KeepImportOptions(
     val includeArchived: Boolean = false,

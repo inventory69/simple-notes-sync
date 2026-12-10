@@ -2,7 +2,7 @@ package dev.dettmer.simplenotes.noteimport.keep.zip
 
 /**
  * v2.5.0 — Klassifikations-Ergebnis eines Pre-Scan-Passes über ein
- * Keep-Takeout-ZIP. Wird im Configuring-Dialog (§4.2 [3]) angezeigt.
+ * Keep-Takeout-ZIP. Wird im Schritt „Optionen“ (§4.2 [3]) angezeigt.
  *
  * Hinweis: `labelCount` zählt **distinkte** Label-Namen über alle Notizen.
  *

@@ -18,9 +18,11 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -186,6 +188,40 @@ class KeepImportUseCaseTest {
         assertEquals(0, s.failed)
 
         coVerify(atLeast = 3) { storage.saveNote(any()) }
+    }
+
+    // ───── Abbruch beendet den Lauf, statt jede restliche Notiz als Fehler zu zählen ─────
+    @Test
+    fun `import_cancelled_rethrowsInsteadOfCountingErrors`() {
+        stubZipWith(listOf("a.json", "b.json", "c.json"))
+        stubPreScan(active = 3)
+        every { entryParser.parse(any(), any()) } answers {
+            keepNoteOf(firstArg<KeepZipEntry>().name, KeepNoteState.ACTIVE)
+        }
+        coEvery { resolver.resolve(any(), any()) } returns ConflictResolver.Resolution.Create
+        coEvery { storage.saveNote(any()) } throws CancellationException("cancelled")
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking { useCase.import(fakeUri, KeepImportOptions()) }
+        }
+        coVerify(exactly = 1) { storage.saveNote(any()) }
+    }
+
+    // ───── Gesamtzahl zählt alle Einträge, auch die per Filter übersprungenen ─────
+    @Test
+    fun `import_filteredEntries_progressNeverExceedsTotal`() = runBlocking {
+        stubZipWith(listOf("a.json", "b.json"))
+        stubPreScan(active = 1, archived = 1)
+        every { entryParser.parse(match { it.name == "a.json" }, any()) } returns
+            keepNoteOf("A", KeepNoteState.ACTIVE)
+        every { entryParser.parse(match { it.name == "b.json" }, any()) } returns
+            keepNoteOf("B", KeepNoteState.ARCHIVED)
+        coEvery { resolver.resolve(any(), any()) } returns ConflictResolver.Resolution.Create
+
+        val seen = mutableListOf<KeepImportProgress>()
+        useCase.import(fakeUri, KeepImportOptions()) { seen += it }
+
+        assertEquals(listOf(1 to 2, 2 to 2), seen.map { it.processed to it.total })
     }
 
     // ───── Defensiv: leeres ZIP → leere Summary, kein Crash ─────────

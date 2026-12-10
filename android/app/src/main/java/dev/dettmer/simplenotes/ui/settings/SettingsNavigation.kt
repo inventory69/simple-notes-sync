@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import dev.dettmer.simplenotes.ui.settings.keepimport.KeepImportScreen
 import dev.dettmer.simplenotes.ui.settings.screens.AboutScreen
 import dev.dettmer.simplenotes.ui.settings.screens.ActivityLogScreen
 import dev.dettmer.simplenotes.ui.settings.screens.BackupSettingsScreen
@@ -60,20 +61,22 @@ fun SettingsNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Snackbar-Collector — ersetzt den Toast-LaunchedEffect aus ComposeSettingsActivity.
-    // scope.launch macht collect nicht-blockierend: neue Messages können sofort empfangen
+    // scope.launch blockiert den Aufrufer nicht: neue Messages können sofort empfangen
     // werden, ohne auf das Ende der aktuell angezeigten Snackbar zu warten.
     // dismiss() entfernt die vorherige Snackbar sofort, damit der Countdown sichtbar bleibt.
-    LaunchedEffect(Unit) {
-        viewModel.showSnackbar.collect { message ->
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(
-                    message = message,
-                    duration = SnackbarDuration.Short
-                )
-            }
+    val showSnackbar: (String) -> Unit = { message ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
         }
+    }
+
+    // Snackbar-Collector — ersetzt den Toast-LaunchedEffect aus ComposeSettingsActivity.
+    LaunchedEffect(Unit) {
+        viewModel.showSnackbar.collect { showSnackbar(it) }
     }
 
     // Opaque background prevents the translucent Activity window from
@@ -202,15 +205,7 @@ fun SettingsNavHost(
             composable(SettingsRoute.Trash.route) {
                 TrashScreen(
                     onBack = pop,
-                    onShowSnackbar = { message ->
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = message,
-                                duration = SnackbarDuration.Short
-                            )
-                        }
-                    }
+                    onShowSnackbar = showSnackbar
                 )
             }
 
@@ -227,25 +222,17 @@ fun SettingsNavHost(
                 )
             }
 
-            // 🆕 Issue #21: Import Notes (v2.5.0: + Keep-Import-Snackbar-Bridge)
+            // 🆕 Issue #21: Import Notes
             composable(SettingsRoute.Import.route) {
                 ImportSettingsScreen(
                     viewModel = viewModel,
                     onBack = pop,
-                    onKeepImportSnackbar = { data ->
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            val result = snackbarHostState.showSnackbar(
-                                message = data.message,
-                                actionLabel = data.actionLabel,
-                                duration = SnackbarDuration.Short
-                            )
-                            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                data.onAction?.invoke()
-                            }
-                        }
-                    }
+                    onNavigateToKeepImport = { navController.navigate(SettingsRoute.KeepImport.route) }
                 )
+            }
+
+            composable(SettingsRoute.KeepImport.route) {
+                KeepImportScreen(onBack = pop, onShowSnackbar = showSnackbar)
             }
         }
 

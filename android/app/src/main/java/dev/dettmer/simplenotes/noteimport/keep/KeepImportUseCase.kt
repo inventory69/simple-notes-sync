@@ -8,11 +8,11 @@ import dev.dettmer.simplenotes.noteimport.keep.model.KeepNote
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNoteState
 import dev.dettmer.simplenotes.noteimport.keep.parser.KeepEntryParser
 import dev.dettmer.simplenotes.noteimport.keep.persistence.LabelStore
-import dev.dettmer.simplenotes.noteimport.keep.zip.KeepPreScanResult
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipEntry
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipReader
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
 /**
@@ -44,8 +44,7 @@ internal class KeepImportUseCase(
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     /**
-     * Streamt den Import. `preScan` ist optional vor-berechnet (vom ViewModel
-     * für die Configuring-Dialog-Vorschau); fehlt er, wird intern berechnet.
+     * Streamt den Import.
      *
      * @return vollständige [KeepImportSummary]; throws nur bei Fatal-IOException.
      */
@@ -54,12 +53,8 @@ internal class KeepImportUseCase(
     suspend fun import(
         zipUri: Uri,
         options: KeepImportOptions,
-        preScan: KeepPreScanResult? = null,
         onProgress: suspend (KeepImportProgress) -> Unit = {}
     ): KeepImportSummary {
-        val scan = preScan ?: zipReader.preScan(zipUri)
-        val total = scan.matchingCount(options.includeArchived, options.includeTrashed)
-
         var imported = 0
         var skipped = 0
         var replaced = 0
@@ -84,7 +79,8 @@ internal class KeepImportUseCase(
             }
         }
 
-        // 2. Pass: Verarbeitung.
+        // 2. Pass: Verarbeitung. Gezählt werden alle Einträge, auch die per Filter übersprungenen.
+        val total = jsonEntries.size
         for (jsonEntry in jsonEntries) {
             val keepNote: KeepNote? = try {
                 entryParser.parse(jsonEntry, htmlByBase[basename(jsonEntry.name)])
@@ -122,6 +118,9 @@ internal class KeepImportUseCase(
                     if (keepNote.labels.isNotEmpty()) {
                         labelStore.appendBatch(note.id, keepNote.labels.map { it.name })
                     }
+                } catch (e: CancellationException) {
+                    // Sonst zählt nach „Abbrechen“ jede restliche Notiz als Fehler
+                    throw e
                 } catch (e: Exception) {
                     Logger.w(TAG, "Keep entry '${jsonEntry.name}' failed: ${e.message}")
                     failed++
@@ -169,6 +168,8 @@ internal class KeepImportUseCase(
     ) {
         try {
             onProgress(KeepImportProgress(processed = processed, total = total, currentName = currentName))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.w(TAG, "onProgress callback failed: ${e.message}")
         }
