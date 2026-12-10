@@ -9,8 +9,6 @@ import dev.dettmer.simplenotes.noteimport.keep.model.KeepLabel
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNote
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNoteState
 import dev.dettmer.simplenotes.noteimport.keep.parser.KeepEntryParser
-import dev.dettmer.simplenotes.noteimport.keep.persistence.LabelIndex
-import dev.dettmer.simplenotes.noteimport.keep.persistence.LabelStore
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepPreScanResult
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipEntry
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipReader
@@ -39,7 +37,6 @@ class KeepImportUseCaseTest {
     private lateinit var mapper: KeepToNoteMapper
     private lateinit var resolver: ConflictResolver
     private lateinit var storage: NotesStorage
-    private lateinit var labelStore: LabelStore
     private lateinit var useCase: KeepImportUseCase
 
     private val fakeUri: Uri = mockk()
@@ -51,15 +48,11 @@ class KeepImportUseCaseTest {
         mapper = KeepToNoteMapper(deviceIdProvider = { "test-dev" }, idGenerator = { UUID.randomUUID().toString() })
         resolver = mockk(relaxUnitFun = true)
         storage = mockk(relaxed = true)
-        labelStore = mockk(relaxed = true) {
-            coEvery { load() } returns LabelIndex()
-        }
         useCase = KeepImportUseCase(
             zipReader = zipReader,
             entryParser = entryParser,
             mapper = mapper,
             storage = storage,
-            labelStore = labelStore,
             newConflictResolver = { resolver },
             nowMsProvider = { 1_000L }
         )
@@ -227,13 +220,21 @@ class KeepImportUseCaseTest {
         assertEquals(listOf(1 to 2, 2 to 2), seen.map { it.processed to it.total })
     }
 
+    // ───── Etiketten zählen einmal und nur aus Notizen, die der Import schreibt ─────
     @Test
-    fun `import_cancelledWhileLoadingLabels_rethrows`() {
-        stubZipWith(emptyList())
-        coEvery { labelStore.load() } throws CancellationException("cancelled")
-        assertThrows(CancellationException::class.java) {
-            runBlocking { useCase.import(fakeUri, KeepImportOptions()) }
+    fun `import_countsDistinctLabelsOfWrittenNotes`() = runBlocking {
+        stubZipWith(listOf("a.json", "b.json", "c.json"))
+        val labels = mapOf("a.json" to listOf("Work", "Home"), "b.json" to listOf("Work"), "c.json" to listOf("Skipped"))
+        every { entryParser.parse(any(), any()) } answers {
+            val name = firstArg<KeepZipEntry>().name
+            keepNoteOf(name, labels = labels.getValue(name))
         }
+        coEvery { resolver.resolve(any(), any()) } returnsMany listOf(
+            ConflictResolver.Resolution.Create,
+            ConflictResolver.Resolution.Replace(existingId = "OLD"),
+            ConflictResolver.Resolution.Skip(reason = "dupe")
+        )
+        assertEquals(2, useCase.import(fakeUri, KeepImportOptions()).labelsImported)
     }
 
     // ───── Echter Speicher und echter Resolver: Duplikate im Archiv, dann erneute Importe ─────
@@ -243,7 +244,7 @@ class KeepImportUseCaseTest {
         try {
             val context = mockk<Context>(relaxed = true) { every { filesDir } returns tmpDir }
             val realStorage = NotesStorage(context)
-            val realUseCase = KeepImportUseCase(zipReader, entryParser, mapper, realStorage, labelStore)
+            val realUseCase = KeepImportUseCase(zipReader, entryParser, mapper, realStorage)
             // "a" und "a2" haben denselben Inhalt
             stubZipWith(listOf("a.json", "b.json", "a2.json"))
             every { entryParser.parse(any(), any()) } answers {

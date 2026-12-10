@@ -7,7 +7,6 @@ import dev.dettmer.simplenotes.noteimport.keep.mapper.KeepToNoteMapper
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNote
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNoteState
 import dev.dettmer.simplenotes.noteimport.keep.parser.KeepEntryParser
-import dev.dettmer.simplenotes.noteimport.keep.persistence.LabelStore
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipEntry
 import dev.dettmer.simplenotes.noteimport.keep.zip.KeepZipReader
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -31,7 +30,7 @@ import kotlinx.coroutines.flow.collect
  * weil `.html`-Dateien klein sind (typisch <10 KB). Bei sehr großen Archiven
  * (>1000 Notizen) bleibt das im niedrigen MB-Bereich.
  */
-// Constructor has 7 parameters matching the 7 collaborators of this pipeline;
+// Constructor has 6 parameters matching the 6 collaborators of this pipeline;
 // no grouping object would reduce coupling — each dependency is independently testable.
 @Suppress("LongParameterList")
 internal class KeepImportUseCase(
@@ -39,7 +38,6 @@ internal class KeepImportUseCase(
     private val entryParser: KeepEntryParser,
     private val mapper: KeepToNoteMapper,
     private val storage: NotesStorage,
-    private val labelStore: LabelStore,
     private val newConflictResolver: () -> ConflictResolver = { ConflictResolver(storage) },
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -63,6 +61,7 @@ internal class KeepImportUseCase(
         var sharedImported = 0
         var notesWithColor = 0
         var notesWithPin = 0
+        val importedLabels = HashSet<String>()
         val errors = mutableListOf<KeepImportError>()
         var processed = 0
 
@@ -98,14 +97,15 @@ internal class KeepImportUseCase(
             } else {
                 try {
                     val note: Note = mapper.map(keepNote, importedAtMs = nowMsProvider())
-                    when (val r = conflictResolver.resolve(note, options.conflictStrategy)) {
+                    val resolution = conflictResolver.resolve(note, options.conflictStrategy)
+                    when (resolution) {
                         is ConflictResolver.Resolution.Create -> {
                             storage.saveNote(note)
                             conflictResolver.noteSaved(note)
                             imported++
                         }
                         is ConflictResolver.Resolution.Replace -> {
-                            storage.saveNote(note.copy(id = r.existingId))
+                            storage.saveNote(note.copy(id = resolution.existingId))
                             replaced++
                         }
                         is ConflictResolver.Resolution.Skip -> {
@@ -117,9 +117,7 @@ internal class KeepImportUseCase(
                     if (note.color != null) notesWithColor++
                     if (note.isPinned == true) notesWithPin++
 
-                    if (keepNote.labels.isNotEmpty()) {
-                        labelStore.appendBatch(note.id, keepNote.labels.map { it.name })
-                    }
+                    if (resolution !is ConflictResolver.Resolution.Skip) importedLabels += note.labels.orEmpty()
                 } catch (e: CancellationException) {
                     // Sonst zählt nach „Abbrechen“ jede restliche Notiz als Fehler
                     throw e
@@ -134,15 +132,6 @@ internal class KeepImportUseCase(
             emitProgress(onProgress, processed, total, jsonEntry.name)
         }
 
-        val labelsImported = try {
-            labelStore.load().size()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.w(TAG, "labelStore.load failed for summary: ${e.message}")
-            0
-        }
-
         return KeepImportSummary(
             totalEntries = jsonEntries.size,
             imported = imported,
@@ -150,7 +139,7 @@ internal class KeepImportUseCase(
             replaced = replaced,
             failed = failed,
             notesWithDroppedAttachments = droppedAttachmentsNotes,
-            labelsImported = labelsImported,
+            labelsImported = importedLabels.size,
             sharedNotesImported = sharedImported,
             notesWithColor = notesWithColor,
             notesWithPin = notesWithPin,

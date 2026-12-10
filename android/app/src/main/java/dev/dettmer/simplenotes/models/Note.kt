@@ -36,8 +36,7 @@ data class Note(
     val checklistSortOption: String? = null,
     // 🆕 v2.5.0: Google-Keep-Import-Marker (ms epoch). null = nicht aus Keep importiert.
     val importedAt: Long? = null,
-    // 🆕 v2.5.0: Vorbereitung Tag-Feature (v2.6.x). null = keine Tags. Pro Notiz persistiert,
-    // zusätzlich aggregiert in `notes_labels.json` (siehe Commit #9 LabelStore).
+    // 🆕 v2.5.0: Vorbereitung Tag-Feature (v2.6.x). null = keine Tags.
     val labels: List<String>? = null,
     // 🆕 v2.5.0: Vorbereitung v2.6.0 Color-Feature. Hex-Format `#RRGGBB`. null = Standardfarbe.
     // UI-Inertheit v2.5.0: nur persistiert, NICHT gerendert (siehe Analyseplan §2.4.1).
