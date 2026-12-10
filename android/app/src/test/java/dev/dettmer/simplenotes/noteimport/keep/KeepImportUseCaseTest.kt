@@ -1,7 +1,9 @@
 package dev.dettmer.simplenotes.noteimport.keep
 
+import android.content.Context
 import android.net.Uri
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
+import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.noteimport.keep.mapper.KeepToNoteMapper
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepLabel
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNote
@@ -18,6 +20,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
+import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -46,7 +49,7 @@ class KeepImportUseCaseTest {
         zipReader = mockk()
         entryParser = mockk()
         mapper = KeepToNoteMapper(deviceIdProvider = { "test-dev" }, idGenerator = { UUID.randomUUID().toString() })
-        resolver = mockk()
+        resolver = mockk(relaxUnitFun = true)
         storage = mockk(relaxed = true)
         labelStore = mockk(relaxed = true) {
             coEvery { load() } returns LabelIndex()
@@ -55,9 +58,9 @@ class KeepImportUseCaseTest {
             zipReader = zipReader,
             entryParser = entryParser,
             mapper = mapper,
-            conflictResolver = resolver,
             storage = storage,
             labelStore = labelStore,
+            newConflictResolver = { resolver },
             nowMsProvider = { 1_000L }
         )
     }
@@ -222,6 +225,40 @@ class KeepImportUseCaseTest {
         useCase.import(fakeUri, KeepImportOptions()) { seen += it }
 
         assertEquals(listOf(1 to 2, 2 to 2), seen.map { it.processed to it.total })
+    }
+
+    // ───── Echter Speicher und echter Resolver: Duplikate im Archiv, dann erneute Importe ─────
+    @Test
+    fun `import_repeatedOnSameUseCase_resolvesAgainstCurrentNotes`() = runBlocking {
+        val tmpDir = createTempDirectory("keep-import-test").toFile()
+        try {
+            val context = mockk<Context>(relaxed = true) { every { filesDir } returns tmpDir }
+            val realStorage = NotesStorage(context)
+            val realUseCase = KeepImportUseCase(zipReader, entryParser, mapper, realStorage, labelStore)
+            // "a" und "a2" haben denselben Inhalt
+            stubZipWith(listOf("a.json", "b.json", "a2.json"))
+            every { entryParser.parse(any(), any()) } answers {
+                keepNoteOf(firstArg<KeepZipEntry>().name.take(1), KeepNoteState.ACTIVE)
+            }
+
+            suspend fun run(strategy: ConflictStrategy) =
+                realUseCase.import(fakeUri, KeepImportOptions(conflictStrategy = strategy))
+                    .let { Triple(it.imported, it.replaced, it.skipped) }
+
+            assertEquals(Triple(2, 0, 1), run(ConflictStrategy.SKIP))
+            assertEquals(Triple(0, 0, 3), run(ConflictStrategy.SKIP))
+
+            // Zwischen zwei Importen bearbeitet: zählt nicht mehr als Duplikat und bleibt unangetastet
+            val edited = realStorage.loadAllNotes().single { it.title == "b" }.copy(content = "edited")
+            realStorage.saveNote(edited)
+            assertEquals(Triple(1, 2, 0), run(ConflictStrategy.REPLACE))
+            assertEquals("edited", realStorage.loadNote(edited.id)?.content)
+            assertEquals(3, realStorage.loadAllNotes().size)
+
+            assertEquals(Triple(3, 0, 0), run(ConflictStrategy.ALWAYS_CREATE))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
     }
 
     // ───── Defensiv: leeres ZIP → leere Summary, kein Crash ─────────

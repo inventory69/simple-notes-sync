@@ -38,9 +38,9 @@ internal class KeepImportUseCase(
     private val zipReader: KeepZipReader,
     private val entryParser: KeepEntryParser,
     private val mapper: KeepToNoteMapper,
-    private val conflictResolver: ConflictResolver,
     private val storage: NotesStorage,
     private val labelStore: LabelStore,
+    private val newConflictResolver: () -> ConflictResolver = { ConflictResolver(storage) },
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     /**
@@ -81,6 +81,7 @@ internal class KeepImportUseCase(
 
         // 2. Pass: Verarbeitung. Gezählt werden alle Einträge, auch die per Filter übersprungenen.
         val total = jsonEntries.size
+        val conflictResolver = newConflictResolver()
         for (jsonEntry in jsonEntries) {
             val keepNote: KeepNote? = try {
                 entryParser.parse(jsonEntry, htmlByBase[basename(jsonEntry.name)])
@@ -100,6 +101,7 @@ internal class KeepImportUseCase(
                     when (val r = conflictResolver.resolve(note, options.conflictStrategy)) {
                         is ConflictResolver.Resolution.Create -> {
                             storage.saveNote(note)
+                            conflictResolver.noteSaved(note)
                             imported++
                         }
                         is ConflictResolver.Resolution.Replace -> {
