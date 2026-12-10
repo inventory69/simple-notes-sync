@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -110,7 +109,7 @@ private fun TableCell(
     drawBottom: Boolean
 ) {
     val headerBackground = MaterialTheme.colorScheme.surfaceVariant
-    Text(
+    MarkdownText(
         text = parseInlineFormatting(text),
         style = if (isHeader) style.copy(fontWeight = FontWeight.SemiBold) else style,
         color = if (isHeader) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

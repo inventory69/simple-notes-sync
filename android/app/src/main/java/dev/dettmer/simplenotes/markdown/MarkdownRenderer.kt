@@ -29,10 +29,12 @@ import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMe
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -108,6 +111,8 @@ fun MarkdownPreview(
     onImageTokensChange: ((image: MarkdownBlock.Image, sizePercent: Int, align: ImageAlign, altText: String) -> Unit)? = null,
     // Nur für die Snackbar-Bestätigung nach „Bild kopieren" — der Host kennt den SnackbarHostState.
     onImageCopied: (() -> Unit)? = null,
+    // Gesetzt: Tipp auf `Inline-Code` kopiert ihn, Codeblöcke bekommen ein Kopier-Symbol. Aufruf nach dem Kopieren.
+    onCodeCopied: (() -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
     // UI-Beta (E10): einfacher Tipp auf Text. Links, Bilder und Kästchen verbrauchen ihren Tipp
     // selbst (Main-Pass, Kind zuerst; das Kästchen per eigenem detectTapGestures), langes Drücken
@@ -144,26 +149,26 @@ fun MarkdownPreview(
     // Dazu das Ende des Inhalts (= Oberkante des Abstands danach), damit der Abstand den Anteil nicht verzerrt.
     val blockTops = remember(blocks) { FloatArray(blocks.size + 1) { Float.NaN } }
     val blockBottoms = remember(blocks) { FloatArray(blocks.size) { Float.NaN } }
+    val selectionTracker = Modifier
+        .appendTextContextMenuComponents { hasSelection.set(false) }
+        .filterTextContextMenuComponents {
+            if (it.key == TextContextMenuKeys.CopyKey) hasSelection.set(true)
+            true
+        }
     val tapModifier = if (onTextTap != null) {
-        Modifier
-            .appendTextContextMenuComponents { hasSelection.set(false) }
-            .filterTextContextMenuComponents {
-                if (it.key == TextContextMenuKeys.CopyKey) hasSelection.set(true)
-                true
-            }
-            .pointerInput(Unit) {
-                // x ohne den Spaltenrand: das Feld im Bearbeiten-Modus misst ab Textanfang (sonst ein Zeichen daneben).
-                detectTapGestures { pos ->
-                    if (!hasSelection.get()) {
-                        val x = pos.x - Dimensions.SpacingSmall.toPx()
-                        currentOnTextTap?.invoke(TapAnchor.at(x, pos.y, scrollState.value, blockTops, blockBottoms))
-                    }
+        Modifier.pointerInput(Unit) {
+            // x ohne den Spaltenrand: das Feld im Bearbeiten-Modus misst ab Textanfang (sonst ein Zeichen daneben).
+            detectTapGestures { pos ->
+                if (!hasSelection.get()) {
+                    val x = pos.x - Dimensions.SpacingSmall.toPx()
+                    currentOnTextTap?.invoke(TapAnchor.at(x, pos.y, scrollState.value, blockTops, blockBottoms))
                 }
             }
+        }
     } else {
         Modifier
     }
-    SelectionContainerWithoutLayoutBreaks(modifier = modifier.then(tapModifier)) {
+    SelectionContainerWithCodeCopy(modifier.then(selectionTracker).then(tapModifier), hasSelection::get, onCodeCopied) {
         val scrollModifier = if (scrollEnabled) Modifier.verticalScroll(scrollState) else Modifier
         Column(
             modifier = Modifier
@@ -331,7 +336,7 @@ private fun HeadingBlock(heading: MarkdownBlock.Heading, compact: Boolean = fals
         2 -> MaterialTheme.typography.headlineMedium
         else -> MaterialTheme.typography.headlineSmall
     }
-    Text(
+    MarkdownText(
         text = parseInlineFormatting(heading.text),
         style = style,
         fontWeight = FontWeight.Bold,
@@ -359,7 +364,7 @@ private fun TaskListBlock(taskList: MarkdownBlock.TaskList, bodyStyle: TextStyle
                         .pointerInput(Unit) { detectTapGestures { } }
                 )
                 Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
-                Text(
+                MarkdownText(
                     text = parseInlineFormatting(item.text),
                     style = bodyStyle,
                     color = if (item.isChecked) {
@@ -383,7 +388,7 @@ private fun TaskListBlock(taskList: MarkdownBlock.TaskList, bodyStyle: TextStyle
 private fun UnorderedListBlock(list: MarkdownBlock.UnorderedList, bodyStyle: TextStyle = MaterialTheme.typography.bodyLarge) {
     Column {
         list.items.forEach { itemText ->
-            Text(
+            MarkdownText(
                 text = buildAnnotatedString {
                     append("  \u2022  ")
                     append(parseInlineFormatting(itemText))
@@ -403,16 +408,30 @@ private fun CodeBlockSurface(codeBlock: MarkdownBlock.CodeBlock) {
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = AnnotatedString(codeBlock.code).withLayoutBreaks(),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(Dimensions.SpacingMediumLarge)
-                .horizontalScroll(rememberScrollState())
-        )
+        Row {
+            Text(
+                text = AnnotatedString(codeBlock.code).withLayoutBreaks(),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = FontFamily.Monospace
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(Dimensions.SpacingMediumLarge)
+                    .horizontalScroll(rememberScrollState())
+            )
+            // Neben dem Code statt darüber: überdeckt nichts, und ein Tipp in den Block öffnet weiter das Bearbeiten.
+            LocalCodeCopier.current?.let { copier ->
+                IconButton(onClick = { copier.copy(codeBlock.code) }) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = stringResource(R.string.markdown_code_copy_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Dimensions.IconSizeSmall)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -622,7 +641,8 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
                     color = codeColor
                 )
             ) {
-                append(match.groupValues[INLINE_GROUP_INLINE_CODE])
+                val code = match.groupValues[INLINE_GROUP_INLINE_CODE]
+                withAnnotation(INLINE_CODE_TAG, code) { append(code) }
             }
         }
 
@@ -703,7 +723,7 @@ private fun ParagraphBlock(
     onImageLongPress: ((MarkdownBlock.Image) -> Unit)?
 ) {
     if (!MarkdownEngine.IMAGE_REGEX.containsMatchIn(text)) {
-        Text(
+        MarkdownText(
             text = parseInlineFormatting(text),
             style = bodyStyle,
             color = MaterialTheme.colorScheme.onSurface
@@ -739,7 +759,7 @@ private fun ParagraphBlock(
         )
     }
 
-    Text(
+    MarkdownText(
         text = annotated,
         style = bodyStyle,
         color = MaterialTheme.colorScheme.onSurface,
