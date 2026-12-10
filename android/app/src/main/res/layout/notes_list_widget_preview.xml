@@ -1,46 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="12dp"
     android:background="@drawable/widget_preview_background"
-    android:clipToOutline="true">
+    android:clipToOutline="true"
+    tools:ignore="UseAppTint">
 
     <!-- Header bar -->
-    <LinearLayout
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingBottom="8dp">
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:src="@drawable/ic_note_24"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:text="@string/notes_list_widget_name"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:textColor="?android:attr/textColorPrimary"
-            android:maxLines="1"
-            android:ellipsize="end" />
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:src="@drawable/ic_settings"
-            android:importantForAccessibility="no"
-            android:alpha="0.5" />
-
-    </LinearLayout>
+        android:gravity="center_horizontal"
+        android:paddingBottom="8dp"
+        android:text="@string/notes_list_widget_name"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:textColor="@color/widget_preview_text"
+        android:maxLines="1"
+        android:ellipsize="end" />
 
     <!-- Note card 1 (checklist) -->
     <LinearLayout
@@ -55,6 +35,7 @@
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:src="@drawable/ic_type_checklist"
+            android:tint="@color/widget_preview_text"
             android:importantForAccessibility="no" />
 
         <LinearLayout
@@ -70,7 +51,7 @@
                 android:text="@string/notes_list_widget_preview_title_1"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="@color/widget_preview_text"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -79,7 +60,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/notes_list_widget_preview_content_1"
                 android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary"
+                android:textColor="@color/widget_preview_text_secondary"
                 android:maxLines="2"
                 android:ellipsize="end" />
 
@@ -100,6 +81,7 @@
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:src="@drawable/ic_type_text"
+            android:tint="@color/widget_preview_text"
             android:importantForAccessibility="no" />
 
         <LinearLayout
@@ -115,7 +97,7 @@
                 android:text="@string/notes_list_widget_preview_title_2"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="@color/widget_preview_text"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -124,7 +106,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/notes_list_widget_preview_content_2"
                 android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary"
+                android:textColor="@color/widget_preview_text_secondary"
                 android:maxLines="2"
                 android:ellipsize="end" />
 
@@ -144,6 +126,7 @@
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:src="@drawable/ic_type_text"
+            android:tint="@color/widget_preview_text"
             android:importantForAccessibility="no" />
 
         <LinearLayout
@@ -159,7 +142,7 @@
                 android:text="@string/notes_list_widget_preview_title_3"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="@color/widget_preview_text"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -168,7 +151,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/notes_list_widget_preview_content_3"
                 android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary"
+                android:textColor="@color/widget_preview_text_secondary"
                 android:maxLines="2"
                 android:ellipsize="end" />
 

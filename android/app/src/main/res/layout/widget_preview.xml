@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Widget Preview Layout for Android 12+ widget picker (previewLayout) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="16dp"
     android:background="@drawable/widget_preview_background"
-    android:clipToOutline="true">
+    android:clipToOutline="true"
+    tools:ignore="UseAppTint">
 
     <!-- TitleBar Simulation -->
     <LinearLayout
@@ -20,6 +22,7 @@
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:src="@drawable/ic_note_24"
+            android:tint="@color/widget_preview_text"
             android:importantForAccessibility="no" />
 
         <TextView
@@ -30,7 +33,7 @@
             android:text="@string/widget_preview_title"
             android:textSize="16sp"
             android:textStyle="bold"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="@color/widget_preview_text"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -38,6 +41,7 @@
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:src="@drawable/ic_more_vert"
+            android:tint="@color/widget_preview_text"
             android:importantForAccessibility="no"
             android:alpha="0.5" />
 
@@ -50,7 +54,7 @@
         android:layout_weight="1"
         android:text="@string/widget_preview_content"
         android:textSize="14sp"
-        android:textColor="?android:attr/textColorSecondary"
+        android:textColor="@color/widget_preview_text_secondary"
         android:maxLines="5"
         android:ellipsize="end"
         android:lineSpacingMultiplier="1.3" />
