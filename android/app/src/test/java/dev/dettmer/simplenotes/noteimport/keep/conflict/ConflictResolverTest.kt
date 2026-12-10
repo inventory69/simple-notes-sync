@@ -102,7 +102,7 @@ class ConflictResolverTest {
         val storage = storageWith(existing)
         val resolver = ConflictResolver(storage)
         val r = resolver.resolve(candidate, ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "OLD-ID"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(existing), r)
     }
 
     // ───── #31 ───────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ class ConflictResolverTest {
         resolver.noteSaved(first)
 
         val r = resolver.resolve(textNote(id = "second", content = "Same"), ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "first"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(first), r)
     }
 
     // ───── Treffer wird frisch geprüft, bevor „Ersetzen“ überschreibt ─────
@@ -189,7 +189,24 @@ class ConflictResolverTest {
         val storage = storageWith(a, b)
         coEvery { storage.loadNote("a") } returns a.copy(content = "Edited")
         val r = ConflictResolver(storage).resolve(textNote(id = "new", content = "Hello"), ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "b"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(b), r)
+    }
+
+    // ───── Ersetzen: Platz in der App bleibt, die Änderung gilt auf allen Geräten als neu ─────
+    @Test
+    fun `replaceApplyTo_keepsFolderAndLocalOnly_bumpsUpdatedAt`() {
+        val imported = textNote(id = "new").copy(color = "#FFFFFF", archivedAt = 7L)
+        val existing = textNote(id = "old").copy(folderName = "Private")
+
+        val local = ConflictResolver.Resolution.Replace(existing).applyTo(imported, nowMs = 99L)
+        assertEquals(
+            imported.copy(id = "old", folderName = "Private", updatedAt = 99L, syncStatus = SyncStatus.LOCAL_ONLY),
+            local
+        )
+        assertEquals(imported.contentUpdatedAt, local.contentUpdatedAt)
+
+        val synced = ConflictResolver.Resolution.Replace(existing.copy(syncStatus = SyncStatus.SYNCED)).applyTo(imported, nowMs = 99L)
+        assertEquals(SyncStatus.PENDING, synced.syncStatus)
     }
 
     @Test

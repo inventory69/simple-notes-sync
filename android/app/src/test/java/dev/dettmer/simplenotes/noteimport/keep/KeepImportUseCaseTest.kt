@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.noteimport.keep
 
 import android.content.Context
 import android.net.Uri
+import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.noteimport.keep.mapper.KeepToNoteMapper
@@ -57,6 +58,8 @@ class KeepImportUseCaseTest {
             nowMsProvider = { 1_000L }
         )
     }
+
+    private val existingNote = Note(id = "OLD", title = "T", content = "x", deviceId = "dev")
 
     private fun keepNoteOf(
         title: String = "T",
@@ -171,7 +174,7 @@ class KeepImportUseCaseTest {
         // 1× Create, 1× Replace, 1× Skip, 1× failed (parser-null) — letzteres erzwingen wir separat:
         coEvery { resolver.resolve(any(), any()) } returnsMany listOf(
             ConflictResolver.Resolution.Create,
-            ConflictResolver.Resolution.Replace(existingId = "OLD"),
+            ConflictResolver.Resolution.Replace(existingNote),
             ConflictResolver.Resolution.Skip(reason = "dupe"),
             ConflictResolver.Resolution.Create
         )
@@ -231,7 +234,7 @@ class KeepImportUseCaseTest {
         }
         coEvery { resolver.resolve(any(), any()) } returnsMany listOf(
             ConflictResolver.Resolution.Create,
-            ConflictResolver.Resolution.Replace(existingId = "OLD"),
+            ConflictResolver.Resolution.Replace(existingNote),
             ConflictResolver.Resolution.Skip(reason = "dupe")
         )
         assertEquals(2, useCase.import(fakeUri, KeepImportOptions()).labelsImported)

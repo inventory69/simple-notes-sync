@@ -105,7 +105,7 @@ internal class KeepImportUseCase(
                             imported++
                         }
                         is ConflictResolver.Resolution.Replace -> {
-                            storage.saveNote(note.copy(id = resolution.existingId))
+                            storage.saveNote(resolution.applyTo(note, nowMsProvider()))
                             replaced++
                         }
                         is ConflictResolver.Resolution.Skip -> {
