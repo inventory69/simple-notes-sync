@@ -593,7 +593,6 @@
     <string name="notification_sync_in_progress_title">Sincronizzazione in corso</string>
     <string name="notification_sync_in_progress_message">Sincronizzazione delle note in corso…</string>
     <string name="notification_sync_error_title">Errore sincronizzazione</string>
-    <string name="keep_import_snackbar_done">Importazione effettuata: %1$d nuove, %2$d saltate</string>
     <string name="keep_import_snackbar_cancelled">Importazione annullata</string>
     <string name="keep_import_snackbar_error">Importazione non riuscita</string>
     <string name="keep_import_snackbar_retry_action">Riprova</string>
