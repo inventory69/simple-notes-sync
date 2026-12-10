@@ -100,7 +100,6 @@
     <string name="settings_trash_subtitle">Restaurer des notes ou les supprimer définitivement</string>
     <string name="trash_empty_state">La corbeille est vide</string>
     <string name="trash_retention_duration_title">Supprimer les notes de la corbeille après</string>
-    <string name="trash_retention_settings_cd">Paramètres de rétention de la corbeille</string>
     <string name="trash_retention_immediate">Immédiatement</string>
     <string name="trash_retention_immediate_hint">Les éléments actuels de la corbeille seront supprimés immédiatement.</string>
     <string name="trash_retention_hint">Les notes de la corbeille sont supprimées définitivement après %1$d jours.</string>
