@@ -619,7 +619,6 @@
     <string name="keep_import_prescan_labels">• %1$d etichette diverse</string>
     <string name="keep_import_prescan_shared">• %1$d note da liste condivise</string>
     <string name="keep_import_prescan_attachments">• %1$d note con allegati (non saranno importati)</string>
-    <string name="keep_import_prescan_large_warning">Archivio grande (%1$d MB), l\'analisi potrebbe richiedere un po\'.</string>
     <string name="keep_import_large_zip_title">Archivio grande</string>
     <string name="keep_import_large_zip_body">Questo archivio è di %1$d MB. L\'importazione potrebbe impiegare diversi minuti e consumare molta batteria. Continuare?</string>
     <string name="keep_import_large_zip_button_continue">Continua</string>
