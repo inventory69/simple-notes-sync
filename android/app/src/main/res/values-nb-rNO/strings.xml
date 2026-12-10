@@ -697,7 +697,6 @@
     <string name="action_move_section_down">Flytt ned</string>
     <string name="section_reorder_hint">Tips: Hold inne på pilknappen for å flytte seksjoner.</string>
     <string name="trash_retention_duration_title">Slett notater i søppelbøtten etter</string>
-    <string name="trash_retention_settings_cd">Innstillinger for oppbevaring av søppel</string>
     <string name="trash_retention_immediate">Umiddelbart</string>
     <string name="trash_retention_immediate_hint">Eksisterende elementer i søppelbøtten blir fjernet umiddelbart.</string>
     <string name="trash_retention_hint_immediate">Slettede notater blir fjernet permanent, rett etter Angre-vinduet.</string>
