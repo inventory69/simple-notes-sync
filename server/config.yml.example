@@ -23,7 +23,7 @@ log:
 #     - Depth
 #     - Content-Type
 #     - Authorization
-#   allowed_hosts:
+#   allowed_origins:
 #     - http://localhost:8080
 #   allowed_methods:
 #     - GET
@@ -38,12 +38,14 @@ log:
 #     - COPY
 #     - MOVE
 
-# Users — change username and password before starting!
+# Users: the password is a bcrypt hash, not the password itself.
+# Create one with: docker run --rm -i ghcr.io/hacdias/webdav:v6 bcrypt
+# Keep the {bcrypt} in front and the single quotes around it.
 users:
   - username: noteuser
-    password: your_secure_password_here
+    password: '{bcrypt}PASTE_HASH_HERE'
     permissions: CRUD
   # Add more users if needed:
   # - username: user2
-  #   password: another_secure_password
+  #   password: '{bcrypt}PASTE_ANOTHER_HASH_HERE'
   #   permissions: CRUD
