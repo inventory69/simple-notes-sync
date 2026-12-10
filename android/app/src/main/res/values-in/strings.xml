@@ -686,7 +686,6 @@
     <string name="action_move_section_down">Pindahkan ke bawah</string>
     <string name="section_reorder_hint">Tip: Tekan dan tahan tombol panah untuk mengurutkan ulang bagian.</string>
     <string name="trash_retention_duration_title">Hapus catatan di sampah setelah</string>
-    <string name="trash_retention_settings_cd">Pengaturan retensi sampah</string>
     <string name="trash_retention_immediate">Segera</string>
     <string name="trash_retention_immediate_hint">Item yang sudah ada di sampah akan langsung dihapus.</string>
     <string name="trash_retention_hint_immediate">Catatan yang dihapus akan dihapus permanen segera setelah jendela urung berakhir.</string>
