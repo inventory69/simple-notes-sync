@@ -95,7 +95,7 @@ fun TrashScreen(
             SettingsGroupCard(groupPosition = GroupPosition.SINGLE, onClick = { showRetentionDialog = true }) {
                 EntryText(
                     icon = Icons.Default.AutoDelete,
-                    title = stringResource(R.string.trash_retention_settings_cd),
+                    title = stringResource(R.string.trash_retention_duration_title),
                     subtitle = if (retentionDays == 0) {
                         stringResource(R.string.trash_retention_hint_immediate)
                     } else {
