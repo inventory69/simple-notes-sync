@@ -227,6 +227,15 @@ class KeepImportUseCaseTest {
         assertEquals(listOf(1 to 2, 2 to 2), seen.map { it.processed to it.total })
     }
 
+    @Test
+    fun `import_cancelledWhileLoadingLabels_rethrows`() {
+        stubZipWith(emptyList())
+        coEvery { labelStore.load() } throws CancellationException("cancelled")
+        assertThrows(CancellationException::class.java) {
+            runBlocking { useCase.import(fakeUri, KeepImportOptions()) }
+        }
+    }
+
     // ───── Echter Speicher und echter Resolver: Duplikate im Archiv, dann erneute Importe ─────
     @Test
     fun `import_repeatedOnSameUseCase_resolvesAgainstCurrentNotes`() = runBlocking {

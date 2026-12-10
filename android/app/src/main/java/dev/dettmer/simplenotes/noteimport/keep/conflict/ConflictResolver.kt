@@ -6,6 +6,7 @@ import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Logger
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 /**
  * v2.5.0 — Entscheidet pro Kandidat: `Create` / `Replace(existingId)` / `Skip(reason)`.
@@ -45,6 +46,8 @@ class ConflictResolver(private val storage: NotesStorage) {
 
         val existingId = try {
             findMatch(computeContentHash(candidate))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.w(TAG, "Conflict scan failed: ${e.message}")
             null

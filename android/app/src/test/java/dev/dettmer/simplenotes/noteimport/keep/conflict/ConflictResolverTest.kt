@@ -8,9 +8,11 @@ import dev.dettmer.simplenotes.storage.NotesStorage
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -188,6 +190,16 @@ class ConflictResolverTest {
         coEvery { storage.loadNote("a") } returns a.copy(content = "Edited")
         val r = ConflictResolver(storage).resolve(textNote(id = "new", content = "Hello"), ConflictStrategy.REPLACE)
         assertEquals(ConflictResolver.Resolution.Replace(existingId = "b"), r)
+    }
+
+    @Test
+    fun `resolve_cancelledWhileLoading_rethrows`() {
+        val storage = mockk<NotesStorage> {
+            coEvery { loadNonTrashedNotes() } throws CancellationException("cancelled")
+        }
+        assertThrows(CancellationException::class.java) {
+            runBlocking { ConflictResolver(storage).resolve(textNote(), ConflictStrategy.SKIP) }
+        }
     }
 
     // ───── Defensiv: Whitespace-Toleranz für TEXT ───────────────────

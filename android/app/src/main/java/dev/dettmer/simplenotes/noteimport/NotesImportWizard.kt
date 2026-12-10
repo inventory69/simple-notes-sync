@@ -16,6 +16,7 @@ import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.DeviceIdGenerator
 import dev.dettmer.simplenotes.utils.Logger
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * Ist das eine Simple-Notes-Backup-Datei (Backup & Restore) statt einer einzelnen Notiz?
@@ -241,6 +242,8 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
 
             Logger.d(TAG, "✅ Imported: ${candidate.name} → ${noteToSave.id} ('${noteToSave.title}')")
             ImportResult.Success(noteToSave, candidate.name)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e(TAG, "Import failed for ${candidate.name}: ${e.message}")
             ImportResult.Failed(candidate.name, e.message ?: "Unknown error")

@@ -4,13 +4,19 @@ import android.content.Context
 import android.net.Uri
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.storage.NotesStorage
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -25,7 +31,7 @@ class NotesImportWizardBatchTest {
         tmpDir = Files.createTempDirectory("import-batch-test").toFile()
         context = mockk(relaxed = true) { every { filesDir } returns tmpDir }
         every { context.getSharedPreferences(any(), any()).getString(any(), any()) } returns "dev"
-        storage = NotesStorage(context)
+        storage = spyk(NotesStorage(context))
         wizard = NotesImportWizard(storage, context)
     }
 
@@ -57,5 +63,13 @@ class NotesImportWizardBatchTest {
         val replaced = wizard.importFiles(files, ConflictStrategy.REPLACE)
         assertEquals(3 to 0, replaced.imported to replaced.skipped)
         assertEquals(2, storage.loadAllNotes().size)
+    }
+
+    @Test fun `cancellation ends the run instead of counting failures`() {
+        val files = listOf(localFile("a.md", "# A\nText"), localFile("b.md", "# B\nText"))
+        coEvery { storage.saveNote(any()) } throws CancellationException("cancelled")
+
+        assertThrows(CancellationException::class.java) { runBlocking { wizard.importFiles(files) } }
+        coVerify(exactly = 1) { storage.saveNote(any()) }
     }
 }

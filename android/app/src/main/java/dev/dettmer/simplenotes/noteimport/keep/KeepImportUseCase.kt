@@ -136,6 +136,8 @@ internal class KeepImportUseCase(
 
         val labelsImported = try {
             labelStore.load().size()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.w(TAG, "labelStore.load failed for summary: ${e.message}")
             0
