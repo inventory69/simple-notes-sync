@@ -7,6 +7,9 @@ package dev.dettmer.simplenotes.noteimport.keep.conflict
  *    Sicherste Option (Default), kann zu Duplikaten führen.
  *  - [SKIP]: bei Hash-Match wird übersprungen, sonst neu erstellt.
  *  - [REPLACE]: bei Hash-Match wird die existierende Notiz **inhaltlich**
- *    überschrieben (id bleibt erhalten); sonst neu erstellt.
+ *    überschrieben (ID und Ordner bleiben erhalten); sonst neu erstellt.
+ *
+ * Gelöschte Keep-Notizen werden bei SKIP und REPLACE übersprungen, sobald ihr Inhalt irgendwo
+ * existiert, auch im Papierkorb.
  */
 enum class ConflictStrategy { ALWAYS_CREATE, SKIP, REPLACE }

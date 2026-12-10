@@ -105,19 +105,20 @@ internal class KeepImportUseCase(
                             imported++
                         }
                         is ConflictResolver.Resolution.Replace -> {
-                            storage.saveNote(note.copy(id = resolution.existingId))
+                            storage.saveNote(resolution.applyTo(note, nowMsProvider()))
                             replaced++
                         }
                         is ConflictResolver.Resolution.Skip -> {
                             skipped++
                         }
                     }
-                    if (keepNote.attachments.isNotEmpty()) droppedAttachmentsNotes++
-                    if (keepNote.isShared) sharedImported++
-                    if (note.color != null) notesWithColor++
-                    if (note.isPinned == true) notesWithPin++
-
-                    if (resolution !is ConflictResolver.Resolution.Skip) importedLabels += note.labels.orEmpty()
+                    val written = resolution !is ConflictResolver.Resolution.Skip
+                    if (written && keepNote.attachments.isNotEmpty()) droppedAttachmentsNotes++
+                    if (written && keepNote.isShared) sharedImported++
+                    if (written && note.color != null) notesWithColor++
+                    // Nur aktive: der Hinweis verweist auf den Abschnitt „Angeheftet“ der Hauptliste
+                    if (written && note.isPinned == true && keepNote.state == KeepNoteState.ACTIVE) notesWithPin++
+                    if (written) importedLabels += note.labels.orEmpty()
                 } catch (e: CancellationException) {
                     // Sonst zählt nach „Abbrechen“ jede restliche Notiz als Fehler
                     throw e

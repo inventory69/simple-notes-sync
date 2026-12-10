@@ -3,13 +3,14 @@ package dev.dettmer.simplenotes.noteimport.keep.conflict
 import dev.dettmer.simplenotes.models.ChecklistItem
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
+import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Logger
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /**
- * v2.5.0 — Entscheidet pro Kandidat: `Create` / `Replace(existingId)` / `Skip(reason)`.
+ * v2.5.0 — Entscheidet pro Kandidat: `Create` / `Replace(existing)` / `Skip(reason)`.
  *
  * Hash-Definition (Analyseplan §7.1.7):
  *   `SHA-256(title + 0x01 + canonicalContent)`
@@ -28,7 +29,20 @@ class ConflictResolver(private val storage: NotesStorage) {
     sealed class Resolution {
         object Create : Resolution()
 
-        data class Replace(val existingId: String) : Resolution()
+        data class Replace(val existing: Note) : Resolution() {
+            /**
+             * [imported] an der Stelle von [existing]: ID, Ordner und LOCAL_ONLY bleiben. Ohne den Ordner
+             * zöge die Notiz in die Hauptliste um, und eine aus einem nur lokalen Ordner würde hochgeladen.
+             * `updatedAt` steigt wie bei jeder Änderung (LWW), sonst stellt ein anderes Gerät mit seiner
+             * jüngeren Fassung den alten Stand wieder her. Die Inhaltszeit bleibt die der Quelle.
+             */
+            fun applyTo(imported: Note, nowMs: Long): Note = imported.copy(
+                id = existing.id,
+                folderName = existing.folderName,
+                updatedAt = nowMs,
+                syncStatus = if (existing.syncStatus == SyncStatus.LOCAL_ONLY) SyncStatus.LOCAL_ONLY else SyncStatus.PENDING
+            )
+        }
 
         data class Skip(val reason: String) : Resolution()
     }
@@ -44,8 +58,8 @@ class ConflictResolver(private val storage: NotesStorage) {
     suspend fun resolve(candidate: Note, strategy: ConflictStrategy): Resolution {
         if (strategy == ConflictStrategy.ALWAYS_CREATE) return Resolution.Create
 
-        val existingId = try {
-            findMatch(computeContentHash(candidate))
+        val existing = try {
+            findMatch(candidate)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -54,10 +68,11 @@ class ConflictResolver(private val storage: NotesStorage) {
         }
 
         return when {
-            existingId == null -> Resolution.Create
-            strategy == ConflictStrategy.SKIP -> Resolution.Skip(reason = "duplicate (hash match)")
-            strategy == ConflictStrategy.REPLACE -> Resolution.Replace(existingId)
-            else -> Resolution.Create // unreachable; defensives Fallback
+            existing == null -> Resolution.Create
+            // Ein gelöschter Kandidat ersetzt nie etwas, sonst verschwände eine aktive Notiz im Papierkorb
+            strategy == ConflictStrategy.SKIP || candidate.isTrashed ->
+                Resolution.Skip(reason = "duplicate (hash match)")
+            else -> Resolution.Replace(existing)
         }
     }
 
@@ -66,16 +81,20 @@ class ConflictResolver(private val storage: NotesStorage) {
         idsByHash?.getOrPut(computeContentHash(note)) { mutableListOf() }?.add(note.id)
     }
 
-    private suspend fun findMatch(hash: String): String? {
-        // 🆕 v2.9.0 (Trash): getrashte Notizen ignorieren — der Import legt sonst keine frische
-        // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz.
-        // 🆕 v2.11.0 (Archive): Dedup muss auch archivierte Notizen matchen (archiviert ≠ gelöscht).
+    private suspend fun findMatch(candidate: Note): Note? {
+        val hash = computeContentHash(candidate)
         val index = idsByHash
-            ?: storage.loadNonTrashedNotes().groupByTo(HashMap(), ::computeContentHash) { it.id }.also { idsByHash = it }
+            ?: storage.loadAllNotes().groupByTo(HashMap(), ::computeContentHash) { it.id }.also { idsByHash = it }
         // Frisch lesen: Sync oder Editor können die Notiz seit dem Aufbau der Tabelle geändert haben,
         // "Ersetzen" würde diese Änderung sonst überschreiben.
-        return index[hash]?.firstOrNull { id ->
-            storage.loadNote(id)?.let { !it.isTrashed && computeContentHash(it) == hash } == true
+        // 🆕 v2.11.0 (Archive): Dedup muss auch archivierte Notizen matchen (archiviert ≠ gelöscht).
+        // 🆕 v2.9.0 (Trash): getrashte Notizen ignorieren — der Import legt sonst keine frische
+        // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz. Ist der Kandidat
+        // selbst gelöscht, zählen sie mit, sonst verdoppelte jeder weitere Import den Papierkorb.
+        return index[hash]?.firstNotNullOfOrNull { id ->
+            storage.loadNote(id)?.takeIf {
+                (candidate.isTrashed || !it.isTrashed) && computeContentHash(it) == hash
+            }
         }
     }
 

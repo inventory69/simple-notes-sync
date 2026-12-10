@@ -8,11 +8,13 @@ package dev.dettmer.simplenotes.noteimport.keep
  *  - [replaced]: per REPLACE-Strategy überschriebene Notizen.
  *  - [skipped]: per SKIP-Strategy oder Filter übersprungen.
  *  - [failed]: Per-Entry-Fehler (Soft-Fail-Pfad, Analyseplan §3.5).
+ *
+ * Die folgenden zählen nur neue und ersetzte Notizen:
  *  - [notesWithDroppedAttachments]: Notizen, die mind. 1 Attachment hatten.
- *  - [labelsImported]: Anzahl distinkter Labels der neuen und ersetzten Notizen.
+ *  - [labelsImported]: Anzahl distinkter Labels.
  *  - [sharedNotesImported]: Notizen mit `sharees != []` (Kollaboratoren).
  *  - [notesWithColor]: Notizen mit nicht-DEFAULT Color.
- *  - [notesWithPin]: Notizen mit isPinned=true.
+ *  - [notesWithPin]: Aktive Notizen mit isPinned=true.
  */
 data class KeepImportSummary(
     val totalEntries: Int,

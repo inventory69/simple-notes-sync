@@ -50,7 +50,7 @@ class ConflictResolverTest {
 
     /** Bestand beim Import-Start; [loadNote] liefert denselben Stand, bis ein Test ihn überschreibt. */
     private fun storageWith(vararg notes: Note) = mockk<NotesStorage> {
-        coEvery { loadNonTrashedNotes() } returns notes.toList()
+        coEvery { loadAllNotes() } returns notes.toList()
         coEvery { loadNote(any()) } answers { notes.firstOrNull { it.id == firstArg<String>() } }
     }
 
@@ -66,7 +66,7 @@ class ConflictResolverTest {
     @Test
     fun `resolve_alwaysCreate_returnsCreate`() = runBlocking {
         val storage = mockk<NotesStorage>()
-        // ALWAYS_CREATE darf storage.loadNonTrashedNotes() gar nicht erst aufrufen → kein coEvery nötig.
+        // ALWAYS_CREATE darf storage.loadAllNotes() gar nicht erst aufrufen → kein coEvery nötig.
         val resolver = ConflictResolver(storage)
         val r = resolver.resolve(textNote(), ConflictStrategy.ALWAYS_CREATE)
         assertEquals(ConflictResolver.Resolution.Create, r)
@@ -102,7 +102,7 @@ class ConflictResolverTest {
         val storage = storageWith(existing)
         val resolver = ConflictResolver(storage)
         val r = resolver.resolve(candidate, ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "OLD-ID"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(existing), r)
     }
 
     // ───── #31 ───────────────────────────────────────────────────────
@@ -139,7 +139,7 @@ class ConflictResolverTest {
     @Test
     fun `resolve_storageThrows_returnsCreate`() = runBlocking {
         val storage = mockk<NotesStorage> {
-            coEvery { loadNonTrashedNotes() } throws RuntimeException("disk full")
+            coEvery { loadAllNotes() } throws RuntimeException("disk full")
         }
         val resolver = ConflictResolver(storage)
         val r = resolver.resolve(textNote(), ConflictStrategy.SKIP)
@@ -152,7 +152,7 @@ class ConflictResolverTest {
         val storage = storageWith(textNote(id = "old", content = "Hello"))
         val resolver = ConflictResolver(storage)
         repeat(50) { resolver.resolve(textNote(id = "new$it", content = "Text $it"), ConflictStrategy.SKIP) }
-        coVerify(exactly = 1) { storage.loadNonTrashedNotes() }
+        coVerify(exactly = 1) { storage.loadAllNotes() }
     }
 
     @Test
@@ -166,7 +166,7 @@ class ConflictResolverTest {
         resolver.noteSaved(first)
 
         val r = resolver.resolve(textNote(id = "second", content = "Same"), ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "first"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(first), r)
     }
 
     // ───── Treffer wird frisch geprüft, bevor „Ersetzen“ überschreibt ─────
@@ -189,13 +189,49 @@ class ConflictResolverTest {
         val storage = storageWith(a, b)
         coEvery { storage.loadNote("a") } returns a.copy(content = "Edited")
         val r = ConflictResolver(storage).resolve(textNote(id = "new", content = "Hello"), ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(existingId = "b"), r)
+        assertEquals(ConflictResolver.Resolution.Replace(b), r)
+    }
+
+    // ───── Gelöschte Keep-Notizen: Papierkorb zählt mit, ersetzt wird nie ─────
+    @Test
+    fun `resolve_trashedCandidate_skipsAnyMatchEvenOnReplace`() = runBlocking {
+        val candidate = textNote(id = "new").copy(trashedAt = 9L)
+        listOf(textNote(id = "active"), textNote(id = "trashed").copy(trashedAt = 5L)).forEach { existing ->
+            listOf(ConflictStrategy.SKIP, ConflictStrategy.REPLACE).forEach { strategy ->
+                val r = ConflictResolver(storageWith(existing)).resolve(candidate, strategy)
+                assertTrue("${existing.id} $strategy: $r", r is ConflictResolver.Resolution.Skip)
+            }
+        }
+    }
+
+    @Test
+    fun `resolve_activeCandidate_ignoresTrash`() = runBlocking {
+        val storage = storageWith(textNote(id = "trashed").copy(trashedAt = 5L))
+        val r = ConflictResolver(storage).resolve(textNote(id = "new"), ConflictStrategy.REPLACE)
+        assertEquals(ConflictResolver.Resolution.Create, r)
+    }
+
+    // ───── Ersetzen: Platz in der App bleibt, die Änderung gilt auf allen Geräten als neu ─────
+    @Test
+    fun `replaceApplyTo_keepsFolderAndLocalOnly_bumpsUpdatedAt`() {
+        val imported = textNote(id = "new").copy(color = "#FFFFFF", archivedAt = 7L)
+        val existing = textNote(id = "old").copy(folderName = "Private")
+
+        val local = ConflictResolver.Resolution.Replace(existing).applyTo(imported, nowMs = 99L)
+        assertEquals(
+            imported.copy(id = "old", folderName = "Private", updatedAt = 99L, syncStatus = SyncStatus.LOCAL_ONLY),
+            local
+        )
+        assertEquals(imported.contentUpdatedAt, local.contentUpdatedAt)
+
+        val synced = ConflictResolver.Resolution.Replace(existing.copy(syncStatus = SyncStatus.SYNCED)).applyTo(imported, nowMs = 99L)
+        assertEquals(SyncStatus.PENDING, synced.syncStatus)
     }
 
     @Test
     fun `resolve_cancelledWhileLoading_rethrows`() {
         val storage = mockk<NotesStorage> {
-            coEvery { loadNonTrashedNotes() } throws CancellationException("cancelled")
+            coEvery { loadAllNotes() } throws CancellationException("cancelled")
         }
         assertThrows(CancellationException::class.java) {
             runBlocking { ConflictResolver(storage).resolve(textNote(), ConflictStrategy.SKIP) }

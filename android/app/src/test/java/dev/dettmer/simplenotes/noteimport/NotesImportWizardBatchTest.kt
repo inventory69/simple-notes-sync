@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.noteimport
 
 import android.content.Context
 import android.net.Uri
+import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.storage.NotesStorage
 import io.mockk.coEvery
@@ -63,6 +64,18 @@ class NotesImportWizardBatchTest {
         val replaced = wizard.importFiles(files, ConflictStrategy.REPLACE)
         assertEquals(3 to 0, replaced.imported to replaced.skipped)
         assertEquals(2, storage.loadAllNotes().size)
+    }
+
+    @Test fun `replace keeps the folder of the existing note`() = runTest {
+        val file = listOf(localFile("a.md", "# A\nText"))
+        wizard.importFiles(file)
+        val existing = storage.loadAllNotes().single()
+        storage.saveNote(existing.copy(folderName = "Private", syncStatus = SyncStatus.LOCAL_ONLY))
+
+        wizard.importFiles(file, ConflictStrategy.REPLACE)
+        val replaced = storage.loadAllNotes().single()
+        assertEquals("Private" to SyncStatus.LOCAL_ONLY, replaced.folderName to replaced.syncStatus)
+        assertEquals(existing.id, replaced.id)
     }
 
     @Test fun `cancellation ends the run instead of counting failures`() {

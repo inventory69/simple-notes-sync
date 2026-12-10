@@ -7,6 +7,7 @@ import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepChecklistItem
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepColor
 import dev.dettmer.simplenotes.noteimport.keep.model.KeepNote
+import dev.dettmer.simplenotes.noteimport.keep.model.KeepNoteState
 import dev.dettmer.simplenotes.noteimport.keep.parser.TimestampMapper
 import dev.dettmer.simplenotes.utils.Logger
 import java.util.UUID
@@ -21,6 +22,9 @@ import java.util.UUID
  *    geschieht später im [ConflictResolver], Commit #8).
  *  - `importedAt` wird vom Caller als Parameter übergeben (testbar &
  *    konsistent über alle Notizen einer Import-Session).
+ *  - Archivierte Notizen kommen ins Archiv, gelöschte in den Papierkorb, beide mit dem
+ *    Importzeitpunkt: Keep nennt keinen eigenen, und die Aufbewahrungsfrist zählt ab `trashedAt`.
+ *    Mit einem alten Datum löschte der nächste Auto-Purge sie sofort endgültig.
  *  - Annotations (Web-Clips) werden für TEXT-Notizen an `content` angehängt;
  *    für CHECKLIST-Notizen ignoriert (würden die Listen-Semantik kaputt machen).
  *  - Attachments werden **nicht** ins Modell übernommen — der Use-Case
@@ -64,7 +68,9 @@ class KeepToNoteMapper(
             importedAt = importedAtMs,
             labels = labels.takeIf { it.isNotEmpty() },
             color = color,
-            isPinned = keep.isPinned.takeIf { it }
+            isPinned = keep.isPinned.takeIf { it },
+            trashedAt = importedAtMs.takeIf { keep.state == KeepNoteState.TRASHED },
+            archivedAt = importedAtMs.takeIf { keep.state == KeepNoteState.ARCHIVED }
         )
     }
 

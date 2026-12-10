@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.noteimport.keep
 
 import android.content.Context
 import android.net.Uri
+import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.noteimport.keep.mapper.KeepToNoteMapper
@@ -57,6 +58,8 @@ class KeepImportUseCaseTest {
             nowMsProvider = { 1_000L }
         )
     }
+
+    private val existingNote = Note(id = "OLD", title = "T", content = "x", deviceId = "dev")
 
     private fun keepNoteOf(
         title: String = "T",
@@ -171,7 +174,7 @@ class KeepImportUseCaseTest {
         // 1× Create, 1× Replace, 1× Skip, 1× failed (parser-null) — letzteres erzwingen wir separat:
         coEvery { resolver.resolve(any(), any()) } returnsMany listOf(
             ConflictResolver.Resolution.Create,
-            ConflictResolver.Resolution.Replace(existingId = "OLD"),
+            ConflictResolver.Resolution.Replace(existingNote),
             ConflictResolver.Resolution.Skip(reason = "dupe"),
             ConflictResolver.Resolution.Create
         )
@@ -231,7 +234,7 @@ class KeepImportUseCaseTest {
         }
         coEvery { resolver.resolve(any(), any()) } returnsMany listOf(
             ConflictResolver.Resolution.Create,
-            ConflictResolver.Resolution.Replace(existingId = "OLD"),
+            ConflictResolver.Resolution.Replace(existingNote),
             ConflictResolver.Resolution.Skip(reason = "dupe")
         )
         assertEquals(2, useCase.import(fakeUri, KeepImportOptions()).labelsImported)
@@ -266,6 +269,36 @@ class KeepImportUseCaseTest {
             assertEquals(3, realStorage.loadAllNotes().size)
 
             assertEquals(Triple(3, 0, 0), run(ConflictStrategy.ALWAYS_CREATE))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `import_archivedAndTrashed_landInPlaceAndAreNotDuplicated`() = runBlocking {
+        val tmpDir = createTempDirectory("keep-import-test").toFile()
+        try {
+            val context = mockk<Context>(relaxed = true) { every { filesDir } returns tmpDir }
+            val realStorage = NotesStorage(context)
+            val realUseCase = KeepImportUseCase(zipReader, entryParser, mapper, realStorage, nowMsProvider = { 5_000L })
+            stubZipWith(listOf("ACTIVE.json", "ARCHIVED.json", "TRASHED.json"))
+            every { entryParser.parse(any(), any()) } answers {
+                val name = firstArg<KeepZipEntry>().name.removeSuffix(".json")
+                keepNoteOf(name, KeepNoteState.valueOf(name)).copy(isPinned = true)
+            }
+
+            fun options(strategy: ConflictStrategy) =
+                KeepImportOptions(includeArchived = true, includeTrashed = true, conflictStrategy = strategy)
+
+            val first = realUseCase.import(fakeUri, options(ConflictStrategy.SKIP))
+            assertEquals(3 to 1, first.imported to first.notesWithPin) // nur die aktive steht unter „Angeheftet“
+            assertEquals(listOf("ACTIVE"), realStorage.loadActiveNotes().map { it.title })
+            assertEquals(listOf("TRASHED" to 5_000L), realStorage.loadTrashedNotes().map { it.title to it.trashedAt })
+
+            assertEquals(3, realUseCase.import(fakeUri, options(ConflictStrategy.SKIP)).skipped)
+            val replaced = realUseCase.import(fakeUri, options(ConflictStrategy.REPLACE))
+            assertEquals(2 to 1, replaced.replaced to replaced.skipped)
+            assertEquals(3, realStorage.loadAllNotes().size)
         } finally {
             tmpDir.deleteRecursively()
         }

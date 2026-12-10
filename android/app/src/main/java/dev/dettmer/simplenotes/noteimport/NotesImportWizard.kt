@@ -311,8 +311,8 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                     Pair(null, resolution.reason)
                 }
                 is ConflictResolver.Resolution.Replace -> {
-                    Logger.d(TAG, "↻ Replace: '${candidate.name}' existingId=${resolution.existingId}")
-                    Pair(note.copy(id = resolution.existingId, syncStatus = syncStatus), "")
+                    Logger.d(TAG, "↻ Replace: '${candidate.name}' existingId=${resolution.existing.id}")
+                    Pair(resolution.applyTo(note, System.currentTimeMillis()), "")
                 }
                 is ConflictResolver.Resolution.Create -> {
                     // UUID-Kollisions-Schutz: falls die geparste ID bereits belegt ist,
@@ -342,7 +342,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                 }
                 strategy == ConflictStrategy.REPLACE -> {
                     Logger.d(TAG, "↻ Replace (webdav): '${candidate.name}' id=${existingNote.id}")
-                    Pair(note.copy(syncStatus = syncStatus), "")
+                    Pair(ConflictResolver.Resolution.Replace(existingNote).applyTo(note, System.currentTimeMillis()), "")
                 }
                 else -> {
                     // SKIP (default)
