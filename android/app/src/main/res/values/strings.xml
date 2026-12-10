@@ -212,7 +212,6 @@
     <string name="settings_trash_subtitle">Restore notes or delete them permanently</string>
     <string name="trash_empty_state">Trash is empty</string>
     <string name="trash_retention_duration_title">Delete notes in trash after</string>
-    <string name="trash_retention_settings_cd">Trash retention settings</string>
     <string name="trash_retention_immediate">Immediately</string>
     <string name="trash_retention_immediate_hint">Existing items in the trash will be removed immediately.</string>
     <string name="trash_retention_hint">Notes in the trash are deleted permanently after %1$d days.</string>
