@@ -241,7 +241,7 @@
     <string name="server_connection_http_hint">HTTP uniquement pour les réseaux locaux (ex : 192.168.x.x, 10.x.x.x)</string>
     <string name="server_connection_https_hint">HTTPS pour les connexions sécurisées sur Internet</string>
     <string name="server_address">Adresse du serveur</string>
-    <string name="server_address_hint">ex : htt ://192.168.0.188 8080/notes</string>
+    <string name="server_address_hint">ex : http://192.168.0.188:8080/notes</string>
     <string name="server_advanced_settings">Avancé</string>
     <string name="sync_folder_name">Dossier de synchro</string>
     <string name="sync_folder_name_hint">Nom du dossier sur le serveur WebDAV (par défaut : notes). Cela affecte également le dossier Markdown (ex : notes → notes-md). Ne modifiez cela que si vous savez ce que vous faites.</string>
