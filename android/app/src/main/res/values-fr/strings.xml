@@ -617,7 +617,6 @@
     <string name="keep_import_prescan_labels">• %1$d libellés différents</string>
     <string name="keep_import_prescan_shared">• %1$d notes issues de listes partagées</string>
     <string name="keep_import_prescan_attachments">• %1$d notes avec pièces jointes (ne seront pas importées)</string>
-    <string name="keep_import_prescan_large_warning">⚠️ Archive volumineuse (%1$d Mo), l\'analyse peut prendre une minute.</string>
     <string name="keep_import_large_zip_title">Archive volumineuse</string>
     <string name="keep_import_large_zip_body">Cette archive fait %1$d Mo. L\'importation peut prendre plusieurs minutes et consommer beaucoup de batterie. Continuer tout de même ?</string>
     <string name="keep_import_large_zip_button_continue">Continuer</string>
