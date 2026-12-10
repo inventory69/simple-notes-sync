@@ -70,6 +70,16 @@ class KeepToNoteMapperTest {
         assertEquals(42L, n.importedAt)
     }
 
+    // ───── Archiv und Papierkorb: Importzeitpunkt, nicht das Keep-Datum ─────
+    @Test
+    fun `map_state_setsArchiveOrTrashWithImportTime`() {
+        fun marks(state: KeepNoteState) = mapper.map(keepNoteOf(state = state), importedAtMs = 42L)
+            .let { Triple(it.archivedAt, it.trashedAt, it.updatedAt) }
+        assertEquals(Triple(null, null, 1_700_000_000_000L), marks(KeepNoteState.ACTIVE))
+        assertEquals(Triple(42L, null, 1_700_000_000_000L), marks(KeepNoteState.ARCHIVED))
+        assertEquals(Triple(null, 42L, 1_700_000_000_000L), marks(KeepNoteState.TRASHED))
+    }
+
     // ───── #21 ───────────────────────────────────────────────────────
     @Test
     fun `map_listNote_setsChecklistType`() {

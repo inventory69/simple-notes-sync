@@ -274,6 +274,36 @@ class KeepImportUseCaseTest {
         }
     }
 
+    @Test
+    fun `import_archivedAndTrashed_landInPlaceAndAreNotDuplicated`() = runBlocking {
+        val tmpDir = createTempDirectory("keep-import-test").toFile()
+        try {
+            val context = mockk<Context>(relaxed = true) { every { filesDir } returns tmpDir }
+            val realStorage = NotesStorage(context)
+            val realUseCase = KeepImportUseCase(zipReader, entryParser, mapper, realStorage, nowMsProvider = { 5_000L })
+            stubZipWith(listOf("ACTIVE.json", "ARCHIVED.json", "TRASHED.json"))
+            every { entryParser.parse(any(), any()) } answers {
+                val name = firstArg<KeepZipEntry>().name.removeSuffix(".json")
+                keepNoteOf(name, KeepNoteState.valueOf(name)).copy(isPinned = true)
+            }
+
+            fun options(strategy: ConflictStrategy) =
+                KeepImportOptions(includeArchived = true, includeTrashed = true, conflictStrategy = strategy)
+
+            val first = realUseCase.import(fakeUri, options(ConflictStrategy.SKIP))
+            assertEquals(3 to 1, first.imported to first.notesWithPin) // nur die aktive steht unter „Angeheftet“
+            assertEquals(listOf("ACTIVE"), realStorage.loadActiveNotes().map { it.title })
+            assertEquals(listOf("TRASHED" to 5_000L), realStorage.loadTrashedNotes().map { it.title to it.trashedAt })
+
+            assertEquals(3, realUseCase.import(fakeUri, options(ConflictStrategy.SKIP)).skipped)
+            val replaced = realUseCase.import(fakeUri, options(ConflictStrategy.REPLACE))
+            assertEquals(2 to 1, replaced.replaced to replaced.skipped)
+            assertEquals(3, realStorage.loadAllNotes().size)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
     // ───── Defensiv: leeres ZIP → leere Summary, kein Crash ─────────
     @Test
     fun `import_emptyZip_returnsZeroSummary`() = runBlocking {

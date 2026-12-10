@@ -69,7 +69,9 @@ class ConflictResolver(private val storage: NotesStorage) {
 
         return when {
             existing == null -> Resolution.Create
-            strategy == ConflictStrategy.SKIP -> Resolution.Skip(reason = "duplicate (hash match)")
+            // Ein gelöschter Kandidat ersetzt nie etwas, sonst verschwände eine aktive Notiz im Papierkorb
+            strategy == ConflictStrategy.SKIP || candidate.isTrashed ->
+                Resolution.Skip(reason = "duplicate (hash match)")
             else -> Resolution.Replace(existing)
         }
     }
@@ -82,14 +84,17 @@ class ConflictResolver(private val storage: NotesStorage) {
     private suspend fun findMatch(candidate: Note): Note? {
         val hash = computeContentHash(candidate)
         val index = idsByHash
-            ?: storage.loadNonTrashedNotes().groupByTo(HashMap(), ::computeContentHash) { it.id }.also { idsByHash = it }
+            ?: storage.loadAllNotes().groupByTo(HashMap(), ::computeContentHash) { it.id }.also { idsByHash = it }
         // Frisch lesen: Sync oder Editor können die Notiz seit dem Aufbau der Tabelle geändert haben,
         // "Ersetzen" würde diese Änderung sonst überschreiben.
         // 🆕 v2.11.0 (Archive): Dedup muss auch archivierte Notizen matchen (archiviert ≠ gelöscht).
         // 🆕 v2.9.0 (Trash): getrashte Notizen ignorieren — der Import legt sonst keine frische
-        // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz.
+        // Kopie an, sondern überspringt still gegen eine bereits gelöschte Notiz. Ist der Kandidat
+        // selbst gelöscht, zählen sie mit, sonst verdoppelte jeder weitere Import den Papierkorb.
         return index[hash]?.firstNotNullOfOrNull { id ->
-            storage.loadNote(id)?.takeIf { !it.isTrashed && computeContentHash(it) == hash }
+            storage.loadNote(id)?.takeIf {
+                (candidate.isTrashed || !it.isTrashed) && computeContentHash(it) == hash
+            }
         }
     }
 
