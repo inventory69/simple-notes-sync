@@ -103,7 +103,6 @@
     <string name="settings_trash_subtitle">Przywróć notatki lub usuń je trwale</string>
     <string name="trash_empty_state">Kosz jest pusty</string>
     <string name="trash_retention_duration_title">Usuń notatki w koszu po</string>
-    <string name="trash_retention_settings_cd">Ustawienia retencji kosza</string>
     <string name="trash_retention_immediate">Natychmiast</string>
     <string name="trash_retention_immediate_hint">Istniejące elementy w koszu zostaną usunięte natychmiast.</string>
     <string name="trash_retention_hint">Notatki w koszu są trwale usuwane po %1$d dniach.</string>
