@@ -100,7 +100,6 @@
     <string name="settings_trash_subtitle">Recuperar notas ou excluí-las definitivamente</string>
     <string name="trash_empty_state">A lixeira está vazia</string>
     <string name="trash_retention_duration_title">Excluir notas da lixeira após</string>
-    <string name="trash_retention_settings_cd">Configurações de retenção da Lixeira</string>
     <string name="trash_retention_immediate">Imediatamente</string>
     <string name="trash_retention_immediate_hint">Os itens que já estiverem na lixeira serão removidos imediatamente.</string>
     <string name="trash_retention_hint">As notas na lixeira são excluídas definitivamente após %1$d dias.</string>
