@@ -521,7 +521,6 @@
     <string name="settings_trash_subtitle">Восстановите удалённые заметки или удалите их навсегда</string>
     <string name="trash_empty_state">Корзина пуста</string>
     <string name="trash_retention_duration_title">Удалять заметки в корзине через</string>
-    <string name="trash_retention_settings_cd">Настройки хранения в корзине</string>
     <string name="trash_retention_immediate">Немедленно</string>
     <string name="trash_retention_immediate_hint">Существующие элементы в корзине будут удалены немедленно.</string>
     <string name="trash_retention_hint">Заметки в корзине удаляются безвозвратно через %1$d дней.</string>
