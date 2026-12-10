@@ -1028,7 +1028,6 @@
     <string name="keep_import_prescan_labels">• %1$d different labels</string>
     <string name="keep_import_prescan_shared">• %1$d notes from shared lists</string>
     <string name="keep_import_prescan_attachments">• %1$d notes with attachments (will not be imported)</string>
-    <string name="keep_import_prescan_large_warning">Large archive (%1$d MB), analysis may take a minute.</string>
     <string name="keep_import_large_zip_title">Large archive</string>
     <string name="keep_import_large_zip_body">This archive is %1$d MB. The import may take several minutes and consume significant battery. Continue anyway?</string>
     <string name="keep_import_large_zip_button_continue">Continue</string>
