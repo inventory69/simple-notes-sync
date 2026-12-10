@@ -591,7 +591,6 @@
     <string name="notification_sync_in_progress_title">Synchronisation en cours</string>
     <string name="notification_sync_in_progress_message">Les notes sont en cours de synchronisation…</string>
     <string name="notification_sync_error_title">Erreur de synchronisation</string>
-    <string name="keep_import_snackbar_done">Importation terminée : %1$d nouvelles, %2$d ignorées</string>
     <string name="keep_import_snackbar_cancelled">Importation annulée</string>
     <string name="keep_import_snackbar_error">Échec de l\'importation</string>
     <string name="keep_import_snackbar_retry_action">Réessayer</string>
