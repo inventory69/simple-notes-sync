@@ -1130,4 +1130,5 @@
     <string name="checklist_indent">缩进排版</string>
     <string name="checklist_outdent">伸出排版</string>
     <string name="contributors_role_ideas">想法和报告</string>
+    <string name="keep_import_error_unreadable">无法读取文件</string>
 </resources>
