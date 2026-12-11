@@ -1039,6 +1039,7 @@
     <string name="keep_import_result_pinned">%1$d angeheftete Notizen erscheinen im Bereich „Angeheftet“</string>
     <string name="keep_import_result_show_errors">Details anzeigen</string>
     <string name="keep_import_result_hide_errors">Details ausblenden</string>
+    <string name="keep_import_error_unreadable">Datei konnte nicht gelesen werden</string>
     <string name="keep_import_result_button_close">Schließen</string>
     <!-- ============================= -->
     <!-- PLURALS                       -->

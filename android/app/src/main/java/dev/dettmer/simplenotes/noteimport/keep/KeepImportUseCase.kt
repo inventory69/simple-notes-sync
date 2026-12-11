@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.noteimport.keep
 
 import android.net.Uri
+import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
 import dev.dettmer.simplenotes.noteimport.keep.mapper.KeepToNoteMapper
@@ -91,7 +92,7 @@ internal class KeepImportUseCase(
 
             if (keepNote == null) {
                 failed++
-                errors += KeepImportError(jsonEntry.name, "parse failed")
+                errors += KeepImportError(jsonEntry.name, R.string.keep_import_error_unreadable)
             } else if (!matchesFilter(keepNote, options)) {
                 skipped++
             } else {
@@ -127,7 +128,7 @@ internal class KeepImportUseCase(
                 } catch (e: Exception) {
                     Logger.w(TAG, "Keep entry '${jsonEntry.name}' failed: ${e.message}")
                     failed++
-                    errors += KeepImportError(jsonEntry.name, e.message ?: "unknown error")
+                    errors += KeepImportError(jsonEntry.name, R.string.keep_import_snackbar_error)
                 }
             }
 

@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.noteimport.keep
 
 import android.content.Context
 import android.net.Uri
+import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
@@ -160,7 +161,7 @@ class KeepImportUseCaseTest {
         assertEquals(2, s.imported)
         assertEquals(1, s.failed)
         assertEquals(1, s.errors.size)
-        assertEquals("broken.json", s.errors[0].sourceName)
+        assertEquals(KeepImportError("broken.json", R.string.keep_import_error_unreadable), s.errors[0])
     }
 
     // ───── #40 ───────────────────────────────────────────────────────

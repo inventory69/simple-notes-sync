@@ -1046,6 +1046,7 @@
     <string name="keep_import_result_pinned">%1$d pinned notes appear in the Pinned section</string>
     <string name="keep_import_result_show_errors">Show details</string>
     <string name="keep_import_result_hide_errors">Hide details</string>
+    <string name="keep_import_error_unreadable">File could not be read</string>
     <string name="keep_import_result_button_close">Close</string>
     <!-- ============================= -->
     <!-- PLURALS                       -->

@@ -428,7 +428,7 @@ private fun ErrorsGroup(summary: KeepImportSummary) {
                 add { pos ->
                     SettingsGroupCard(groupPosition = pos) {
                         Text(
-                            text = summary.errors.joinToString("\n") { "${it.sourceName}: ${it.message}" },
+                            text = summary.errors.map { "${it.sourceName}: ${stringResource(it.reason)}" }.joinToString("\n"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
