@@ -372,7 +372,8 @@ private fun DoneStep(summary: KeepImportSummary, onClose: () -> Unit) {
         }
     ) {
         BackupResultCard(
-            isSuccess = summary.failed == 0 || summary.imported + summary.replaced > 0,
+            // Rot nur, wenn gar nichts lesbar war; einzelne Fehler zeigt ErrorsGroup
+            isSuccess = summary.failed == 0 || summary.failed < summary.totalEntries,
             title = stringResource(R.string.keep_import_result_title),
             detail = listOfNotNull(
                 R.string.keep_import_result_imported to summary.imported,
