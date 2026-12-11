@@ -62,7 +62,7 @@ class NotesImportWizardBatchTest {
         assertEquals(0 to 3, second.imported to second.skipped)
 
         val replaced = wizard.importFiles(files, ConflictStrategy.REPLACE)
-        assertEquals(3 to 0, replaced.imported to replaced.skipped)
+        assertEquals(2 to 1, replaced.imported to replaced.skipped)
         assertEquals(2, storage.loadAllNotes().size)
     }
 

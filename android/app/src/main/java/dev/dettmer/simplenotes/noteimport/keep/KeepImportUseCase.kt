@@ -105,7 +105,9 @@ internal class KeepImportUseCase(
                             imported++
                         }
                         is ConflictResolver.Resolution.Replace -> {
-                            storage.saveNote(resolution.applyTo(note, nowMsProvider()))
+                            val replacement = resolution.applyTo(note, nowMsProvider())
+                            storage.saveNote(replacement)
+                            conflictResolver.noteSaved(replacement)
                             replaced++
                         }
                         is ConflictResolver.Resolution.Skip -> {

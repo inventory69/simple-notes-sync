@@ -251,7 +251,8 @@ class KeepImportUseCaseTest {
             // "a" und "a2" haben denselben Inhalt
             stubZipWith(listOf("a.json", "b.json", "a2.json"))
             every { entryParser.parse(any(), any()) } answers {
-                keepNoteOf(firstArg<KeepZipEntry>().name.take(1), KeepNoteState.ACTIVE)
+                val name = firstArg<KeepZipEntry>().name
+                keepNoteOf(name.take(1), KeepNoteState.ACTIVE).copy(color = if (name == "a.json") "YELLOW" else "DEFAULT")
             }
 
             suspend fun run(strategy: ConflictStrategy) =
@@ -264,7 +265,9 @@ class KeepImportUseCaseTest {
             // Zwischen zwei Importen bearbeitet: zählt nicht mehr als Duplikat und bleibt unangetastet
             val edited = realStorage.loadAllNotes().single { it.title == "b" }.copy(content = "edited")
             realStorage.saveNote(edited)
-            assertEquals(Triple(1, 2, 0), run(ConflictStrategy.REPLACE))
+            // "a2" überschreibt "a" nicht, sonst ginge dessen Farbe verloren
+            assertEquals(Triple(1, 1, 1), run(ConflictStrategy.REPLACE))
+            assertEquals("#FFF475", realStorage.loadAllNotes().single { it.title == "a" }.color)
             assertEquals("edited", realStorage.loadNote(edited.id)?.content)
             assertEquals(3, realStorage.loadAllNotes().size)
 

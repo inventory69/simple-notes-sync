@@ -50,6 +50,9 @@ class ConflictResolver(private val storage: NotesStorage) {
     /** Content-Hash → IDs der Notizen mit diesem Inhalt. null = noch nicht geladen. */
     private var idsByHash: HashMap<String, MutableList<String>>? = null
 
+    /** In diesem Import geschrieben. Ein weiteres Duplikat überschriebe sonst Farbe, Pin und Etiketten. */
+    private val writtenIds = HashSet<String>()
+
     /**
      * Findet ein bestehendes Note-Match per Content-Hash und wendet die Strategy an.
      * Nach dem Speichern muss der Aufrufer [noteSaved] melden, sonst bleiben Duplikate innerhalb
@@ -70,14 +73,15 @@ class ConflictResolver(private val storage: NotesStorage) {
         return when {
             existing == null -> Resolution.Create
             // Ein gelöschter Kandidat ersetzt nie etwas, sonst verschwände eine aktive Notiz im Papierkorb
-            strategy == ConflictStrategy.SKIP || candidate.isTrashed ->
+            strategy == ConflictStrategy.SKIP || candidate.isTrashed || existing.id in writtenIds ->
                 Resolution.Skip(reason = "duplicate (hash match)")
             else -> Resolution.Replace(existing)
         }
     }
 
-    /** Meldet eine gespeicherte Notiz, damit spätere Kandidaten desselben Imports sie als Duplikat erkennen. */
+    /** Meldet eine neue oder ersetzte Notiz, damit spätere Kandidaten desselben Imports sie als Duplikat erkennen. */
     fun noteSaved(note: Note) {
+        writtenIds += note.id
         idsByHash?.getOrPut(computeContentHash(note)) { mutableListOf() }?.add(note.id)
     }
 

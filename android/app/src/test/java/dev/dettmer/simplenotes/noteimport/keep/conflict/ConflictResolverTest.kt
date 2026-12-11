@@ -156,7 +156,7 @@ class ConflictResolverTest {
     }
 
     @Test
-    fun `resolve_duplicateOfNoteSavedInSameImport_isMatched`() = runBlocking {
+    fun `resolve_duplicateOfNoteSavedInSameImport_isSkippedEvenOnReplace`() = runBlocking {
         val first = textNote(id = "first", content = "Same")
         val storage = storageWith()
         val resolver = ConflictResolver(storage)
@@ -166,7 +166,7 @@ class ConflictResolverTest {
         resolver.noteSaved(first)
 
         val r = resolver.resolve(textNote(id = "second", content = "Same"), ConflictStrategy.REPLACE)
-        assertEquals(ConflictResolver.Resolution.Replace(first), r)
+        assertTrue("$r", r is ConflictResolver.Resolution.Skip)
     }
 
     // ───── Treffer wird frisch geprüft, bevor „Ersetzen“ überschreibt ─────
