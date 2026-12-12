@@ -334,9 +334,11 @@ fun MainScreen(
             PullToRefreshBox(
                 isRefreshing = isSyncing,
                 onRefresh = { if (isSyncAvailable) viewModel.sync.triggerManualSync(ActivityLog.Trigger.PULL_REFRESH) },
+                // Nur oben: die Liste läuft unten hinter der Gestenleiste weiter,
+                // NotesList/NotesStaggeredGrid halten den Navbar-Abstand selbst im contentPadding.
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
+                    .padding(top = paddingValues.calculateTopPadding())
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Main content column
