@@ -789,6 +789,11 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                                 scope.launch { snackbarHostState.showSnackbar(msgImageCopied) }
                                             }
+                                        },
+                                        onCodeCopied = {
+                                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                                scope.launch { snackbarHostState.showSnackbar(msgNoteCopied) }
+                                            }
                                         }
                                     )
                                 } else {
