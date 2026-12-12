@@ -2,8 +2,11 @@ package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -26,12 +29,12 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SyncLock
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -47,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -222,39 +226,54 @@ internal fun syncStateVisual(state: SyncStatusSummary.State, neutral: Color): Pa
     }
 }
 
-/** Ring um die Wolke, solange ein Sync läuft (auch der stille beim Öffnen der App). */
-private val SYNC_RING_SIZE = 32.dp
+/** Eine Umdrehung der Pfeile in der Wolke, solange ein Sync läuft. */
+private const val SYNC_ARROWS_TURN_MS = 1600
 
 /**
  * UI-Beta (U6): ein Wolken-Symbol statt „Sync status“ und „Sync“. Zeigt Zustand und Zähler, Tippen
  * öffnet den Status, der „Try again“ anbietet. Der manuelle Sync kostet damit einen Tipp mehr,
  * Herunterziehen bleibt. Ohne eingerichteten Server ([onClick] = null) erscheint nichts.
+ * Während eines Syncs (auch des stillen beim Öffnen der App) drehen sich Pfeile in der Wolke.
  */
 @Composable
 fun SyncCloudButton(state: SyncStatusSummary.State, isSyncing: Boolean, badgeCount: Int, onClick: (() -> Unit)?) {
     if (onClick == null) return
     val (icon, tint) = syncStateVisual(state, LocalContentColor.current)
+    val description = stringResource(R.string.sync_legend_button)
     IconButton(onClick = onClick) {
         BadgedBox(
             badge = {
                 if (badgeCount > 0 && !isSyncing) Badge { Text(badgeCount.toString()) }
             }
         ) {
-            // Feste 24 dp, damit der größere Ring den Zähler nicht verschiebt.
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(24.dp)) {
-                Crossfade(
-                    targetState = if (isSyncing) Icons.Outlined.Cloud to LocalContentColor.current else icon to tint,
-                    label = "syncCloud"
-                ) { (shownIcon, shownTint) ->
-                    Icon(shownIcon, contentDescription = stringResource(R.string.sync_legend_button), tint = shownTint)
-                }
-                AnimatedVisibility(visible = isSyncing, enter = fadeIn(), exit = fadeOut()) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.requiredSize(SYNC_RING_SIZE)
-                    )
+            Crossfade(targetState = if (isSyncing) null else icon to tint, label = "syncCloud") { visual ->
+                if (visual == null) {
+                    SyncingCloud(description)
+                } else {
+                    Icon(visual.first, contentDescription = description, tint = visual.second)
                 }
             }
         }
+    }
+}
+
+/** Wolke mit drehenden Pfeilen darin, wie das Material-Symbol „cloud_sync“, nur bewegt. */
+@Composable
+private fun SyncingCloud(description: String) {
+    val angle by rememberInfiniteTransition(label = "syncArrows").animateFloat(
+        initialValue = 0f,
+        // Gegen den Uhrzeigersinn, in Richtung der Pfeilspitzen.
+        targetValue = -360f,
+        animationSpec = infiniteRepeatable(tween(SYNC_ARROWS_TURN_MS, easing = LinearEasing)),
+        label = "syncArrowsAngle"
+    )
+    Box(contentAlignment = Alignment.Center) {
+        Icon(Icons.Outlined.Cloud, contentDescription = description)
+        // Innenraum der Wolke liegt etwas unter der Mitte; 11 dp ist das Größte, was sich darin frei dreht.
+        Icon(
+            Icons.Outlined.Sync,
+            contentDescription = null,
+            modifier = Modifier.offset(y = 0.5.dp).size(11.dp).rotate(angle)
+        )
     }
 }
