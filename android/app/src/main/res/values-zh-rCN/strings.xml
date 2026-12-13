@@ -1131,4 +1131,7 @@
     <string name="checklist_outdent">伸出排版</string>
     <string name="contributors_role_ideas">想法和报告</string>
     <string name="keep_import_error_unreadable">无法读取文件</string>
+    <string name="about_donate_title">捐赠</string>
+    <string name="about_donate_subtitle">在 Libreapay 上支持开发</string>
+    <string name="markdown_code_copy_cd">复制代码</string>
 </resources>
