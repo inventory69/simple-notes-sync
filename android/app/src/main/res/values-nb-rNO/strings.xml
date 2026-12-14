@@ -1051,4 +1051,9 @@
     <string name="play_update_restart" tools:ignore="UnusedResources">Start på nytt</string>
     <string name="checklist_indent">Innrykk</string>
     <string name="checklist_outdent">Utrykk</string>
+    <string name="about_donate_title">Doner</string>
+    <string name="about_donate_subtitle">Støtt utviklingen gjennom Liberapay</string>
+    <string name="contributors_role_ideas">Idéer og rapporter</string>
+    <string name="keep_import_error_unreadable">Filen kunne ikke leses</string>
+    <string name="markdown_code_copy_cd">Kopier kode</string>
 </resources>
