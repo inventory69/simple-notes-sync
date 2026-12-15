@@ -2,12 +2,15 @@ package dev.dettmer.simplenotes.sync
 
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.FolderStore
+import dev.dettmer.simplenotes.storage.NoteMutations
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,5 +55,24 @@ class WebDavSyncServiceMoveCleanupTest {
 
         assertTrue(h.dav.exists(oldPath))
         assertEquals(listOf(note.id), pending())
+    }
+
+    // Die zweite Notiz lässt den alten Ordner mitlisten. Dort liegt noch die alte Kopie, am neuen Platz nichts.
+    @Test fun `a moved note is no conflict while another note of its old folder uploads`() = runTest {
+        val moved = Note(title = "Verschoben", content = "x", deviceId = "test")
+        val neighbour = Note(title = "Nachbar", content = "x", deviceId = "test")
+        h.storage.saveNote(moved)
+        h.storage.saveNote(neighbour)
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+
+        NoteMutations(h.storage, FolderStore(h.context), PendingServerDeletions(h.context)).moveNotes(listOf(moved.id), "privat")
+        h.storage.updateNote(neighbour.id) {
+            it.copy(content = "y", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING)
+        }
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+
+        assertEquals(SyncStatus.SYNCED, h.storage.loadNote(moved.id)!!.syncStatus)
+        assertTrue(h.dav.exists("/notes/privat/${moved.id}.json"))
+        assertFalse(h.dav.exists("/notes/${moved.id}.json"))
     }
 }

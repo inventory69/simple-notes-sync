@@ -74,6 +74,10 @@ internal class SyncHarness {
     /** In `runTest` mit `UnconfinedTestDispatcher(testScheduler)` bauen, sonst zwei Scheduler. */
     fun service(ioDispatcher: CoroutineDispatcher) = WebDavSyncService(context, ioDispatcher)
 
+    /** Zweites Gerät: eigener Speicher, aber der Server von [other]. */
+    fun useServerOf(other: SyncHarness) =
+        prefs.edit().putString(Constants.KEY_SERVER_URL, other.server.url("/").toString()).apply()
+
     fun activityLog(): List<ActivityLog.Entry> = ActivityLog.readTail(context, maxLines = 100)
 
     fun close() {
@@ -87,7 +91,8 @@ internal class SyncHarness {
 
 /**
  * WebDAV im Speicher: GET/PUT/DELETE/MKCOL/HEAD/PROPFIND (Depth 0, 1, infinity), 404 für
- * Fehlendes, 409 bei fehlendem Elternordner. Pfade sind die kodierten Request-Pfade, Ordner
+ * Fehlendes, 409 bei fehlendem Elternordner, 412 bei falschem `If-Match` (wie Apache, Nextcloud und
+ * hacdias/webdav ab v6). Pfade sind die kodierten Request-Pfade, Ordner
  * enden auf `/`.
  *
  * Verlangt bewusst **keine** Auth: sonst zählte die 401-Challenge des Authenticators als eigener
@@ -100,6 +105,9 @@ internal class FakeWebDav : Dispatcher() {
     private val dirs = mutableSetOf("/")
     private val forced = mutableMapOf<String, Pair<Int, String>>()
     private var etagCounter = 0
+
+    /** Vorsprung der Serveruhr für neue Änderungszeiten, ersetzt Warten im Test. */
+    @Volatile var clockAheadMs = 0L
 
     /** Jeder Request als `"METHOD /pfad"`, in Eingangsreihenfolge. */
     val requests: MutableList<String> = mutableListOf()
@@ -116,7 +124,12 @@ internal class FakeWebDav : Dispatcher() {
     @Synchronized fun putFile(path: String, body: String) {
         var parent = parentOf(path)
         while (dirs.add(parent)) parent = parentOf(parent)
-        files[path] = Entry(body.toByteArray(), nextEtag(), System.currentTimeMillis())
+        files[path] = Entry(body.toByteArray(), nextEtag(), System.currentTimeMillis() + clockAheadMs)
+    }
+
+    /** Auf einem anderen Gerät gelöscht, ohne Request. */
+    @Synchronized fun deleteFile(path: String) {
+        files.remove(path)
     }
 
     /** Server neu aufgesetzt: alles weg bis auf die Wurzel, ohne Request. */
@@ -139,7 +152,7 @@ internal class FakeWebDav : Dispatcher() {
             "GET" -> files[path]?.let { status(200).setBody(Buffer().write(it.bytes)).setHeader("ETag", it.etag) }
                 ?: status(404)
             "HEAD" -> status(if (exists(path)) 200 else 404)
-            "PUT" -> put(path, request.body.readByteArray())
+            "PUT" -> put(path, request.body.readByteArray(), request.getHeader("If-Match"))
             "DELETE" -> delete(path)
             "MKCOL" -> mkcol(dirKey(path))
             "PROPFIND" -> propfind(path, request.getHeader("Depth") ?: "infinity")
@@ -147,10 +160,11 @@ internal class FakeWebDav : Dispatcher() {
         }
     }
 
-    private fun put(path: String, bytes: ByteArray): MockResponse {
+    private fun put(path: String, bytes: ByteArray, ifMatch: String?): MockResponse {
+        if (ifMatch != null && files[path]?.etag != ifMatch) return status(412)
         if (parentOf(path) !in dirs) return status(409)
         val isNew = path !in files
-        val entry = Entry(bytes, nextEtag(), System.currentTimeMillis())
+        val entry = Entry(bytes, nextEtag(), System.currentTimeMillis() + clockAheadMs)
         files[path] = entry
         return status(if (isNew) 201 else 204).setHeader("ETag", entry.etag)
     }

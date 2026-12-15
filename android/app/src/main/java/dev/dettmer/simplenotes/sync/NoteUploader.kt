@@ -458,17 +458,17 @@ internal class NoteUploader(
     /**
      * 🆕 v2.16.0: Stand des Servers vor dem Upload, so weit er günstig zu haben ist.
      *
-     * @param etags Note-ID → ETag der Server-Datei, aus den gelisteten Ordnern.
-     * @param listedFolders Ordner, deren Listing **erfolgreich** war. Nur für die darf aus
-     *   "ID fehlt in [etags]" geschlossen werden, dass die Datei serverseitig nicht existiert.
-     *   Ein fehlgeschlagenes Listing darf niemals einen Upload blockieren.
+     * @param folders Ordner, deren Listing **erfolgreich** war → Note-ID → ETag der Server-Datei. Nur für
+     *   die darf aus einer fehlenden ID geschlossen werden, dass die Datei serverseitig nicht existiert.
+     *   Ein fehlgeschlagenes Listing darf niemals einen Upload blockieren. Je Ordner getrennt: Nach dem
+     *   Verschieben liegt die alte Kopie noch im alten Ordner.
      */
-    private data class ServerSnapshot(
-        val etags: Map<String, String?> = emptyMap(),
-        val listedFolders: Set<String?> = emptySet()
-    ) {
-        /** Sicher bekannt, dass die Datei der Notiz auf dem Server fehlt. */
-        fun lacks(note: Note) = note.folderName in listedFolders && note.id !in etags
+    private data class ServerSnapshot(val folders: Map<String?, Map<String, String?>> = emptyMap()) {
+        /** Sicher bekannt, dass die Datei der Notiz an ihrem Platz auf dem Server fehlt. */
+        fun lacks(note: Note) = folders[note.folderName]?.containsKey(note.id) == false
+
+        /** ETag am Platz der Notiz, nach dem Verschieben der ihrer alten Kopie (falls gelistet). */
+        fun etagOf(note: Note) = folders[note.folderName]?.get(note.id) ?: folders.values.firstNotNullOfOrNull { it[note.id] }
     }
 
     /**
@@ -495,8 +495,7 @@ internal class NoteUploader(
             .toSet()
         if (foldersToCheck.isEmpty()) return ServerSnapshot()
 
-        val etags = mutableMapOf<String, String?>()
-        val listed = mutableSetOf<String?>()
+        val listed = mutableMapOf<String?, Map<String, String?>>()
         for (folder in foldersToCheck) {
             val resources = try {
                 // null = 404: Ordner fehlt (z. B. neu benannt), damit auch jede Datei darin.
@@ -505,14 +504,12 @@ internal class NoteUploader(
                 Logger.w(TAG, "⚠️ Pre-upload listing failed for folder=$folder: ${e.message}")
                 null
             } ?: continue
-            listed.add(folder)
-            for (resource in resources) {
-                if (resource.isDirectory || !resource.name.endsWith(".json")) continue
-                etags[resource.name.removeSuffix(".json")] = resource.etag
-            }
+            listed[folder] = resources
+                .filter { !it.isDirectory && it.name.endsWith(".json") }
+                .associate { it.name.removeSuffix(".json") to it.etag }
         }
-        Logger.d(TAG, "🔍 Pre-upload snapshot: ${etags.size} server file(s) in ${listed.size} folder(s)")
-        return ServerSnapshot(etags, listed)
+        Logger.d(TAG, "🔍 Pre-upload snapshot: ${listed.values.sumOf { it.size }} server file(s) in ${listed.size} folder(s)")
+        return ServerSnapshot(listed)
     }
 
     /**
@@ -526,9 +523,9 @@ internal class NoteUploader(
         // geleert (clearServerCaches). Beides ist kein Konflikt.
         if (cachedETag.isNullOrBlank()) return false
         // Ordner nicht (erfolgreich) gelistet → kein Urteil.
-        if (note.folderName !in snapshot.listedFolders) return false
+        if (note.folderName !in snapshot.folders) return false
         // Datei serverseitig nicht vorhanden → es gibt nichts zu überschreiben.
-        val serverETag = snapshot.etags[note.id] ?: return false
+        val serverETag = snapshot.etagOf(note) ?: return false
         // Formattolerant: PUT-Header und PROPFIND-getetag unterscheiden sich in W/ und Quotes.
         return !etagsMatch(serverETag, cachedETag)
     }
