@@ -326,6 +326,18 @@ class NotesStorage(private val context: Context) {
         }
     }
 
+    /** Gegenstück zu [trackDeletionsSafe]: Die Notizen sind wieder da (Backup-Restore). */
+    suspend fun untrackDeletions(ids: Collection<String>) {
+        deletionTrackerMutex.withLock {
+            val tracker = loadDeletionTracker()
+            val tracked = ids.filter { tracker.isDeleted(it) }
+            if (tracked.isEmpty()) return
+            tracked.forEach { tracker.removeDeletion(it) }
+            saveDeletionTracker(tracker)
+            Logger.d(TAG, "🔓 Untracked ${tracked.size} deletion(s)")
+        }
+    }
+
     fun isNoteDeleted(noteId: String): Boolean {
         val tracker = loadDeletionTracker()
         return tracker.isDeleted(noteId)

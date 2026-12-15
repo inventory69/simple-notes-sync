@@ -77,6 +77,18 @@ class PendingServerDeletions(
         Logger.d(TAG, "📋 Pending server deletions: -${noteIds.size} → ${updated.size} remaining")
     }
 
+    /**
+     * Die Notizen kommen aus einem Backup zurück: Ihre Löschaufträge werden zu Move-Einträgen. Der Sync
+     * verwirft sie, wenn die Notiz wieder im selben Ordner liegt, sonst räumt er nach dem Upload nur den
+     * alten Pfad auf. Ein bloßes [remove] ließe dort eine zweite Kopie liegen.
+     */
+    suspend fun keepRestored(noteIds: Collection<String>) = mutex.withLock {
+        val idSet = noteIds.toSet()
+        val current = loadInternal()
+        val updated = current.map { if (it.id in idSet) it.copy(isMove = true) else it }
+        if (updated != current) saveInternal(updated)
+    }
+
     suspend fun isEmpty(): Boolean = mutex.withLock { loadInternal().isEmpty() }
 
     /** Notes-URL des aktiven Ziels, frisch aus den Prefs. `null` = kein Server eingerichtet. */

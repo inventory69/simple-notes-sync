@@ -11,10 +11,12 @@ import com.google.gson.GsonBuilder
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.PendingServerDeletions
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -69,6 +71,7 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
 
     private val storage = NotesStorage(context)
     private val folderStore = FolderStore(context)
+    private val pendingServerDeletions = PendingServerDeletions(context)
     private val assetStore = AssetStore(context) // 🆕 Bild-Attachments
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
     private val encryptionManager = EncryptionManager() // 🔐 v1.7.0
@@ -461,15 +464,18 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
                 Logger.w(TAG, "⚠️ Auto-backup failed, but continuing with restore")
             }
 
-            // 5. Restore durchführen (je nach Modus) — nur die lesbaren Notizen.
-            val result = when (mode) {
-                RestoreMode.MERGE -> restoreMerge(notes)
-                RestoreMode.REPLACE -> restoreReplace(notes)
-                RestoreMode.OVERWRITE_DUPLICATES -> restoreOverwriteDuplicates(notes)
-            }
-
-            // 🆕 Ordner wiederherstellen (oder aus Notizen ableiten bei Alt-Backups).
+            // 🆕 Ordner wiederherstellen (oder aus Notizen ableiten bei Alt-Backups). Vor den Notizen:
+            // ob ihr Ordner nur lokal ist, bestimmt den Status zurückgeholter Notizen.
             restoreFolders(backupData, mode)
+
+            // 5. Restore durchführen (je nach Modus) — nur die lesbaren Notizen. Gelöschte vorher
+            // bestimmen: "Ersetzen" leert den Speicher, danach steht jede Notiz im Löschtracker.
+            val restorable = reviveDeleted(notes, mode)
+            val result = when (mode) {
+                RestoreMode.MERGE -> restoreMerge(restorable)
+                RestoreMode.REPLACE -> restoreReplace(restorable)
+                RestoreMode.OVERWRITE_DUPLICATES -> restoreOverwriteDuplicates(restorable)
+            }
 
             Logger.d(TAG, "✅ Restore completed: ${result.importedNotes} imported, ${result.skippedNotes} skipped")
             if (unusable > 0) {
@@ -581,6 +587,68 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
     private fun usableNotes(notes: List<Note>): List<Note> = notes.filter(::isRestorable)
 
     /**
+     * Gelöschte Notizen, die mit diesem Restore zurückkommen, endgültig gelöscht oder im Papierkorb:
+     * PENDING und frisches `updatedAt`, wie beim Wiederherstellen aus dem Papierkorb (TrashManager.restore).
+     * Als SYNCED löschte sie der nächste Sync wieder (NoteDownloader.detectDeletions), oder Server und
+     * andere Geräte behielten ihre Papierkorb-Fassung, bis eines davon ihn leert.
+     *
+     * Alle übrigen bleiben unverändert. Pauschal PENDING überschriebe ein altes Backup neuere
+     * Server-Fassungen. Der gecachte ETag bleibt stehen: Hat ein anderes Gerät die Notiz inzwischen
+     * bearbeitet, meldet der Upload dadurch einen Konflikt.
+     */
+    private suspend fun reviveDeleted(notes: List<Note>, mode: RestoreMode): List<Note> {
+        val tracker = storage.loadDeletionTracker()
+        val local = storage.loadAllNotes(forceReload = true).associateBy { it.id }
+        val now = System.currentTimeMillis()
+        val oldCopies = mutableListOf<PendingServerDeletions.PendingDeletion>()
+        val revivedFolders = mutableSetOf<String>()
+        val result = notes.map { raw ->
+            val trashed = local[raw.id]
+            val comesBack = if (trashed == null) tracker.isDeleted(raw.id) else leavesTrash(trashed, raw, mode)
+            if (!comesBack) return@map raw
+            // Über toJson/fromJson wie beim Laden von der Platte: Felder, die in Alt-Backups fehlen,
+            // sind hier null, copy() würfe darauf eine NPE.
+            val note = Note.fromJson(raw.toJson()) ?: return@map raw
+            val localOnly = folderStore.isLocalOnly(note.folderName)
+            // Papierkorb-Kopie an einem anderen Pfad (Ordner gelöscht) wie beim Verschieben aufräumen.
+            if (trashed != null && trashed.folderName != note.folderName && trashed.syncStatus != SyncStatus.LOCAL_ONLY) {
+                oldCopies += PendingServerDeletions.PendingDeletion(note.id, trashed.folderName, isMove = !localOnly)
+            }
+            if (!note.isTrashed) note.folderName?.let { revivedFolders += it }
+            note.copy(
+                updatedAt = now,
+                contentUpdatedAt = note.editedAt,
+                syncStatus = when {
+                    note.syncStatus != SyncStatus.SYNCED -> note.syncStatus
+                    localOnly -> SyncStatus.LOCAL_ONLY
+                    else -> SyncStatus.PENDING
+                }
+            )
+        }
+        if (oldCopies.isNotEmpty()) pendingServerDeletions.add(oldCopies)
+        // Ihre Ordner auch: In einem gelöschten Ordner wären die Notizen in der Liste unsichtbar. touch()
+        // schlägt den Tombstone auf dem Server.
+        revivedFolders.forEach {
+            folderStore.addFolder(it)
+            folderStore.touch(it)
+        }
+        return result
+    }
+
+    /** MERGE lässt vorhandene Notizen stehen, auch die im Papierkorb. */
+    private fun leavesTrash(local: Note, backup: Note, mode: RestoreMode): Boolean =
+        mode != RestoreMode.MERGE && local.isTrashed && !backup.isTrashed
+
+    /** Speichert wiederhergestellte Notizen und nimmt ihre Löschvermerke zurück. */
+    private suspend fun saveRestored(notes: List<Note>) {
+        // Zuerst die Queue: Ein Sync dazwischen lüde die Notiz hoch und löschte sie danach vom Server.
+        // Im nur-lokalen Ordner bleibt der Auftrag stehen, dort gehört keine Kopie auf den Server.
+        pendingServerDeletions.keepRestored(notes.filterNot { folderStore.isLocalOnly(it.folderName) }.map { it.id })
+        notes.forEach { storage.saveNote(it) }
+        storage.untrackDeletions(notes.map { it.id })
+    }
+
+    /**
      * Restore-Modus: MERGE
      * Fügt neue Notizen hinzu, behält bestehende
      */
@@ -591,9 +659,7 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
         val newNotes = backupNotes.filter { it.id !in existingIds }
         val skippedNotes = backupNotes.size - newNotes.size
 
-        newNotes.forEach { note ->
-            storage.saveNote(note)
-        }
+        saveRestored(newNotes)
 
         return RestoreResult(
             success = true,
@@ -612,9 +678,7 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
         storage.deleteAllNotes()
 
         // Backup-Notizen importieren
-        backupNotes.forEach { note ->
-            storage.saveNote(note)
-        }
+        saveRestored(backupNotes)
 
         return RestoreResult(
             success = true,
@@ -636,9 +700,7 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
         val overwrittenNotes = backupNotes.filter { it.id in existingIds }
 
         // Alle Backup-Notizen speichern (überschreibt automatisch)
-        backupNotes.forEach { note ->
-            storage.saveNote(note)
-        }
+        saveRestored(backupNotes)
 
         return RestoreResult(
             success = true,
