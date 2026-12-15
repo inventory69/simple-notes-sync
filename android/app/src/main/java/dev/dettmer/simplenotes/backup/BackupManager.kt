@@ -626,12 +626,10 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
             )
         }
         if (oldCopies.isNotEmpty()) pendingServerDeletions.add(oldCopies)
-        // Ihre Ordner auch: In einem gelöschten Ordner wären die Notizen in der Liste unsichtbar. touch()
-        // schlägt den Tombstone auf dem Server.
-        revivedFolders.forEach {
-            folderStore.addFolder(it)
-            folderStore.touch(it)
-        }
+        // Ihre Ordner auch: In einem gelöschten Ordner wären die Notizen in der Liste unsichtbar. Das
+        // betrifft MERGE und Alt-Backups ohne Ordnerliste, sonst hat restoreFolders ihn schon belebt.
+        // addFolder lässt vorhandene Ordner unberührt, neuere Farben anderer Geräte bleiben also.
+        revivedFolders.forEach { folderStore.addFolder(it) }
         return result
     }
 
@@ -730,15 +728,19 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
             return
         }
 
+        val tombstones = folderStore.loadMeta().filter { it.deleted }.map { it.name.lowercase() }.toSet()
+        // Tombstones aus dem Backup zählen nicht: Der Ordner kann danach neu angelegt worden sein, seine
+        // Notizen fehlten sonst in der Liste.
+        val activeFolders = backupFolders.filter { !it.deleted }
         when (mode) {
-            RestoreMode.REPLACE -> folderStore.replaceMeta(backupFolders)
+            RestoreMode.REPLACE -> folderStore.replaceMeta(activeFolders)
             RestoreMode.MERGE, RestoreMode.OVERWRITE_DUPLICATES -> {
                 // Name-basierter Merge (case-insensitiv). MERGE: bestehender Eintrag gewinnt,
                 // OVERWRITE_DUPLICATES: Backup-Eintrag gewinnt.
                 val backupWins = mode == RestoreMode.OVERWRITE_DUPLICATES
                 val merged = LinkedHashMap<String, FolderMeta>()
                 folderStore.loadMeta().forEach { merged[it.name.lowercase()] = it }
-                backupFolders.forEach { meta ->
+                activeFolders.forEach { meta ->
                     val key = meta.name.lowercase()
                     if (backupWins || key !in merged) merged[key] = meta
                 }
@@ -756,6 +758,13 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
             folderStore.setLocalOnlyFolderNames(folderStore.getLocalOnlyFolderNames() + backupLocalOnly)
             folderStore.setServerRemovalQueue(folderStore.getServerRemovalQueue() + backupRemoval)
         }
+
+        // Hier gelöschte Ordner, die das Backup zurückholt, müssen den Tombstone auf dem Server schlagen.
+        // Nur diese: Für alle anderen gewinnt beim Sync die neuere Fassung, sonst überschriebe ein altes
+        // Backup Farben und Löschungen anderer Geräte. MERGE lässt den Tombstone stehen, touch() tut dann nichts.
+        activeFolders
+            .filter { it.name.lowercase() in tombstones && !folderStore.isLocalOnly(it.name) }
+            .forEach { folderStore.touch(it.name) }
     }
 
     /**
