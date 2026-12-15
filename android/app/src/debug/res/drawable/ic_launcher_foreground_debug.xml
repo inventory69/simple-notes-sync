@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug overlay for launcher icon - original icon + red "DEBUG" badge -->
+<!-- Debug overlay for launcher icon - original icon + red dot -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Original foreground icon from mipmap -->
-    <item android:drawable="@mipmap/ic_launcher_foreground" />
+    <!-- Original foreground icon -->
+    <item android:drawable="@drawable/ic_launcher_foreground" />
     
-    <!-- Debug Badge: Red circle with "D" in top-right corner -->
+    <!-- Debug Badge: small red dot, bottom right, clear of the arrows and the fold -->
     <item>
         <inset
-            android:insetLeft="60dp"
-            android:insetTop="10dp"
-            android:insetRight="10dp"
-            android:insetBottom="60dp">
+            android:insetLeft="67dp"
+            android:insetTop="67dp"
+            android:insetRight="27dp"
+            android:insetBottom="27dp">
             <layer-list>
                 <!-- Red circle background -->
                 <item>
                     <shape android:shape="oval">
                         <solid android:color="#E53935" />
-                        <size android:width="28dp" android:height="28dp" />
+                        <size android:width="14dp" android:height="14dp" />
                     </shape>
                 </item>
             </layer-list>
