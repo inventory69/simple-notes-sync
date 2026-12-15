@@ -70,28 +70,40 @@ class TrashManager(
     }
 
     /**
-     * Macht [moveToTrash] rückgängig: Papierkorb-Markierung, Ordner, `updatedAt` und Status kommen
-     * aus [originals] zurück, der Inhalt bleibt wie auf der Platte. Läuft innerhalb des
-     * Undo-Fensters, also bevor der Sync die Markierung hochgeladen hat.
+     * Macht [moveToTrash] rückgängig: Papierkorb-Markierung und Ordner kommen aus [originals]
+     * zurück, der Inhalt bleibt wie auf der Platte.
+     *
+     * Zählt als neue Änderung, wie [NoteMutations.restoreArchived]: Die Snackbar steht länger, als der
+     * Sync wartet. Hat er die Papierkorb-Fassung schon hochgeladen, bliebe sie sonst auf Server und
+     * anderen Geräten, und das Leeren des Papierkorbs dort löschte die Notiz später auch hier. Ihre
+     * Kopie an einem anderen Pfad (Ordner gelöscht) wird wie beim Verschieben aufgeräumt.
      */
     suspend fun undoMoveToTrash(originals: List<Note>) {
+        val now = clock()
+        val trashedCopies = mutableListOf<PendingServerDeletions.PendingDeletion>()
         originals.forEach { original ->
             storage.updateNote(original.id) { note ->
+                if (note.folderName != original.folderName && note.syncStatus != SyncStatus.LOCAL_ONLY) {
+                    trashedCopies += PendingServerDeletions.PendingDeletion(note.id, note.folderName, isMove = true)
+                }
                 note.copy(
                     trashedAt = original.trashedAt,
                     folderName = original.folderName,
-                    updatedAt = original.updatedAt,
-                    syncStatus = original.syncStatus
+                    updatedAt = now,
+                    syncStatus = if (original.syncStatus == SyncStatus.SYNCED) SyncStatus.PENDING else original.syncStatus
                 )
             }
         }
+        if (trashedCopies.isNotEmpty()) pendingServerDeletions.add(trashedCopies)
     }
 
     /**
      * Nach dem Löschen eines Ordners: Notizen daraus liegen jetzt auf Root im Papierkorb, ihre
      * Server-Kopie am alten Pfad muss weg. Sonst taucht der gelöschte Ordner über die
-     * zurückgebliebene Datei beim nächsten Sync wieder auf. [originals] sind die Fassungen vor
-     * [moveToTrash]; LOCAL_ONLY und nur-lokale Ordner hatten nie eine Server-Kopie.
+     * zurückgebliebene Datei beim nächsten Sync wieder auf. Als Move: Die Notiz lebt im Papierkorb
+     * weiter. Als Löschung im geteilten Ledger übersprängen andere Geräte ihre Papierkorb-Fassung.
+     * [originals] sind die Fassungen vor [moveToTrash]; LOCAL_ONLY und nur-lokale Ordner hatten nie
+     * eine Server-Kopie.
      */
     suspend fun queueOldPathDeletions(originals: List<Note>, deletedFolders: Set<String>) {
         val deletions = originals
@@ -101,7 +113,7 @@ class TrashManager(
                     it.syncStatus != SyncStatus.LOCAL_ONLY &&
                     !folderStore.isLocalOnly(it.folderName)
             }
-            .map { PendingServerDeletions.PendingDeletion(it.id, it.folderName) }
+            .map { PendingServerDeletions.PendingDeletion(it.id, it.folderName, isMove = true) }
         if (deletions.isNotEmpty()) pendingServerDeletions.add(deletions)
     }
 

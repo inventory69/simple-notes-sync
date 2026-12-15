@@ -50,11 +50,15 @@ class PendingServerDeletions(
         val target = currentTarget()
         val now = nowMs()
         val tagged = deletions.map { it.copy(target = target, queuedAt = now) }
-        // Bei ID-Kollision gewinnt der echte Delete (isMove=false) über einen Move-Eintrag,
-        // damit eine endgültige Löschung niemals als bloßer Move behandelt wird.
+        // Ein Eintrag je Server-Pfad: Verschoben und dann endgültig gelöscht liegt die Kopie noch am
+        // alten Platz. Die Art gilt für die ganze Notiz, eine echte Löschung gewinnt: Bloße Moves
+        // blieben sonst liegen, wenn die Notiz nie wieder hochgeht.
         val merged = (current + tagged)
             .groupBy { it.id to it.target }
-            .map { (_, group) -> group.firstOrNull { !it.isMove } ?: group.first() }
+            .flatMap { (_, group) ->
+                val isMove = group.all { it.isMove }
+                group.distinctBy { it.folderName }.map { it.copy(isMove = isMove) }
+            }
         saveInternal(merged)
         Logger.d(TAG, "📋 Pending server deletions: +${deletions.size} → ${merged.size} total")
     }
@@ -67,22 +71,19 @@ class PendingServerDeletions(
         loadInternal().filter { it.target == target }
     }
 
-    /** @param onlyCurrentTarget true = Einträge anderer Ziele mit derselben ID bleiben stehen. */
-    suspend fun remove(noteIds: List<String>, onlyCurrentTarget: Boolean = false) = mutex.withLock {
-        val current = loadInternal()
-        val idSet = noteIds.toSet()
-        val target = currentTarget()
-        val updated = current.filterNot { it.id in idSet && (!onlyCurrentTarget || it.target == target) }
+    /** Erledigte Einträge aus [getForCurrentTarget]. Inzwischen geänderte bleiben für den nächsten Sync. */
+    suspend fun remove(done: Collection<PendingDeletion>) = mutex.withLock {
+        val updated = loadInternal() - done.toSet()
         saveInternal(updated)
-        Logger.d(TAG, "📋 Pending server deletions: -${noteIds.size} → ${updated.size} remaining")
+        Logger.d(TAG, "📋 Pending server deletions: -${done.size} → ${updated.size} remaining")
     }
 
     /**
-     * Die Notizen kommen aus einem Backup zurück: Ihre Löschaufträge werden zu Move-Einträgen. Der Sync
-     * verwirft sie, wenn die Notiz wieder im selben Ordner liegt, sonst räumt er nach dem Upload nur den
-     * alten Pfad auf. Ein bloßes [remove] ließe dort eine zweite Kopie liegen.
+     * Die Notizen leben weiter (Backup-Restore, wieder im Sync): Ihre Löschaufträge werden zu
+     * Move-Einträgen. Der Sync verwirft sie, wenn die Notiz wieder im selben Ordner liegt, sonst räumt er
+     * nach dem Upload nur den alten Pfad auf. Ein bloßes Entfernen ließe dort eine zweite Kopie liegen.
      */
-    suspend fun keepRestored(noteIds: Collection<String>) = mutex.withLock {
+    suspend fun keepNotes(noteIds: Collection<String>) = mutex.withLock {
         val idSet = noteIds.toSet()
         val current = loadInternal()
         val updated = current.map { if (it.id in idSet) it.copy(isMove = true) else it }

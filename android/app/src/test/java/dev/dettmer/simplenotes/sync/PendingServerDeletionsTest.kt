@@ -69,14 +69,14 @@ class PendingServerDeletionsTest {
         assertNull(all["id2"]!!.folderName)
     }
 
-    @Test fun `remove by id`() = runBlocking {
+    @Test fun `remove drops only the given entries`() = runBlocking {
         store.add(
             listOf(
                 PendingServerDeletions.PendingDeletion("id1", "A"),
                 PendingServerDeletions.PendingDeletion("id2", "B")
             )
         )
-        store.remove(listOf("id1"))
+        store.remove(store.getAll().filter { it.id == "id1" })
         assertEquals(listOf("id2"), store.getAll().map { it.id })
     }
 
@@ -126,6 +126,26 @@ class PendingServerDeletionsTest {
         assertEquals(false, entries.first().isMove)
     }
 
+    @Test fun `each server path keeps its entry and a real delete covers all of them`() = runBlocking {
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", "A", isMove = true)))
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", "B", isMove = true)))
+        assertEquals(listOf("A" to true, "B" to true), store.getAll().map { it.folderName to it.isMove })
+
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", null)))
+
+        assertEquals(listOf("A" to false, "B" to false, null to false), store.getAll().map { it.folderName to it.isMove })
+    }
+
+    @Test fun `an entry that changed while the sync ran stays queued`() = runBlocking {
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", "A", isMove = true)))
+        val processed = store.getForCurrentTarget()
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", null)))
+
+        store.remove(processed)
+
+        assertEquals(listOf("A", null), store.getAll().map { it.folderName })
+    }
+
     @Test fun `add tags the current target and time`() = runBlocking {
         store.add(listOf(PendingServerDeletions.PendingDeletion("id1", "A")))
         val entry = store.getAll().single()
@@ -166,7 +186,7 @@ class PendingServerDeletionsTest {
         store.add(listOf(PendingServerDeletions.PendingDeletion("x")))
         assertEquals(2, store.getAll().size)
 
-        store.remove(listOf("x"), onlyCurrentTarget = true)
+        store.remove(store.getForCurrentTarget())
         assertEquals(listOf("https://dav.example/notes/"), store.getAll().map { it.target })
     }
 }

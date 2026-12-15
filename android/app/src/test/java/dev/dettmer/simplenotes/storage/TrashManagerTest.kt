@@ -119,20 +119,40 @@ class TrashManagerTest {
         assertEquals("undo payload is the disk version", SyncStatus.PENDING, payload.single().syncStatus)
     }
 
-    @Test fun `undoMoveToTrash restores trash fields and keeps the content`() = runBlocking {
-        storage.saveNote(note(id = "u", status = SyncStatus.PENDING, folderName = "Work").copy(updatedAt = 5L))
+    @Test fun `undoMoveToTrash restores trash fields as a new edit and keeps the content`() = runBlocking {
+        storage.saveNote(note(id = "u", status = SyncStatus.SYNCED, folderName = "Work").copy(updatedAt = 5L, contentUpdatedAt = 5L))
         val payload = manager().moveToTrash(listOf(storage.loadNote("u")!!), toRootFrom = setOf("Work"))
         assertNull(storage.loadNote("u")!!.folderName)
         storage.updateNote("u") { it.copy(content = "changed meanwhile") }
+
+        // Der Sync war schneller als das Undo.
+        storage.updateNote("u") { it.copy(syncStatus = SyncStatus.SYNCED) }
+        fakeNow += 1
 
         manager().undoMoveToTrash(payload)
 
         val restored = storage.loadNote("u")!!
         assertNull(restored.trashedAt)
         assertEquals("Work", restored.folderName)
-        assertEquals(5L, restored.updatedAt)
+        assertEquals("schlägt die hochgeladene Papierkorb-Fassung", fakeNow, restored.updatedAt)
+        assertEquals("angezeigtes Datum bleibt", 5L, restored.editedAt)
         assertEquals(SyncStatus.PENDING, restored.syncStatus)
         assertEquals("changed meanwhile", restored.content)
+        val trashedCopy = pendingDeletions.getAll().single()
+        assertNull(trashedCopy.folderName)
+        assertTrue(trashedCopy.isMove)
+    }
+
+    @Test fun `undoMoveToTrash keeps a conflict and a local only note as they were`() = runBlocking {
+        storage.saveNote(note(id = "c", status = SyncStatus.CONFLICT))
+        storage.saveNote(note(id = "l", status = SyncStatus.LOCAL_ONLY, folderName = "Work"))
+        val payload = manager().moveToTrash(listOf(note(id = "c"), note(id = "l")), toRootFrom = setOf("Work"))
+
+        manager().undoMoveToTrash(payload)
+
+        assertEquals(SyncStatus.CONFLICT, storage.loadNote("c")!!.syncStatus)
+        assertEquals(SyncStatus.LOCAL_ONLY, storage.loadNote("l")!!.syncStatus)
+        assertTrue(pendingDeletions.isEmpty())
     }
 
     @Test fun `queueOldPathDeletions queues only server copies from the deleted folders`() = runBlocking {
@@ -146,6 +166,7 @@ class TrashManagerTest {
         val queued = pendingDeletions.getAll().single()
         assertEquals("s", queued.id)
         assertEquals("Work", queued.folderName)
+        assertTrue("die Notiz lebt im Papierkorb weiter", queued.isMove)
     }
 
     @Test fun `moveToTrash skips a note that no longer exists`() = runBlocking {

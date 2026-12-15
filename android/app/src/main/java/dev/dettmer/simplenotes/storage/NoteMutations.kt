@@ -69,7 +69,7 @@ class NoteMutations(
 
     /**
      * 🆕 v2.8.0: Ordner wieder in den Sync aufnehmen. LOCAL_ONLY → PENDING (Upload beim nächsten
-     * Sync), und noch eingereihte Server-Löschungen dieser Notizen fallen weg. Sonst würde ein
+     * Sync), und noch eingereihte Server-Löschungen dieser Notizen gelten nicht mehr. Sonst würde ein
      * offline ausgeschlossener und wieder aufgenommener Ordner beim nächsten Sync trotzdem gelöscht.
      */
     suspend fun includeInSync(folderNames: Set<String>) {
@@ -79,7 +79,7 @@ class NoteMutations(
                 note.takeIf { it.syncStatus == SyncStatus.LOCAL_ONLY }?.copy(syncStatus = SyncStatus.PENDING)
             }
         }
-        if (ids.isNotEmpty()) pendingServerDeletions.remove(ids)
+        if (ids.isNotEmpty()) pendingServerDeletions.keepNotes(ids)
     }
 
     /**
@@ -108,12 +108,13 @@ class NoteMutations(
     /**
      * Undo für Notizen, die beim Löschen ihres Ordners nach Root gewandert sind: zurück an den
      * alten Platz. Die vorgemerkte Server-Löschung des alten Pfads verwirft der Sync selbst,
-     * sobald die Notiz wieder dort liegt (WebDavSyncService.processPendingServerDeletions).
+     * sobald die Notiz wieder dort liegt (WebDavSyncService.processPendingServerDeletions). Lief er
+     * vor dem Undo, liegt auch auf Root eine Kopie, [relocate] merkt sie vor.
      */
     suspend fun moveBack(originals: List<Note>, localOnlyFolders: Set<String>) {
         originals.forEach { note ->
             val intoLocalOnly = note.folderName != null && note.folderName in localOnlyFolders
-            storage.moveNote(note.id, note.folderName, if (intoLocalOnly) SyncStatus.LOCAL_ONLY else SyncStatus.PENDING)
+            relocate(note.id, note.folderName, if (intoLocalOnly) SyncStatus.LOCAL_ONLY else SyncStatus.PENDING, isMove = !intoLocalOnly)
         }
     }
 
@@ -130,6 +131,8 @@ class NoteMutations(
             note.takeIf { it.folderName != target }?.copy(folderName = target, updatedAt = clock(), syncStatus = status)
         }
         val old = before ?: return
+        // Zurück in den Sync: Der Löschauftrag vom Verlassen gilt nicht mehr.
+        if (old.syncStatus == SyncStatus.LOCAL_ONLY && status != SyncStatus.LOCAL_ONLY) pendingServerDeletions.keepNotes(listOf(id))
         if (queueServerCopy && old.folderName != target && old.syncStatus != SyncStatus.LOCAL_ONLY) {
             pendingServerDeletions.add(listOf(PendingServerDeletions.PendingDeletion(id, old.folderName, isMove = isMove)))
         }

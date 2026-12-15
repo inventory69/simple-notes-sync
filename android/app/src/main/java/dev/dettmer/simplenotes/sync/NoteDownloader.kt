@@ -275,7 +275,9 @@ internal class NoteDownloader(
                     )
 
                     // FIRST: Check deletion tracker - if locally deleted, skip unless re-created on server
-                    if (deletionTracker.isDeleted(noteId)) {
+                    // Liegt die Notiz hier noch, entscheidet der normale Abgleich: Bis v2.25.0 stand eine mit
+                    // ihrem Ordner gelöschte Notiz im Ledger, obwohl sie im Papierkorb lebt.
+                    if (deletionTracker.isDeleted(noteId) && storage.loadNote(noteId) == null) {
                         val deletedAt = deletionTracker.getDeletionTimestamp(noteId)
 
                         // Smart check: Was note re-created on server after deletion?

@@ -643,7 +643,7 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
     private suspend fun saveRestored(notes: List<Note>) {
         // Zuerst die Queue: Ein Sync dazwischen lüde die Notiz hoch und löschte sie danach vom Server.
         // Im nur-lokalen Ordner bleibt der Auftrag stehen, dort gehört keine Kopie auf den Server.
-        pendingServerDeletions.keepRestored(notes.filterNot { folderStore.isLocalOnly(it.folderName) }.map { it.id })
+        pendingServerDeletions.keepNotes(notes.filterNot { folderStore.isLocalOnly(it.folderName) }.map { it.id })
         notes.forEach { storage.saveNote(it) }
         storage.untrackDeletions(notes.map { it.id })
     }

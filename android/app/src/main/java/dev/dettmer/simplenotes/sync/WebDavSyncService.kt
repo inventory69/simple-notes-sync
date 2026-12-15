@@ -1135,24 +1135,25 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         return try {
             val pendingDeletions = PendingServerDeletions(context)
             // 🔧 v2.22.0: nur Löschungen, die für dieses Ziel eingereiht wurden
-            val pendingIds = pendingDeletions.getForCurrentTarget()
-            if (pendingIds.isEmpty()) {
+            val pending = pendingDeletions.getForCurrentTarget()
+            if (pending.isEmpty()) {
                 Logger.d(TAG, "    ✅ No pending deletions")
                 return PendingDeletionsOutcome(0, null)
             }
-            Logger.d(TAG, "🗑️ Processing ${pendingIds.size} pending server deletions")
-            val successIds = mutableListOf<String>()
+            Logger.d(TAG, "🗑️ Processing ${pending.size} pending server deletions")
+            // Je Eintrag, nicht je ID: Eine Notiz kann an mehreren Pfaden vorgemerkt sein.
+            val done = mutableListOf<PendingDeletion>()
             // Nur echte Löschungen zählen für die UI ("X vom Server gelöscht"). Move-Cleanups
             // (Ordner-Rename / Notiz verschieben) räumen nur den alten Pfad auf und sind keine
             // benutzer­sichtbare Löschung — sonst irreführende Sync-Meldung.
-            val purgedIds = mutableListOf<String>()
+            val purgedIds = mutableSetOf<String>()
             val localNotes = storage.loadAllNotes().associateBy { it.id }
-            pendingIds.forEach { pd ->
+            pending.forEach { pd ->
                 val local = localNotes[pd.id]
                 if (pd.isMove && local != null) {
                     // Wieder im alten Ordner (Undo, Zurückschieben): der alte Pfad ist der aktuelle.
                     if (local.folderName == pd.folderName) {
-                        successIds.add(pd.id)
+                        done.add(pd)
                         return@forEach
                     }
                     // Neuer Pfad noch nicht oben (Fehler, Konflikt): alte Kopie behalten, sonst
@@ -1162,7 +1163,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 try {
                     val deleted = noteDownloader.deleteFromServer(pd.id, pd.folderName, pd.isMove)
                     if (!deleted) return@forEach
-                    successIds.add(pd.id)
+                    done.add(pd)
                     // 🔒 Moves räumen nur den alten Pfad auf — die Note-ID darf NICHT ins geteilte
                     // Lösch-Ledger, sonst wird die nur verschobene Notiz geräteweit als gelöscht
                     // markiert und beim Download wieder getilgt (Datenverlust bei Ordner-Rename).
@@ -1182,14 +1183,14 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                     DeviceIdGenerator.getDeviceId(context)
                 )
             }
-            if (successIds.isNotEmpty()) {
-                pendingDeletions.remove(successIds, onlyCurrentTarget = true)
+            if (done.isNotEmpty()) {
+                pendingDeletions.remove(done)
                 Logger.d(
                     TAG,
-                    "✅ Processed ${successIds.size}/${pendingIds.size} pending " +
-                        "(${purgedIds.size} deletions, ${successIds.size - purgedIds.size} moves)"
+                    "✅ Processed ${done.size}/${pending.size} pending " +
+                        "(${done.count { !it.isMove }} deletions, ${done.count { it.isMove }} moves)"
                 )
-                cleanupEmptyFolderDirs(pendingIds, successIds)
+                cleanupEmptyFolderDirs(done)
             }
             PendingDeletionsOutcome(purgedIds.size, ledger)
         } catch (e: Exception) {
@@ -1198,14 +1199,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         }
     }
 
-    private suspend fun cleanupEmptyFolderDirs(
-        pendingIds: List<PendingDeletion>,
-        successIds: List<String>
-    ) {
-        val folderNames = pendingIds
-            .filter { it.id in successIds && !it.folderName.isNullOrBlank() }
-            .mapNotNull { it.folderName }
-            .toSet()
+    private suspend fun cleanupEmptyFolderDirs(done: List<PendingDeletion>) {
+        val folderNames = done.mapNotNull { it.folderName?.takeIf(String::isNotBlank) }.toSet()
         if (folderNames.isEmpty()) return
         Logger.d(TAG, "📍 Step 4.6: Cleaning up empty folder directories (${folderNames.size})")
         folderNames.forEach { folderName ->

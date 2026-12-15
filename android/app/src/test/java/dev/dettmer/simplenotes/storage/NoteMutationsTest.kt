@@ -105,7 +105,7 @@ class NoteMutationsTest {
         assertEquals(SyncStatus.SYNCED, storage.loadNote("o")!!.syncStatus)
     }
 
-    @Test fun `includeInSync marks LOCAL_ONLY notes PENDING and drops their queued deletions`() = runBlocking {
+    @Test fun `includeInSync marks LOCAL_ONLY notes PENDING and cancels their queued deletions`() = runBlocking {
         storage.saveNote(note("x", SyncStatus.LOCAL_ONLY, "Work"))
         storage.saveNote(note("y", SyncStatus.SYNCED, "Work"))
         pendingDeletions.add(listOf(PendingServerDeletions.PendingDeletion("x", "Work")))
@@ -114,7 +114,7 @@ class NoteMutationsTest {
 
         assertEquals(SyncStatus.PENDING, storage.loadNote("x")!!.syncStatus)
         assertEquals(SyncStatus.SYNCED, storage.loadNote("y")!!.syncStatus)
-        assertTrue(pendingDeletions.getAll().isEmpty())
+        assertTrue("der Sync verwirft ihn, die Notiz liegt wieder dort", pendingDeletions.getAll().single().isMove)
     }
 
     @Test fun `moveNotes queues the old server path as a relocation`() = runBlocking {

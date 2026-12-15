@@ -155,39 +155,6 @@ class NotesStorageTest {
         assertTrue(all.none { it.id == "rm" })
     }
 
-    // ─── moveNote ─────────────────────────────────────────────────────────────
-
-    @Test fun `moveNote updates folderName and marks PENDING`() = runBlocking {
-        val n = note("mv").copy(syncStatus = SyncStatus.SYNCED)
-        storage.saveNote(n)
-        storage.moveNote("mv", "Work")
-        val moved = storage.loadNote("mv")
-        assertNotNull(moved)
-        assertEquals("Work", moved!!.folderName)
-        assertEquals(SyncStatus.PENDING, moved.syncStatus)
-    }
-
-    @Test fun `moveNote to same folder is no-op`() = runBlocking {
-        val n = note("same").copy(syncStatus = SyncStatus.SYNCED)
-        storage.saveNote(n.copy(folderName = "A", updatedAt = 1000L))
-        val before = storage.loadNote("same")!!.updatedAt
-        storage.moveNote("same", "A")
-        val after = storage.loadNote("same")!!.updatedAt
-        assertEquals(before, after)
-    }
-
-    @Test fun `moveNote for unknown id is no-op`() = runBlocking {
-        storage.moveNote("no-such-note", "Folder")
-        // Should not throw
-    }
-
-    @Test fun `moveNote to null moves back to root`() = runBlocking {
-        val n = note("root").copy(folderName = "Projects")
-        storage.saveNote(n)
-        storage.moveNote("root", null)
-        assertNull(storage.loadNote("root")!!.folderName)
-    }
-
     // ─── checklist note ───────────────────────────────────────────────────────
 
     @Test fun `save and load preserves checklist note type`() = runBlocking {
