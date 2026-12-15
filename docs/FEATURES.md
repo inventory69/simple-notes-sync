@@ -1,6 +1,6 @@
 # Features
 
-Everything Simple Notes Sync does, as of v2.25.0. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything Simple Notes Sync does, as of v2.26.0. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 
@@ -8,6 +8,7 @@ Everything Simple Notes Sync does, as of v2.25.0. What changed in which version 
 - Markdown with live highlighting while you type, and a rendered preview with selectable text. Choose whether notes open in the editor or in the preview.
 - A formatting toolbar, including a code block button. A second tap on bold, italic, strikethrough or code removes it again.
 - Tables, with a toolbar button to insert one. The preview and the PDF export draw a real grid, note cards and widgets show each row on one line.
+- Tap inline code in the preview to copy it. Code blocks have a copy button.
 - Bare URLs become links. Checkboxes written in Markdown can be ticked in the editor.
 - Pasting from a web page, Word, Google Docs or Telegram keeps headings, lists, links and tables as Markdown. Plain text is the fallback.
 - Images: insert from the picker or paste from the clipboard, resize and align them, place several side by side, open them full screen. New images start at a default size you choose. Compression is configurable (compressed, lossless, original); the first two remove EXIF and location data.
@@ -72,7 +73,7 @@ Everything Simple Notes Sync does, as of v2.25.0. What changed in which version 
 
 ## Import
 
-- Google Keep: import a Takeout export, including checklists and colors.
+- Google Keep: import a Takeout export on its own screen, including checklists, colors and labels. Archived and trashed notes go to the archive and the trash.
 - Import `.md`, `.json` and `.txt` files from the device or from the WebDAV server, with a choice for duplicates.
 
 ## Privacy and security

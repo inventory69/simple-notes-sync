@@ -1,6 +1,6 @@
 Simple Notes Sync ist ein ruhiger, privater Ort für deine Notizen und Checklisten. Alles bleibt auf deinem Gerät. Wenn du es überall brauchst, synchronisiert es sich mit deinem eigenen Server - kein Account, keine Cloud, kein Tracking. Niemals.
 
-Die App hält sich zurück: Sie ist komplett unter 5 MB groß, startet sofort und funktioniert vollständig offline.
+Die App hält sich zurück: Sie ist komplett unter 6 MB groß, startet sofort und funktioniert vollständig offline.
 
 ORDNEN
 • Text-Notizen und Checklisten mit Tap-to-Check und Drag & Drop
@@ -34,6 +34,6 @@ SCHÖN & LEICHTGEWICHTIG
 PRIVAT BY DESIGN
 • Kein Account, keine Werbung, keine Tracking-Bibliotheken
 • Deine Daten landen nie auf unseren Servern - weil wir keine haben
-• Open Source (AGPL-3.0) und unter 5 MB, auf einer modernen, gut getesteten Kotlin-Codebase
+• Open Source (AGPL-3.0) und unter 6 MB, auf einer modernen, gut getesteten Kotlin-Codebase
 
 Quellcode: https://github.com/inventory69/simple-notes-sync

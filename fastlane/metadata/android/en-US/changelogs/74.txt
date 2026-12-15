@@ -1,0 +1,13 @@
+🗂️ v2.26.0 - Settings in groups
+
+• All settings screens sorted into groups
+• Keep import gets its own screen, much faster
+• Keep: archived and trashed notes land in place
+• Tap code in the preview to copy it
+• New design: back returns to reading first
+• Fix: sync with servers on several addresses
+• Fix: extra space on the top widget card
+• Updated translations
+• And more...
+
+Thanks to @pljones, @Fs00, @lincomax, Crime Wave, redenfire, xdpirate, disfated, PONYATIN, draskold and hamburger2048!

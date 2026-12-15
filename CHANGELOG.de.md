@@ -8,6 +8,94 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.26.0] - 2026-12-15
+
+### ✨ Neue Funktionen
+
+**Einstellungen in Gruppen** ([ba90b9c](https://github.com/inventory69/simple-notes-sync/commit/ba90b9c), [a592ed7](https://github.com/inventory69/simple-notes-sync/commit/a592ed7), [fdee037](https://github.com/inventory69/simple-notes-sync/commit/fdee037), [b4a3b5b](https://github.com/inventory69/simple-notes-sync/commit/b4a3b5b))
+- Alle Einstellungs-Screens folgen dem Aufbau des Hauptmenüs: Einträge stehen in Gruppen beisammen, und Aktionen wie Backup oder „Verbindung testen“ sind Zeilen statt großer Buttons
+- Anzeige zeigt je Gruppe die wichtigsten Optionen, der Rest liegt hinter einer aufklappbaren Zeile „Erweitert“
+- Der Papierkorb hat seine Aufbewahrungsdauer ganz oben, sie lässt sich also auch bei leerem Papierkorb ändern
+- Über-Screen und Mitwirkende sehen genauso aus. Die Mitwirkenden-Liste ergänzt fehlende Leute und verlinkt auf GitHub oder Weblate
+- Der Über-Screen hat einen Liberapay-Eintrag, außer in der Google-Play-Version
+
+**Google-Keep-Import mit eigenem Screen** ([635a750](https://github.com/inventory69/simple-notes-sync/commit/635a750), [2ff6aeb](https://github.com/inventory69/simple-notes-sync/commit/2ff6aeb), [5580d32](https://github.com/inventory69/simple-notes-sync/commit/5580d32), [af1c88c](https://github.com/inventory69/simple-notes-sync/commit/af1c88c))
+- Der Import läuft nicht mehr über eine Kette von Dialogen, sondern auf einem Screen: ZIP wählen, Optionen setzen, Fortschritt verfolgen, Ergebnis lesen
+- Archivierte und gelöschte Keep-Notizen landen im Archiv und im Papierkorb statt in der Hauptliste. Mit „Überspringen“ legt derselbe Export ein zweites Mal keine Kopien an
+- Große Exporte gehen viel schneller: 3.000 Notizen brauchen Sekunden statt Minuten
+- Abbrechen beendet den Import, und ein fehlgeschlagener Import zeigt sich als fehlgeschlagen, mit Button zum erneuten Versuch
+
+**Code aus der Vorschau kopieren** ([a9ab59c](https://github.com/inventory69/simple-notes-sync/commit/a9ab59c))
+- Ein Tipp auf Inline-Code in der Markdown-Vorschau kopiert ihn, Codeblöcke haben einen Kopieren-Button
+- Danke an Crime Wave für die Idee!
+
+**Editor im neuen Design** ([99b87bc](https://github.com/inventory69/simple-notes-sync/commit/99b87bc), [949bc0f](https://github.com/inventory69/simple-notes-sync/commit/949bc0f), [30fd08c](https://github.com/inventory69/simple-notes-sync/commit/30fd08c))
+- Zurück beim Bearbeiten führt erst in den Lesemodus, ein zweites Zurück verlässt die Notiz. Das gilt für Notizen, die im Lesemodus öffnen
+- Ein Tipp im Lesemodus setzt den Cursor an die getippte Stelle, auch weiter unten nach Tabellen und Bildern
+- Lange Notizen mit vielen Tabellen oder Code-Stellen scrollen und öffnen die Tastatur flüssig
+- Danke an [@Fs00](https://github.com/Fs00) für die Idee! ([#131](https://github.com/inventory69/simple-notes-sync/discussions/131))
+
+**Widgets und Notizliste** ([6c42d57](https://github.com/inventory69/simple-notes-sync/commit/6c42d57), [ec8a6e5](https://github.com/inventory69/simple-notes-sync/commit/ec8a6e5), [482db22](https://github.com/inventory69/simple-notes-sync/commit/482db22), [e12d456](https://github.com/inventory69/simple-notes-sync/commit/e12d456), [6d6facb](https://github.com/inventory69/simple-notes-sync/commit/6d6facb))
+- Mit neuem Design nutzt das Listen-Widget dieselben ruhigeren Kartenfarben wie die App
+- Das Plus-Menü des Listen-Widgets zeigt für die Einstellungen ein Zahnrad statt einer Beschriftung
+- Die Vorschauen in der Widget-Auswahl sind im hellen und im dunklen Modus lesbar
+- Die Notizliste scrollt hinter die Navigationsleiste, statt darüber aufzuhören
+- Neues Design: Während eines Syncs drehen sich Pfeile in der Wolke statt eines Rings drumherum
+
+### 🐛 Bug-Fixes
+
+**Sync mit Servern mit mehreren Adressen** ([e53ecc7](https://github.com/inventory69/simple-notes-sync/commit/e53ecc7), [7611f30](https://github.com/inventory69/simple-notes-sync/commit/7611f30))
+- Der automatische Sync überspringt keinen Server mehr, dessen Name auf mehrere Adressen zeigt, wenn die erste nicht erreichbar ist, etwa wegen eines veralteten IPv6-Eintrags. „Verbindung testen“ ging schon vorher
+- Danke an [@pljones](https://github.com/pljones) für den Fix! ([#188](https://github.com/inventory69/simple-notes-sync/pull/188))
+
+**Gelöschte Notizen aus einem Backup** ([9e1fde3](https://github.com/inventory69/simple-notes-sync/commit/9e1fde3))
+- Eine endgültig gelöschte Notiz, die du aus einem lokalen Backup wiederherstellst, bleibt in der App. Der nächste Sync lädt sie wieder hoch, und sie kommt auch auf deinen anderen Geräten zurück
+- Mit „Ersetzen“ und „Duplikate überschreiben“ gilt das auch für Notizen, die noch im Papierkorb liegen. Wurde ihr Ordner gelöscht, kommt er mit zurück
+- Nach „Ersetzen“ übernehmen wiederhergestellte Notizen auch neuere Fassungen vom Server
+
+**Ordner löschen und wiederherstellen** ([8b543c7](https://github.com/inventory69/simple-notes-sync/commit/8b543c7), [882ea13](https://github.com/inventory69/simple-notes-sync/commit/882ea13), [2884d8d](https://github.com/inventory69/simple-notes-sync/commit/2884d8d))
+- Löschst du einen Ordner samt Notizen, liegen die Notizen auch auf deinen anderen Geräten im Papierkorb. Fehlt so eine Notiz auf einem Gerät schon, liegt sie dort nach dem nächsten Sync im Papierkorb
+- „Rückgängig“ nach dem Löschen holt Notizen und Ordner auf allen Geräten zurück, auch wenn dazwischen schon ein Sync lief
+- Eine Notiz, die du in einem anderswo gelöschten Ordner bearbeitest oder anlegst, bleibt in der Liste. Der Ordner steht dort, bis seine letzte Notiz weg ist
+- Hat ein anderes Gerät den Ordner umbenannt oder die Notiz verschoben, zieht deine bearbeitete Notiz mit an den neuen Platz. Eine dort neu angelegte Notiz hält den alten Ordner sichtbar
+- Dein Text bleibt erhalten, wenn ein anderes Gerät gleichzeitig die Notiz verschiebt oder ihren Ordner löscht. Haben beide Geräte den Text geändert, wählst du die Fassung
+- Eine endgültig gelöschte Notiz bleibt gelöscht, auch wenn auf dem Server noch eine alte Kopie in einem anderen Ordner lag
+- Mit „Ersetzen“ und „Duplikate überschreiben“ kommt ein gelöschter Ordner aus einem Backup auch auf deinen anderen Geräten zurück. Ein Ordner, den du vor dem Backup gelöscht und später neu angelegt hast, bleibt erhalten
+- Löschst du eine gerade verschobene Notiz endgültig, verschwindet auch die Kopie in ihrem alten Ordner vom Server
+- Eine Notiz, die du vor dem nächsten Sync in einen vom Sync ausgeschlossenen Ordner und zurück verschiebst, bleibt auf allen Geräten
+
+**Notizen in einen anderen Ordner verschieben** ([997dc3b](https://github.com/inventory69/simple-notes-sync/commit/997dc3b))
+- Eine verschobene Notiz zeigt keinen Konflikt mehr, wenn im selben Sync eine andere Notiz aus ihrem alten Ordner hochgeladen wird
+
+**Markierter Text in der Vorschau** ([9b4eb98](https://github.com/inventory69/simple-notes-sync/commit/9b4eb98))
+- Drehen oder Aufklappen schließt die App nicht mehr, wenn in der Markdown-Vorschau Text über mehrere Absätze markiert ist
+
+**Abstand an der obersten Widget-Karte** ([630d3e4](https://github.com/inventory69/simple-notes-sync/commit/630d3e4))
+- Unter Android 14 und älter bekommt die oberste Karte im Listen-Widget nach einem Update keinen zusätzlichen Abstand mehr
+- Danke an [@lincomax](https://github.com/lincomax) für die Meldung und die Idee mit dem Zahnrad! ([#167](https://github.com/inventory69/simple-notes-sync/issues/167))
+
+**Notizen importieren** ([9708b65](https://github.com/inventory69/simple-notes-sync/commit/9708b65), [32b4658](https://github.com/inventory69/simple-notes-sync/commit/32b4658), [5467afa](https://github.com/inventory69/simple-notes-sync/commit/5467afa), [32e731b](https://github.com/inventory69/simple-notes-sync/commit/32e731b))
+- „Ersetzen“ lässt eine Notiz in ihrem Ordner, statt sie in die Hauptliste zu verschieben. Das gilt auch für den Import aus Dateien und vom Server
+- Mit „Ersetzen“ überschreiben sich zwei gleiche Notizen in einem Import nicht mehr gegenseitig Farbe, Anheftung und Labels
+- Nicht lesbare Keep-Dateien werden in der App-Sprache erklärt
+
+**Deutsche Texte** ([a42b168](https://github.com/inventory69/simple-notes-sync/commit/a42b168))
+- Vier Texte zeigen ihr schließendes Anführungszeichen wieder
+
+**Docker-Server-Setup** ([3931160](https://github.com/inventory69/simple-notes-sync/commit/3931160))
+- Das Docker-Setup im Repository läuft mit hacdias/webdav v6. Die Server-Doku erklärt, wie ein bestehendes Setup umzieht
+
+### 🌍 Übersetzungen
+
+- **Chinesisch (vereinfacht)** (100%): hamburger2048
+- **Italienisch** (99%): [@redenfire](https://github.com/redenfire)
+- **Norwegisch Bokmål** (100%): [@xdpirate](https://github.com/xdpirate)
+- **Russisch** (100%): PONYATIN, [@disfated](https://github.com/disfated) / Yury Pavlovsky
+- **Ukrainisch** (46%): draskold
+- Die neuen Texte dieses Releases gibt es vorerst auf Englisch, Deutsch, Russisch, Chinesisch und Norwegisch, die anderen Sprachen folgen mit dem nächsten Update
+
+---
+
 ## [2.25.0] - 2026-11-20
 
 ### ✨ Neue Funktionen

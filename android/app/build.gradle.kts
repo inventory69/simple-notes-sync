@@ -19,8 +19,8 @@ android {
         applicationId = "dev.dettmer.simplenotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 73  // 🆕 v2.25.0 - Nutstore sync fix, Play in-app updates
-        versionName = "2.25.0"  // 🆕 v2.25.0 - Nutstore sync fix, Play in-app updates
+        versionCode = 74  // 🆕 v2.26.0 - Settings in groups, Keep import screen
+        versionName = "2.26.0"  // 🆕 v2.26.0 - Settings in groups, Keep import screen
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte

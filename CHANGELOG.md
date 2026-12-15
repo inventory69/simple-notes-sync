@@ -8,6 +8,91 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.26.0] - 2026-12-15
+
+### ✨ New Features
+
+**Settings in Groups** ([ba90b9c](https://github.com/inventory69/simple-notes-sync/commit/ba90b9c), [a592ed7](https://github.com/inventory69/simple-notes-sync/commit/a592ed7), [fdee037](https://github.com/inventory69/simple-notes-sync/commit/fdee037), [b4a3b5b](https://github.com/inventory69/simple-notes-sync/commit/b4a3b5b))
+- All settings screens use the layout of the main menu: entries sit together in groups, and actions such as backup or "Test connection" are rows instead of large buttons
+- Display shows the main options of each group, the rest sits behind a collapsible "Advanced" row
+- The trash has its retention setting at the top, so it can be changed with an empty trash too
+- The About and contributors screens got the same look. The contributors list adds missing people and links to GitHub or Weblate
+- The About screen has a Liberapay entry, except in the Google Play version
+
+**Google Keep Import on Its Own Screen** ([635a750](https://github.com/inventory69/simple-notes-sync/commit/635a750), [2ff6aeb](https://github.com/inventory69/simple-notes-sync/commit/2ff6aeb), [5580d32](https://github.com/inventory69/simple-notes-sync/commit/5580d32), [af1c88c](https://github.com/inventory69/simple-notes-sync/commit/af1c88c))
+- The import moved from a chain of dialogs to one screen: choose the ZIP, set the options, follow the progress, read the result
+- Archived and trashed Keep notes go to the archive and the trash instead of the main list. With "Skip duplicates", importing the same export again adds no copies
+- Large exports import much faster: 3,000 notes take seconds instead of minutes
+- Cancel stops the import, and a failed import shows as failed with a retry button
+
+**Copy Code from the Preview** ([a9ab59c](https://github.com/inventory69/simple-notes-sync/commit/a9ab59c))
+- A tap on inline code in the Markdown preview copies it, code blocks have a copy button
+- Thanks to Crime Wave for the idea!
+
+**Editor in the New Design** ([99b87bc](https://github.com/inventory69/simple-notes-sync/commit/99b87bc), [949bc0f](https://github.com/inventory69/simple-notes-sync/commit/949bc0f), [30fd08c](https://github.com/inventory69/simple-notes-sync/commit/30fd08c))
+- Back while editing goes to reading mode first, a second back leaves. This applies to notes that open in reading mode
+- A tap in reading mode puts the cursor at the tapped spot, also further down past tables and images
+- Long notes with many tables or code spans scroll and open the keyboard smoothly
+- Thanks to [@Fs00](https://github.com/Fs00) for the idea! ([#131](https://github.com/inventory69/simple-notes-sync/discussions/131))
+
+**Widgets and Note List** ([6c42d57](https://github.com/inventory69/simple-notes-sync/commit/6c42d57), [ec8a6e5](https://github.com/inventory69/simple-notes-sync/commit/ec8a6e5), [482db22](https://github.com/inventory69/simple-notes-sync/commit/482db22), [e12d456](https://github.com/inventory69/simple-notes-sync/commit/e12d456), [6d6facb](https://github.com/inventory69/simple-notes-sync/commit/6d6facb))
+- With the new design on, the list widget uses the same calmer card colors as the app
+- The plus menu of the list widget shows a gear for the settings instead of a label
+- The previews in the widget picker are readable in light and dark mode
+- The note list scrolls behind the navigation bar instead of ending above it
+- New design: during a sync, arrows turn inside the cloud instead of a ring around it
+
+### 🐛 Bug Fixes
+
+**Sync with Servers on Several Addresses** ([e53ecc7](https://github.com/inventory69/simple-notes-sync/commit/e53ecc7), [7611f30](https://github.com/inventory69/simple-notes-sync/commit/7611f30))
+- The automatic sync no longer skips a server whose name points to several addresses when the first one is unreachable, for example because of a stale IPv6 entry. "Test connection" already worked
+- Thanks to [@pljones](https://github.com/pljones) for the fix! ([#188](https://github.com/inventory69/simple-notes-sync/pull/188))
+
+**Deleted Notes from a Backup** ([9e1fde3](https://github.com/inventory69/simple-notes-sync/commit/9e1fde3))
+- A permanently deleted note that you restore from a local backup stays in the app. The next sync uploads it again, and it comes back on your other devices too
+- With "Replace" and "Overwrite duplicates", the same goes for notes that are still in the trash. If their folder was deleted, it comes back too
+- After "Replace", restored notes also pick up newer versions from the server
+
+**Deleting and Restoring Folders** ([8b543c7](https://github.com/inventory69/simple-notes-sync/commit/8b543c7), [882ea13](https://github.com/inventory69/simple-notes-sync/commit/882ea13), [2884d8d](https://github.com/inventory69/simple-notes-sync/commit/2884d8d))
+- When you delete a folder together with its notes, the notes are in the trash on your other devices too. If such a note is already missing on a device, it shows up in the trash there after the next sync
+- "Undo" after deleting brings notes and folders back on all devices, also when a sync has already run in between
+- A note you edit or create in a folder that another device has deleted stays in the list. The folder is shown until its last note is gone
+- If another device has renamed the folder or moved the note, your edited note follows to the new place. A note you create there keeps the old folder visible
+- Text you wrote stays when another device moves the note or deletes its folder at the same time. If both devices changed the text, you choose which version to keep
+- A permanently deleted note stays deleted, also when an old copy of it was left in another folder on the server
+- With "Replace" and "Overwrite duplicates", a deleted folder from a backup comes back on your other devices too. A folder you deleted before the backup and created again later stays
+- Permanently deleting a note you just moved also removes the copy in its old folder from the server
+- A note you move to a folder excluded from sync and back before the next sync stays on all devices
+
+**Moving Notes to Another Folder** ([997dc3b](https://github.com/inventory69/simple-notes-sync/commit/997dc3b))
+- A moved note no longer shows a conflict when another note from its old folder is uploaded in the same sync
+
+**Selected Text in the Preview** ([9b4eb98](https://github.com/inventory69/simple-notes-sync/commit/9b4eb98))
+- Rotating or unfolding the device while text across several paragraphs is selected in the Markdown preview no longer closes the app
+
+**Space on the Top Widget Card** ([630d3e4](https://github.com/inventory69/simple-notes-sync/commit/630d3e4))
+- On Android 14 and older, the top card in the list widget no longer gets extra space around it after an update
+- Thanks to [@lincomax](https://github.com/lincomax) for the report and the idea for the gear! ([#167](https://github.com/inventory69/simple-notes-sync/issues/167))
+
+**Importing Notes** ([9708b65](https://github.com/inventory69/simple-notes-sync/commit/9708b65), [32b4658](https://github.com/inventory69/simple-notes-sync/commit/32b4658), [5467afa](https://github.com/inventory69/simple-notes-sync/commit/5467afa), [32e731b](https://github.com/inventory69/simple-notes-sync/commit/32e731b))
+- "Replace" keeps a note in its folder instead of moving it to the main list. This also applies to imports from files and from the server
+- With "Replace", two equal notes in one import no longer overwrite each other's color, pin and labels
+- Unreadable Keep files are explained in the app language
+
+**Docker Server Setup** ([3931160](https://github.com/inventory69/simple-notes-sync/commit/3931160))
+- The Docker setup in the repository works with hacdias/webdav v6. The server docs explain how to upgrade an existing setup
+
+### 🌍 Translations
+
+- **Chinese (Simplified)** (100%): hamburger2048
+- **Italian** (99%): [@redenfire](https://github.com/redenfire)
+- **Norwegian Bokmål** (100%): [@xdpirate](https://github.com/xdpirate)
+- **Russian** (100%): PONYATIN, [@disfated](https://github.com/disfated) / Yury Pavlovsky
+- **Ukrainian** (46%): draskold
+- The new texts of this release are in English, German, Russian, Chinese and Norwegian for now and follow in the other languages with the next update
+
+---
+
 ## [2.25.0] - 2026-11-20
 
 ### ✨ New Features

@@ -1,0 +1,13 @@
+🗂️ v2.26.0 - Einstellungen in Gruppen
+
+• Alle Einstellungen in Gruppen
+• Keep-Import als eigener Screen, viel schneller
+• Keep: Archiv und Papierkorb landen richtig
+• Code in der Vorschau per Tipp kopieren
+• Neues Design: Zurück führt erst zum Lesen
+• Fix: Sync mit Servern mit mehreren Adressen
+• Fix: Abstand an der obersten Widget-Karte
+• Übersetzungsupdate
+• Und mehr...
+
+Danke an @pljones, @Fs00, @lincomax, Crime Wave, redenfire, xdpirate, disfated, PONYATIN, draskold und hamburger2048!
