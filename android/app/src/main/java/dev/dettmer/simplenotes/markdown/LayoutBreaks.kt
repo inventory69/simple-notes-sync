@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.markdown
 
 import android.content.ClipData
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -83,7 +84,10 @@ internal fun SelectionContainerWithoutLayoutBreaks(modifier: Modifier, content: 
             override suspend fun setClipEntry(clipEntry: ClipEntry?) = clipboard.setClipEntry(clipEntry?.withoutLayoutBreaks())
         }
     }
-    CompositionLocalProvider(LocalClipboard provides stripping) { SelectionContainer(modifier, content) }
+    // Auswahl bewusst nicht saveable: Compose 1.12.1 stürzt beim Wiederherstellen ab („null coordinates“), wenn sie
+    // über mehrere Absätze geht, z. B. beim Drehen. Dafür ist sie danach weg.
+    val selection = remember { SelectionState() }
+    CompositionLocalProvider(LocalClipboard provides stripping) { SelectionContainer(selection, modifier, content) }
 }
 
 /** Kopierter Text aus einer Anzeige mit Marken, ohne sie. Formatierung fällt dabei weg. */
