@@ -6,17 +6,17 @@
     <string name="action_settings">Настройки</string>
     <string name="action_close_selection">Снять выделение</string>
     <string name="action_select_all">Выделить всё</string>
-    <string name="action_delete_selected">Удалить выделенное</string>
+    <string name="action_delete_selected">Удалить выбранные</string>
     <string name="selection_count">%d выделено</string>
     <string name="empty_state_title">Заметок пока нет</string>
     <string name="empty_state_message">Нажмите «+», чтобы создать заметку</string>
     <string name="fab_new_note">Новая заметка</string>
     <string name="fab_close">Закрыть меню</string>
-    <string name="fab_text_note">Текстовая заметка</string>
+    <string name="fab_text_note">Текстовая Заметка</string>
     <string name="fab_checklist">Чек-лист</string>
     <string name="untitled">Без названия</string>
     <string name="sync_status_completed">Синхронизация завершена</string>
-    <string name="sync_status_error">Ошибка синхронизации</string>
+    <string name="sync_status_error">Синхронизация не удалась</string>
     <string name="sync_already_running">Синхронизация уже выполняется</string>
     <string name="sync_status_synced">Синхронизировано с сервером</string>
     <string name="sync_status_pending">Ожидание синхронизации</string>
@@ -60,9 +60,9 @@
     <string name="apply">Применить</string>
     <string name="sync_phase_importing_markdown">Импорт Markdown…</string>
     <string name="sync_phase_completed">Синхронизация завершена</string>
-    <string name="sync_phase_error">Ошибка синхронизации</string>
+    <string name="sync_phase_error">Синхронизация не удалась</string>
     <string name="delete">Удалить</string>
-    <string name="cancel">Отменить</string>
+    <string name="cancel">Отмена</string>
     <string name="ok">OK</string>
     <string name="snackbar_undo">ОТМЕНИТЬ</string>
     <string name="snackbar_notes_deleted_from_server_partial">%1$d из %2$d заметок удалено с сервера</string>
@@ -263,7 +263,7 @@
     <string name="developer_options_unlocked">Настройки разработчика разблокированы</string>
     <string name="developer_options_already_unlocked">Настройки разработчика уже разблокированы</string>
     <string name="language_settings_title">Язык</string>
-    <string name="language_system_default">Системный</string>
+    <string name="language_system_default">Как в системе</string>
     <string name="language_english">Английский</string>
     <string name="language_german">Немецкий</string>
     <string name="language_turkish">Турецкий</string>
@@ -272,7 +272,7 @@
     <string name="language_info">Выберите предпочитаемый язык. Экран ненадолго обновится для применения изменений.</string>
     <string name="display_settings_title">Отображение</string>
     <string name="display_mode_title">Режим отображения заметок</string>
-    <string name="display_mode_list">Список</string>
+    <string name="display_mode_list">В виде списка</string>
     <string name="display_mode_grid">Сетка</string>
     <string name="display_mode_info">Режим сетки располагает заметки в несколько столбцов. Количество столбцов автоматически адаптируется к размеру экрана вашего устройства и настройкам масштаба текста.</string>
     <string name="grid_scaling_title">Масштабирование столбцов сетки</string>
@@ -314,7 +314,7 @@
     <string name="search_notes_placeholder">Поиск…</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="toggle_filter_row">Показать/скрыть панель фильтров</string>
-    <string name="editor_toggle_preview">Показать/скрыть предпросмотр Markdown</string>
+    <string name="editor_toggle_preview">Переключить предпросмотр Markdown</string>
     <string name="md_toolbar_bold">Жирный</string>
     <string name="md_toolbar_italic">Курсив</string>
     <string name="md_toolbar_strikethrough">Зачёркнутый</string>
@@ -325,13 +325,13 @@
     <string name="md_toolbar_rule">Горизонтальная линия</string>
     <string name="md_toolbar_checklist">Чек-лист</string>
     <string name="about_settings_title">О приложении</string>
-    <string name="about_app_name">Синхронизация Simple Notes</string>
+    <string name="about_app_name">Simple Notes Sync</string>
     <string name="about_version">Версия %1$s (%2$d)</string>
     <string name="about_links_section">Ссылки</string>
     <string name="about_github_title">Репозиторий GitHub</string>
     <string name="about_github_subtitle">Исходный код, вопросы и документация</string>
     <string name="about_developer_title">Разработчик</string>
-    <string name="about_developer_subtitle">Профиль GitHub: @inventory69</string>
+    <string name="about_developer_subtitle">Профиль на GitHub: @inventory69</string>
     <string name="about_license_title">Лицензия</string>
     <string name="about_license_subtitle">Лицензия AGPL v3 - Открытое программное обеспечение</string>
     <string name="about_changelog_title">Журнал изменений</string>
@@ -395,7 +395,7 @@
     <string name="sync_in_progress">Синхронизация</string>
     <string name="sync_in_progress_text">Синхронизация заметок…</string>
     <string name="notification_sync_success_title">Синхронизация успешна</string>
-    <string name="notification_sync_failed_title">Ошибка синхронизации</string>
+    <string name="notification_sync_failed_title">Синхронизация не удалась</string>
     <string name="notification_sync_progress_title">Синхронизация…</string>
     <string name="notification_sync_progress_message">Выполняется синхронизация заметок</string>
     <string name="notification_sync_conflict_title">Обнаружен конфликт синхронизации</string>
@@ -619,7 +619,7 @@
     <string name="debug_export_preparing">Подготовка экспорта…</string>
     <string name="debug_export_empty_message">Нет файлов логов для экспорта</string>
     <string name="debug_export_failed_toast">Не удалось открыть меню отправки — не установлено совместимое приложение</string>
-    <string name="debug_sync_section">Синхронизация</string>
+    <string name="debug_sync_section">Синхронизировать</string>
     <string name="debug_clear_etag_cache_title">Очистить кэш E-Tag</string>
     <string name="debug_clear_etag_cache_subtitle">Удаляет кэшированные E-Tag и хэши содержимого. При следующей синхронизации все заметки будут полностью заново сравнены с сервером.</string>
     <string name="debug_clear_etag_cache_dialog_title">Очистить кэш E-Tag?</string>
@@ -717,7 +717,7 @@
     <string name="image_info_close">Закрыть</string>
     <string name="about_build_info">Сборка: %1$s · %2$s</string>
     <string name="contributors_title">Участники</string>
-    <string name="contributors_subtitle">Все</string>
+    <string name="contributors_subtitle">Все, кто помогал создавать это приложение</string>
     <string name="contributors_role_code">Код</string>
     <string name="contributors_role_translation">Переводы</string>
     <string name="contributors_role_testing">Тестирование</string>
@@ -729,11 +729,11 @@
     <string name="toast_server_switched">Сервер переключён. Заметок загружено с нового сервера: %1$d.</string>
     <string name="keep_import_snackbar_cancelled">Импорт отменён</string>
     <string name="keep_import_snackbar_error">Ошибка импорта</string>
-    <string name="keep_import_snackbar_retry_action">Повторить</string>
+    <string name="keep_import_snackbar_retry_action">Попробовать снова</string>
     <string name="keep_import_section_title">Импорт из Google Keep</string>
     <string name="keep_import_section_description">Импортируйте ваш экспорт Google Takeout как заметки simple-notes-sync.</string>
     <string name="keep_import_section_button_pick_zip">Выбрать ZIP…</string>
-    <string name="keep_import_config_title">Импорт из Google Keep</string>
+    <string name="keep_import_config_title">Импортировать из Google Keep</string>
     <string name="keep_import_config_scanning">Анализ содержимого архива…</string>
     <string name="keep_import_config_include_archived">Импортировать архивированные заметки</string>
     <string name="keep_import_config_include_trashed">Импортировать заметки из корзины</string>
@@ -796,7 +796,7 @@
     <string name="folder_rename_action">Переименовать</string>
     <string name="action_rename_folder">Переименовать папку</string>
     <string name="folder_delete_keep_notes">Оставить заметки (переместить в корень)</string>
-    <string name="folder_delete_selected_title">Удалить выделенное</string>
+    <string name="folder_delete_selected_title">Удалить выбранное</string>
     <plurals name="snackbar_folders_deleted">
         <item quantity="one">%1$d папка удалена</item>
         <item quantity="few">%1$d папки удалены</item>
@@ -836,7 +836,7 @@
     <string name="notes_list_widget_section_folders">Папки</string>
     <string name="notes_list_widget_config_visibility_label">Видимость</string>
     <string name="notes_list_widget_config_hide_header">Скрыть заголовок виджета</string>
-    <string name="notes_list_widget_config_hide_header_desc">Значок шестерёнки будет плавать в верхнем углу вместо заголовка</string>
+    <string name="notes_list_widget_config_hide_header_desc">Освобождает верхнюю строку — настройки остаются в меню “плюс”</string>
     <string name="notes_list_widget_config_hide_pinned">Скрыть закреплённые заметки</string>
     <string name="notes_list_widget_config_hide_pinned_desc">Закреплённые заметки не будут отображаться в виджете</string>
     <string name="notes_list_widget_config_hide_folders">Скрыть карточки папок</string>
@@ -860,12 +860,12 @@
     <string name="app_lock_locked_title">Приложение заблокировано</string>
     <string name="app_lock_unlock">Разблокировать</string>
     <string name="app_lock_prompt_title">Разблокировать Simple Notes</string>
-    <string name="app_lock_prompt_subtitle">Подтвердите</string>
+    <string name="app_lock_prompt_subtitle">Подтвердите, что это вы</string>
     <string name="app_lock_no_biometric_title">Экран блокировки не настроен</string>
     <string name="app_lock_no_biometric_message">Настройте отпечаток пальца, лицо или экран блокировки в настройках устройства, чтобы использовать блокировку приложения.</string>
     <string name="app_lock_open_settings">Открыть настройки</string>
     <string name="notes_list_widget_preview_title_1">Список покупок</string>
-    <string name="notes_list_widget_preview_title_2">Заметки с встречи</string>
+    <string name="notes_list_widget_preview_title_2">Заметки со встречи</string>
     <string name="notes_list_widget_preview_content_2">Обсуждение дорожной карты и предстоящих этапов</string>
     <string name="notes_list_widget_preview_title_3">Идеи</string>
     <string name="notes_list_widget_preview_content_3">Концепции новых функций для следующего спринта</string>
@@ -1105,4 +1105,9 @@
     <string name="play_update_restart" tools:ignore="UnusedResources">Перезапустить</string>
     <string name="checklist_indent">Отступ</string>
     <string name="checklist_outdent">Убрать отступ</string>
+    <string name="about_donate_title">Пожертвовать</string>
+    <string name="about_donate_subtitle">Поддержите разработку на Liberapay</string>
+    <string name="contributors_role_ideas">Идеи и отчёты</string>
+    <string name="keep_import_error_unreadable">Не удалось прочитать файл</string>
+    <string name="markdown_code_copy_cd">Копировать код</string>
 </resources>
