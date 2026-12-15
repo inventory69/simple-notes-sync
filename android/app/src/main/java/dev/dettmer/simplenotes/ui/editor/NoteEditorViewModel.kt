@@ -1410,7 +1410,9 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         var outdated = false
         val written = storage.updateNote(note.id) { onDisk ->
             outdated = onDisk.syncStatus == SyncStatus.SYNCED && onDisk.contentDiffers(base)
-            if (outdated || onDisk.syncStatus == SyncStatus.CONFLICT) note.copy(syncStatus = SyncStatus.CONFLICT) else note
+            // Der Editor verschiebt nicht: Hat der Sync die Notiz inzwischen umgehängt, gilt der neue Platz.
+            val placed = if (onDisk.isTrashed) note else note.copy(folderName = onDisk.folderName)
+            if (outdated || onDisk.syncStatus == SyncStatus.CONFLICT) placed.copy(syncStatus = SyncStatus.CONFLICT) else placed
         } ?: note.also { storage.saveNote(it) }
         existingNote = written
         if (written.syncStatus == SyncStatus.CONFLICT) _uiState.update { it.copy(hasConflict = true) }

@@ -63,7 +63,7 @@ class NotesListWidget : GlanceAppWidget() {
                             itemChars = WidgetPayloadBudget.PREVIEW_LINE_CHARS
                         )
                     }
-                    val loadedFolders = FolderStore(context).loadFolders()
+                    val loadedFolders = FolderStore(context).loadFolders(notes)
                     Triple(
                         notes,
                         loadedFolders,

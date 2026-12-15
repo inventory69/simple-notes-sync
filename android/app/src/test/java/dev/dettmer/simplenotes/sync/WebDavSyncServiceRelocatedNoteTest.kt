@@ -1,0 +1,725 @@
+package dev.dettmer.simplenotes.sync
+
+import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.FolderStore
+import dev.dettmer.simplenotes.storage.NoteMutations
+import dev.dettmer.simplenotes.storage.TrashManager
+import dev.dettmer.simplenotes.utils.Constants
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Ein Gerät löscht oder benennt einen Ordner um (oder verschiebt die Notiz), das andere weiß davon
+ * nichts und bearbeitet oder erstellt darin eine Notiz. Kein Text darf still verschwinden, jede Notiz
+ * muss in der Liste stehen, und auf dem Server darf nur eine Kopie bleiben.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
+class WebDavSyncServiceRelocatedNoteTest {
+    private lateinit var phone: SyncHarness
+    private lateinit var tablet: SyncHarness
+
+    private val anchor = Note(title = "Anker", content = "x", deviceId = "test")
+    private val filed = Note(title = "Abgelegt", content = "alt", deviceId = "test", folderName = FOLDER)
+
+    // Uhr der Nutzeraktionen: jede liegt eine Sekunde nach der vorigen, die des Servers läuft mit.
+    private var now = System.currentTimeMillis()
+
+    private fun tick(): Long {
+        now += 1000
+        phone.dav.clockAheadMs += 1000
+        return now
+    }
+
+    @Before fun setUp() {
+        phone = SyncHarness()
+        tablet = SyncHarness().apply { useServerOf(phone) }
+    }
+
+    @After fun tearDown() {
+        tablet.close()
+        phone.close()
+    }
+
+    private suspend fun TestScope.sync(vararg devices: SyncHarness) = devices.forEach {
+        tick()
+        assertTrue(it.service(UnconfinedTestDispatcher(testScheduler)).syncNotes(trigger = null).isSuccess)
+    }
+
+    private fun folders(device: SyncHarness) = FolderStore(device.context)
+
+    private fun queue(device: SyncHarness) = PendingServerDeletions(device.context)
+
+    private fun trash(device: SyncHarness) = TrashManager(device.storage, queue(device), folders(device), clock = ::tick)
+
+    private fun mutations(device: SyncHarness) = NoteMutations(device.storage, folders(device), queue(device), clock = ::tick)
+
+    private suspend fun SyncHarness.note(note: Note = filed) = storage.loadNote(note.id)
+
+    /** Was Liste und Widget als Ordner zeigen. */
+    private suspend fun SyncHarness.shownFolders() =
+        folders(this).loadFolders(storage.loadNonTrashedNotes(forceReload = true)).map { it.name }
+
+    private fun path(folder: String?, note: Note = filed) = "/notes/${folder?.let { "$it/" }.orEmpty()}${note.id}.json"
+
+    private fun serverCopies(note: Note = filed) =
+        listOf(null, FOLDER, RENAMED, OTHER).filter { phone.dav.exists(path(it, note)) }
+
+    private suspend fun edit(device: SyncHarness, text: String) = device.storage.updateNote(filed.id) {
+        val at = tick()
+        it.copy(content = text, updatedAt = at, contentUpdatedAt = at, syncStatus = SyncStatus.PENDING)
+    }
+
+    private suspend fun create(device: SyncHarness) =
+        device.storage.saveNote(filed.copy(updatedAt = tick(), syncStatus = SyncStatus.PENDING))
+
+    private suspend fun TestScope.everywhere() {
+        folders(phone).addFolder(FOLDER)
+        phone.storage.saveNote(anchor)
+        phone.storage.saveNote(filed)
+        sync(phone, tablet)
+        assertEquals(FOLDER, tablet.note()!!.folderName)
+    }
+
+    private suspend fun TestScope.folderEverywhere() {
+        folders(phone).addFolder(FOLDER)
+        phone.storage.saveNote(anchor)
+        sync(phone, tablet)
+        assertEquals(listOf(FOLDER), folders(tablet).load())
+    }
+
+    /** Wie MainTrash.deleteSelection ohne "Notizen behalten", nach Ablauf des Undo-Fensters. */
+    private suspend fun deleteFolder(device: SyncHarness) {
+        val inside = device.storage.loadNonTrashedNotes(forceReload = true).filter { it.folderName == FOLDER }
+        val before = trash(device).moveToTrash(inside, toRootFrom = setOf(FOLDER))
+        folders(device).deleteFolder(FOLDER)
+        trash(device).queueOldPathDeletions(before, setOf(FOLDER))
+    }
+
+    private suspend fun rename(device: SyncHarness) = mutations(device).renameFolder(FOLDER, RENAMED, localOnly = false)
+
+    private suspend fun assertActive(folder: String?, text: String, shown: List<String>) {
+        listOf(phone, tablet).forEach {
+            val note = it.note()!!
+            assertNull("im Papierkorb", note.trashedAt)
+            assertEquals(folder, note.folderName)
+            assertEquals(text, note.content)
+            assertEquals(SyncStatus.SYNCED, note.syncStatus)
+            assertEquals(shown, it.shownFolders())
+            assertTrue("offene Aufträge", queue(it).isEmpty())
+        }
+        assertEquals("Kopien auf dem Server", listOf(folder), serverCopies())
+        assertEquals(text, Note.fromJson(phone.dav.text(path(folder))!!)!!.content)
+    }
+
+    private suspend fun TestScope.assertIdleSyncIsQuiet() = listOf(phone, tablet).forEach { device ->
+        sync(device) // nach einem PUT auf folders.json ist dessen ETag erst ab hier wieder bekannt
+        phone.dav.clearRequests()
+        sync(device)
+        assertEquals(IDLE_REQUESTS, phone.dav.requests)
+    }
+
+    // ── Bearbeitet, während der Ordner gelöscht wird ─────────────────────────
+
+    @Test fun `a note edited after its folder was deleted elsewhere keeps the folder visible`() = runTest {
+        everywhere()
+        deleteFolder(phone)
+        sync(phone)
+        edit(tablet, "neu")
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "neu", shown = listOf(FOLDER))
+        assertEquals("der Ordner bleibt gelöscht", emptyList<String>(), folders(phone).load())
+        assertIdleSyncIsQuiet()
+    }
+
+    @Test fun `an edit made before the folder was deleted elsewhere is not lost`() = runTest {
+        everywhere()
+        edit(tablet, "neu")
+        deleteFolder(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "neu", shown = listOf(FOLDER))
+    }
+
+    @Test fun `deleting a folder without knowing the latest edit puts that edit into the trash`() = runTest {
+        everywhere()
+        edit(tablet, "neu")
+        sync(tablet)
+        deleteFolder(phone)
+
+        repeat(2) { sync(phone, tablet) }
+
+        listOf(phone, tablet).forEach {
+            assertNotNull(it.note()!!.trashedAt)
+            assertEquals("neu", it.note()!!.content)
+            assertEquals(SyncStatus.SYNCED, it.note()!!.syncStatus)
+            assertEquals(emptyList<String>(), it.shownFolders())
+        }
+        assertEquals(listOf<String?>(null), serverCopies())
+    }
+
+    // ── Neu angelegt ─────────────────────────────────────────────────────────
+
+    @Test fun `a new note in a folder deleted elsewhere keeps the folder visible`() = runTest {
+        folderEverywhere()
+        deleteFolder(phone)
+        sync(phone)
+        create(tablet)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "alt", shown = listOf(FOLDER))
+        assertIdleSyncIsQuiet()
+    }
+
+    @Test fun `a new note the deleting device did not know keeps the folder visible`() = runTest {
+        folderEverywhere()
+        create(tablet)
+        sync(tablet)
+        deleteFolder(phone)
+
+        repeat(2) { sync(phone, tablet) }
+
+        assertActive(FOLDER, "alt", shown = listOf(FOLDER))
+    }
+
+    @Test fun `a new note in a folder renamed elsewhere shows both folders`() = runTest {
+        folderEverywhere()
+        rename(phone)
+        sync(phone)
+        create(tablet)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "alt", shown = listOf(RENAMED, FOLDER))
+        mutations(tablet).moveNotes(listOf(filed.id), RENAMED)
+        repeat(2) { sync(tablet, phone) }
+        assertActive(RENAMED, "alt", shown = listOf(RENAMED))
+    }
+
+    // ── Bearbeitet, während die Notiz umzieht ────────────────────────────────
+
+    @Test fun `a note edited after its folder was renamed elsewhere follows into the new folder`() = runTest {
+        everywhere()
+        rename(phone)
+        sync(phone)
+        edit(tablet, "neu")
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+        assertIdleSyncIsQuiet()
+    }
+
+    @Test fun `an edit made before the folder was renamed elsewhere follows into the new folder`() = runTest {
+        everywhere()
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+    }
+
+    @Test fun `an edit made before the note was moved elsewhere follows into the new folder`() = runTest {
+        everywhere()
+        edit(tablet, "neu")
+        mutations(phone).moveNotes(listOf(filed.id), OTHER)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(OTHER, "neu", shown = listOf(FOLDER, OTHER))
+    }
+
+    @Test fun `renaming a folder without knowing the latest edit keeps that edit`() = runTest {
+        everywhere()
+        edit(tablet, "neu")
+        sync(tablet)
+        rename(phone)
+
+        repeat(2) { sync(phone, tablet) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+    }
+
+    @Test fun `a new title counts as an edit too`() = runTest {
+        everywhere()
+        tablet.storage.updateNote(filed.id) { it.copy(title = "Neuer Titel", updatedAt = tick(), syncStatus = SyncStatus.PENDING) }
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "alt", shown = listOf(RENAMED))
+        assertEquals("Neuer Titel", phone.note()!!.title)
+    }
+
+    @Test fun `a note trashed while its folder was renamed elsewhere leaves one copy in the trash`() = runTest {
+        everywhere()
+        trash(tablet).moveToTrash(listOf(filed))
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        listOf(phone, tablet).forEach {
+            assertNotNull(it.note()!!.trashedAt)
+            assertEquals(SyncStatus.SYNCED, it.note()!!.syncStatus)
+            assertEquals(listOf(RENAMED), it.shownFolders())
+        }
+        assertEquals(listOf(RENAMED), serverCopies())
+    }
+
+    @Test fun `a note moved on both devices ends up in one folder`() = runTest {
+        everywhere()
+        mutations(phone).moveNotes(listOf(filed.id), RENAMED)
+        sync(phone)
+        mutations(tablet).moveNotes(listOf(filed.id), OTHER)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(OTHER, "alt", shown = listOf(RENAMED, FOLDER, OTHER))
+    }
+
+    @Test fun `a note does not follow into a folder that is local only here`() = runTest {
+        everywhere()
+        folders(tablet).addFolder(RENAMED, dirty = false)
+        folders(tablet).setLocalOnly(RENAMED, true)
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertEquals(SyncStatus.SYNCED, tablet.note()!!.syncStatus)
+        assertEquals(FOLDER, tablet.note()!!.folderName)
+        assertEquals("neu", phone.note()!!.content)
+        assertEquals(listOf(FOLDER), serverCopies())
+    }
+
+    // Der Server nimmt kein Depth: infinity an, jeder Ordner wird einzeln gelistet.
+    @Test fun `it also finds the note when folders have to be listed one by one`() = runTest {
+        phone.dav.refuseDepthInfinity = true
+        everywhere()
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+    }
+
+    // ── Beide Texte geändert: Konflikt statt stillem Überschreiben ───────────
+
+    private suspend fun TestScope.bothEditedAndRenamed(phoneFirst: Boolean) {
+        everywhere()
+        edit(phone, "vom Telefon")
+        edit(tablet, "vom Tablet")
+        rename(phone)
+        if (phoneFirst) sync(phone, tablet) else sync(tablet, phone)
+    }
+
+    private fun TestScope.resolver(device: SyncHarness) =
+        SyncConflictResolver(device.context, device.storage, UnconfinedTestDispatcher(testScheduler))
+
+    @Test fun `text changed on both devices is a conflict on the one that syncs second`() = runTest {
+        bothEditedAndRenamed(phoneFirst = true)
+
+        assertEquals(SyncStatus.CONFLICT, tablet.note()!!.syncStatus)
+        assertEquals("vom Tablet", tablet.note()!!.content)
+        assertEquals("vom Telefon", phone.note()!!.content)
+        assertEquals("vom Telefon", resolver(tablet).fetchServerVersion(filed.id)!!.content)
+
+        assertTrue(resolver(tablet).keepLocal(filed.id))
+        repeat(2) { sync(tablet, phone) }
+        assertActive(RENAMED, "vom Tablet", shown = listOf(RENAMED))
+    }
+
+    @Test fun `a conflict on the renaming device can take the server version`() = runTest {
+        bothEditedAndRenamed(phoneFirst = false)
+
+        assertEquals(SyncStatus.CONFLICT, phone.note()!!.syncStatus)
+        assertEquals("vom Telefon", phone.note()!!.content)
+        assertEquals("vom Tablet", resolver(phone).fetchServerVersion(filed.id)!!.content)
+
+        assertTrue(resolver(phone).useServer(filed.id))
+        repeat(2) { sync(phone, tablet) }
+        assertActive(RENAMED, "vom Tablet", shown = listOf(RENAMED))
+    }
+
+    @Test fun `a conflict on the renaming device can keep its own version`() = runTest {
+        bothEditedAndRenamed(phoneFirst = false)
+
+        assertTrue(resolver(phone).keepLocal(filed.id))
+        repeat(2) { sync(phone, tablet) }
+
+        assertActive(RENAMED, "vom Telefon", shown = listOf(RENAMED))
+    }
+
+    private suspend fun TestScope.bothEditedAndDeleted() {
+        everywhere()
+        edit(phone, "vom Telefon")
+        deleteFolder(phone)
+        sync(phone)
+        edit(tablet, "vom Tablet")
+        sync(tablet)
+        assertEquals(SyncStatus.CONFLICT, tablet.note()!!.syncStatus)
+        assertEquals(listOf(FOLDER), tablet.shownFolders())
+        assertEquals("vom Telefon", resolver(tablet).fetchServerVersion(filed.id)!!.content)
+    }
+
+    @Test fun `a conflict with a copy in the trash can keep the active note`() = runTest {
+        bothEditedAndDeleted()
+
+        assertTrue(resolver(tablet).keepLocal(filed.id))
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "vom Tablet", shown = listOf(FOLDER))
+    }
+
+    @Test fun `a conflict with a copy in the trash can take the trashed note`() = runTest {
+        bothEditedAndDeleted()
+
+        assertTrue(resolver(tablet).useServer(filed.id))
+        repeat(2) { sync(tablet, phone) }
+
+        listOf(phone, tablet).forEach {
+            assertNotNull(it.note()!!.trashedAt)
+            assertEquals("vom Telefon", it.note()!!.content)
+            assertEquals(emptyList<String>(), it.shownFolders())
+        }
+        assertEquals(1, serverCopies().size)
+    }
+
+    @Test fun `the same text on both sides is no conflict even without a known base`() = runTest {
+        everywhere()
+        tablet.prefs.edit().remove(ETagCache.baseHashKey(filed.id)).apply()
+        mutations(tablet).setPinned(listOf(filed.id), true)
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "alt", shown = listOf(RENAMED))
+        assertEquals(true, phone.note()!!.isPinned)
+    }
+
+    // Der gemeinsame Text ist der zuletzt hochgeladene, nicht der erste.
+    @Test fun `a second edit after a synced one follows into the new folder too`() = runTest {
+        everywhere()
+        edit(tablet, "eins")
+        sync(tablet, phone)
+        edit(tablet, "zwei")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "zwei", shown = listOf(RENAMED))
+    }
+
+    // Direkt nach dem Update kennt das Gerät den gemeinsamen Ausgangstext noch nicht.
+    @Test fun `without a known base text it asks instead of overwriting`() = runTest {
+        everywhere()
+        tablet.prefs.edit().remove(ETagCache.baseHashKey(filed.id)).apply()
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone, tablet)
+
+        assertEquals(SyncStatus.CONFLICT, tablet.note()!!.syncStatus)
+        assertEquals("neu", tablet.note()!!.content)
+    }
+
+    @Test fun `the base text of notes synced before the update is learned by an idle sync`() = runTest {
+        everywhere()
+        tablet.prefs.edit().remove(ETagCache.baseHashKey(filed.id)).apply()
+        sync(tablet)
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+    }
+
+    // ── Normales Löschen und Umbenennen ──────────────────────────────────────
+
+    private fun withThirdDevice(block: suspend TestScope.(SyncHarness) -> Unit) = runTest {
+        val third = SyncHarness().apply { useServerOf(phone) }
+        try {
+            everywhere()
+            sync(third)
+            block(third)
+        } finally {
+            third.close()
+        }
+    }
+
+    @Test fun `a deleted folder stays away on three devices`() = withThirdDevice { third ->
+        deleteFolder(phone)
+
+        repeat(2) {
+            sync(phone, tablet, third)
+            listOf(phone, tablet, third).forEach { assertEquals(emptyList<String>(), it.shownFolders()) }
+        }
+        assertEquals(listOf<String?>(null), serverCopies())
+    }
+
+    @Test fun `a renamed folder leaves no trace on three devices`() = withThirdDevice { third ->
+        rename(phone)
+
+        repeat(2) {
+            sync(phone, tablet, third)
+            listOf(phone, tablet, third).forEach { assertEquals(listOf(RENAMED), it.shownFolders()) }
+        }
+        assertEquals(listOf(RENAMED), serverCopies())
+    }
+
+    @Test fun `a note that failed to download keeps its folder visible only until the next sync`() = withThirdDevice { third ->
+        deleteFolder(phone)
+        sync(phone)
+        phone.dav.respond(path(null), 500)
+        sync(third)
+        assertEquals("die Notiz wäre sonst unsichtbar", listOf(FOLDER), third.shownFolders())
+        assertEquals("der Ordner bleibt gelöscht", emptyList<String>(), folders(third).load())
+
+        phone.dav.respondNormally(path(null))
+        sync(third, tablet)
+
+        listOf(phone, tablet, third).forEach { assertEquals(emptyList<String>(), it.shownFolders()) }
+        assertNotNull(third.note()!!.trashedAt)
+    }
+
+    @Test fun `trashed and archived notes do not bring a deleted folder back`() = runTest {
+        everywhere()
+        mutations(phone).setArchived(listOf(filed.id), archived = true)
+        folders(phone).deleteFolder(FOLDER)
+        assertEquals(emptyList<String>(), phone.shownFolders())
+        mutations(phone).setArchived(listOf(filed.id), archived = false)
+        assertEquals(listOf(FOLDER), phone.shownFolders())
+        trash(phone).moveToTrash(listOf(filed))
+        assertEquals(emptyList<String>(), phone.shownFolders())
+    }
+
+    // ── Zweite Kopien, die ältere Versionen hinterlassen haben ───────────────
+
+    private fun putOldCopy(folder: String?, text: String, updatedAt: Long, editedAt: Long = updatedAt, trashedAt: Long? = null) {
+        val copy = filed.copy(
+            content = text,
+            updatedAt = updatedAt,
+            contentUpdatedAt = editedAt,
+            trashedAt = trashedAt,
+            syncStatus = SyncStatus.SYNCED
+        )
+        phone.dav.putFile(path(folder), copy.toJson())
+        phone.dav.clockAheadMs += 1000
+    }
+
+    /** Server, wie ihn v2.25.0 nach "umbenannt, anderswo bearbeitet" hinterlässt, Geräte frisch aufgesetzt. */
+    private suspend fun TestScope.leftover(stale: String?, current: String, trashed: Boolean = false) {
+        folders(phone).addFolder(FOLDER)
+        if (current == RENAMED || stale == RENAMED) folders(phone).rename(FOLDER, RENAMED) else folders(phone).deleteFolder(FOLDER)
+        phone.storage.saveNote(anchor)
+        sync(phone)
+        putOldCopy(stale, "alt", tick(), editedAt = filed.editedAt, trashedAt = now.takeIf { trashed })
+        putOldCopy(current, "aktuell", tick())
+        sync(phone, tablet)
+    }
+
+    /** v2.25.0: hier bearbeitet, dort danach umbenannt. Die Bearbeitung liegt nur noch im alten Ordner. */
+    private suspend fun TestScope.lostEdit() {
+        folders(phone).addFolder(FOLDER)
+        folders(phone).rename(FOLDER, RENAMED)
+        phone.storage.saveNote(anchor)
+        sync(phone)
+        putOldCopy(FOLDER, "verlorene Bearbeitung", tick())
+        putOldCopy(RENAMED, "aktuell", tick(), editedAt = filed.editedAt)
+        sync(phone, tablet)
+    }
+
+    @Test fun `the outdated copy in the renamed folder is cleaned up`() = runTest {
+        leftover(stale = RENAMED, current = FOLDER)
+
+        assertActive(FOLDER, "aktuell", shown = listOf(RENAMED, FOLDER))
+        assertIdleSyncIsQuiet()
+        mutations(phone).moveNotes(listOf(filed.id), RENAMED)
+        repeat(2) { sync(phone, tablet) }
+        assertActive(RENAMED, "aktuell", shown = listOf(RENAMED))
+    }
+
+    @Test fun `the outdated copy in the trash is cleaned up`() = runTest {
+        leftover(stale = null, current = FOLDER, trashed = true)
+
+        assertActive(FOLDER, "aktuell", shown = listOf(FOLDER))
+        assertIdleSyncIsQuiet()
+    }
+
+    @Test fun `a copy with a newer text is left alone without extra requests`() = runTest {
+        lostEdit()
+
+        assertEquals(listOf(FOLDER, RENAMED), serverCopies())
+        listOf(phone, tablet).forEach {
+            assertEquals("aktuell", it.note()!!.content)
+            assertEquals(listOf(RENAMED), it.shownFolders())
+        }
+        assertIdleSyncIsQuiet()
+    }
+
+    private fun newerVersionInTheOlderFile(editedAt: Long?) = runTest {
+        folderEverywhere()
+        folders(phone).addFolder(RENAMED)
+        sync(phone, tablet)
+        putOldCopy(RENAMED, "spätere Fassung", now + 50_000, editedAt = editedAt ?: (now + 50_000))
+        putOldCopy(FOLDER, "zuletzt hochgeladen", now)
+
+        sync(phone)
+
+        assertEquals(listOf(FOLDER, RENAMED), serverCopies())
+    }
+
+    @Test fun `a newer edit in the older file is never deleted`() = newerVersionInTheOlderFile(editedAt = null)
+
+    @Test fun `a newer version with an older text in the older file is never deleted`() = newerVersionInTheOlderFile(
+        editedAt = filed.editedAt
+    )
+
+    @Test fun `a purged note does not come back from an old copy`() = runTest {
+        phone.dav.clockAheadMs = -100_000 // das Löschen trägt die echte Uhrzeit: alles hier liegt davor
+        lostEdit()
+        assertEquals(listOf(FOLDER, RENAMED), serverCopies())
+        trash(tablet).moveToTrash(listOf(tablet.note()!!))
+        repeat(2) { sync(tablet, phone) }
+        trash(tablet).purge(listOf(tablet.note()!!))
+
+        repeat(3) { sync(tablet, phone) }
+
+        assertEquals(emptyList<String?>(), serverCopies())
+        assertNull(phone.note())
+        assertNull(tablet.note())
+    }
+
+    private fun purgeWhileEditedElsewhere(serverClockAheadMs: Long) = runTest {
+        phone.dav.clockAheadMs = serverClockAheadMs
+        everywhere()
+        deleteFolder(phone)
+        sync(phone)
+        edit(tablet, "neu")
+        sync(tablet)
+        trash(phone).purge(listOf(phone.note()!!))
+
+        repeat(2) { sync(phone, tablet) }
+
+        assertEquals("neu", tablet.note()!!.content)
+        assertNull(tablet.note()!!.trashedAt)
+        assertEquals(listOf(FOLDER), serverCopies())
+    }
+
+    @Test fun `purging a note does not delete an edit made elsewhere since the last sync`() = purgeWhileEditedElsewhere(0)
+
+    @Test fun `nor does it when the server clock is behind`() = purgeWhileEditedElsewhere(-100_000)
+
+    @Test fun `a plain rename needs no extra download`() = runTest {
+        everywhere()
+        rename(phone)
+        phone.dav.clearRequests()
+
+        sync(phone)
+
+        assertFalse(phone.dav.requests.any { it.startsWith("GET ") && it.endsWith("${filed.id}.json") })
+    }
+
+    // ── Markdown-Kopien ──────────────────────────────────────────────────────
+
+    private fun markdownOn() = listOf(phone, tablet).forEach {
+        it.prefs.edit().putBoolean(Constants.KEY_MARKDOWN_EXPORT, true).putBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, true).apply()
+    }
+
+    private fun markdownCopies() =
+        listOf(null, FOLDER, RENAMED, OTHER).filter { phone.dav.exists("/notes-md/${it?.let { f -> "$f/" }.orEmpty()}${filed.title}.md") }
+
+    @Test fun `the markdown copy follows into the renamed folder`() = runTest {
+        markdownOn()
+        everywhere()
+        edit(tablet, "neu")
+        rename(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(RENAMED, "neu", shown = listOf(RENAMED))
+        assertEquals(listOf(RENAMED), markdownCopies())
+    }
+
+    @Test fun `the markdown copy is there again when the note leaves the trash`() = runTest {
+        markdownOn()
+        everywhere()
+        edit(tablet, "neu")
+        deleteFolder(phone)
+        sync(phone)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "neu", shown = listOf(FOLDER))
+        assertEquals(listOf(FOLDER), markdownCopies())
+    }
+
+    @Test fun `a note moved on both devices keeps one markdown copy`() = runTest {
+        markdownOn()
+        everywhere()
+        mutations(phone).moveNotes(listOf(filed.id), RENAMED)
+        sync(phone)
+        mutations(tablet).moveNotes(listOf(filed.id), OTHER)
+
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(OTHER, "alt", shown = listOf(RENAMED, FOLDER, OTHER))
+        assertEquals(listOf(OTHER), markdownCopies())
+    }
+
+    @Test fun `cleaning up a copy takes its markdown file along`() = runTest {
+        markdownOn()
+        phone.dav.putFile("/notes-md/$RENAMED/${filed.title}.md", filed.toMarkdown())
+        leftover(stale = RENAMED, current = FOLDER)
+
+        assertEquals(listOf(FOLDER), serverCopies())
+        assertFalse(RENAMED in markdownCopies())
+    }
+
+    // Im Ordner der Zweitkopie liegt unter demselben Titel die Markdown-Datei einer anderen Notiz.
+    @Test fun `cleaning up a copy spares the markdown file of another note`() = runTest {
+        markdownOn()
+        val twin = Note(title = filed.title, content = "andere", deviceId = "test", folderName = RENAMED)
+        phone.storage.saveNote(twin)
+        leftover(stale = RENAMED, current = FOLDER)
+
+        assertEquals(listOf(FOLDER), serverCopies())
+        assertTrue(phone.dav.text("/notes-md/$RENAMED/${filed.title}.md")!!.contains("andere"))
+        assertEquals("andere", tablet.note(twin)!!.content)
+    }
+
+    private companion object {
+        const val FOLDER = "Ordner"
+        const val RENAMED = "Neu"
+        const val OTHER = "Zweiter"
+        val IDLE_REQUESTS = listOf("GET /notes-e2ee/e2ee.json", "GET /notes/deletions.json", "PROPFIND /notes/")
+    }
+}

@@ -126,6 +126,34 @@ class NoteEditorViewModelOutdatedBaseTest {
         assertEquals(SyncStatus.CONFLICT, onDisk.syncStatus)
     }
 
+    // Anderswo umbenannt, während die Notiz hier offen ist: Speichern holte sie sonst in den alten Ordner zurück.
+    @Test
+    fun `a note moved meanwhile stays in its new folder`() = runTest {
+        val vm = open(opened.copy(folderName = "Alt"))
+        storage.saveNote(opened.copy(folderName = "Neu", updatedAt = 5_000L))
+
+        vm.updateContent("base plus my edit")
+        vm.saveOnBack()
+
+        val onDisk = storage.loadNote(id)!!
+        assertEquals("Neu", onDisk.folderName)
+        assertEquals("base plus my edit", onDisk.content)
+        assertEquals(SyncStatus.PENDING, onDisk.syncStatus)
+    }
+
+    @Test
+    fun `a note trashed with its folder meanwhile comes back where it was`() = runTest {
+        val vm = open(opened.copy(folderName = "Alt"))
+        storage.saveNote(opened.copy(folderName = null, trashedAt = 5_000L, updatedAt = 5_000L))
+
+        vm.updateContent("base plus my edit")
+        vm.saveOnBack()
+
+        val onDisk = storage.loadNote(id)!!
+        assertEquals("Alt", onDisk.folderName)
+        assertEquals(null, onDisk.trashedAt)
+    }
+
     @Test
     fun `without a download the save is PENDING as before`() = runTest {
         val vm = open()

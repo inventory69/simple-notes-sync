@@ -16,6 +16,7 @@ import dev.dettmer.simplenotes.models.NoteFilter
 import dev.dettmer.simplenotes.models.SortDirection
 import dev.dettmer.simplenotes.models.SortOption
 import dev.dettmer.simplenotes.storage.FolderStore
+import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.ui.theme.SimpleNotesTheme
 import dev.dettmer.simplenotes.ui.theme.ThemePreferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -60,7 +61,8 @@ class NotesListWidgetConfigActivity : ComponentActivity() {
             var folders: List<Folder> = emptyList()
 
             try {
-                folders = FolderStore(this@NotesListWidgetConfigActivity).loadFolders()
+                folders = FolderStore(this@NotesListWidgetConfigActivity)
+                    .loadFolders(NotesStorage(this@NotesListWidgetConfigActivity).loadActiveNotes())
                 val glanceId = GlanceAppWidgetManager(this@NotesListWidgetConfigActivity)
                     .getGlanceIdBy(appWidgetId)
                 val prefs = getAppWidgetState(

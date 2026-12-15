@@ -190,6 +190,17 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         folderStore = folderStore
     )
 
+    private val relocatedNotes = RelocatedNotes(
+        storage = storage,
+        eTagCache = eTagCache,
+        urlBuilder = urlBuilder,
+        folderStore = folderStore,
+        connectionManager = connectionManager,
+        pendingDeletions = PendingServerDeletions(context),
+        markdownSyncManager = markdownSyncManager,
+        markdownEnabled = ::markdownFeaturesEnabled
+    )
+
     private val noteUploader = NoteUploader(
         prefs = prefs,
         storage = storage,
@@ -206,7 +217,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         },
         // 🆕 v2.14.0 Self-Heal: PUT-404/409 → das persistierte notes/-Flag ist stale.
         onMissingServerDir = { connectionManager.notesDirEnsured = false },
-        connectionManager = connectionManager
+        connectionManager = connectionManager,
+        relocatedNotes = relocatedNotes
     )
 
     private val noteDownloader = NoteDownloader(
@@ -931,6 +943,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                             "Download failed: ${downloadResult.downloadError ?: "Unknown error"}"
                         )
                     }
+                    relocatedNotes.tidy(webdav, serverUrl, downloadResult.leftovers)
                 } catch (e: Exception) {
                     Logger.e(TAG, "💥 CRASH in downloadRemoteNotes()!", e)
                     e.printStackTrace()

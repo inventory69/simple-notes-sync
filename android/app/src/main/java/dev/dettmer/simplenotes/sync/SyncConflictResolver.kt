@@ -7,6 +7,7 @@ import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
@@ -80,11 +81,15 @@ class SyncConflictResolver(
      *
      * Der Ordner wird aus der lokalen Notiz übernommen: Die Zuordnung ist eine Eigenschaft
      * des Ablageorts, keine des Inhalts — sie kommt aus dem Pfad, unter dem die Datei liegt,
-     * nicht aus der JSON.
+     * nicht aus der JSON. Ist die Notiz hier umgezogen, liegt die Server-Fassung noch an einem der
+     * Plätze, die der Sync danach aufräumt ([PendingServerDeletions]).
      *
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
      */
-    suspend fun fetchServerVersion(noteId: String): Note? = withContext(ioDispatcher) {
+    suspend fun fetchServerVersion(noteId: String): Note? = fetchWithPlace(noteId)?.first
+
+    /** Dazu, ob sie am Platz der lokalen Notiz liegt. */
+    private suspend fun fetchWithPlace(noteId: String): Pair<Note, Boolean>? = withContext(ioDispatcher) {
         val local = storage.loadNote(noteId) ?: return@withContext null
         val serverUrl = prefs.getString(Constants.KEY_SERVER_URL, null)
         if (serverUrl.isNullOrBlank()) {
@@ -96,7 +101,8 @@ class SyncConflictResolver(
             return@withContext null
         }
 
-        val noteUrl = urlBuilder.getNotesFolderUrl(serverUrl, local.folderName) + "$noteId.json"
+        val oldPlaces = PendingServerDeletions(context).getForCurrentTarget().filter { it.id == noteId && it.isMove }.map { it.folderName }
+        var inPlace = true
         val remote = try {
             // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt → die Klartext-Datei ist veraltet und
             // darf die lokale Änderung nicht ersetzen. Fail-closed, „Meine behalten" bleibt.
@@ -104,7 +110,9 @@ class SyncConflictResolver(
                 Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted")
                 null
             } else {
-                Note.fromJson(webdav.get(noteUrl).use { it.bufferedReader().readText() })
+                val here = readNote(webdav, serverUrl, local.folderName, noteId)
+                inPlace = here != null
+                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId) }
             }
         } catch (e: java.io.IOException) {
             Logger.e(TAG, "❌ Failed to fetch server version of $noteId: ${e.message}")
@@ -112,20 +120,32 @@ class SyncConflictResolver(
         } finally {
             if (webdavProvider == null) connectionManager.clearSession()
         }
-        remote?.copy(folderName = local.folderName)
+        remote?.let { it.copy(folderName = local.folderName) to inPlace }
+    }
+
+    /** `null` bei 404. */
+    private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String): Note? = try {
+        Note.fromJson(webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.bufferedReader().readText() })
+    } catch (e: java.io.IOException) {
+        if (!e.isWebDavNotFound()) throw e
+        null
     }
 
     /**
-     * "Server nehmen": Die Server-Fassung gewinnt.
+     * "Server nehmen": Die Server-Fassung gewinnt. Liegt sie noch am alten Platz der Notiz, muss sie
+     * an den neuen hoch (PENDING), bevor der Sync den alten aufräumt.
      */
     suspend fun useServer(noteId: String): Boolean = withContext(ioDispatcher) {
-        val remote = fetchServerVersion(noteId) ?: return@withContext false
+        val (remote, inPlace) = fetchWithPlace(noteId) ?: return@withContext false
 
-        storage.saveNote(remote.copy(syncStatus = SyncStatus.SYNCED))
+        storage.saveNote(remote.copy(syncStatus = if (inPlace) SyncStatus.SYNCED else SyncStatus.PENDING))
         // Der gecachte ETag bleibt bewusst stehen: er ist jetzt veraltet, der nächste Sync lädt
         // die Notiz deshalb einmal nach und frischt ihn dabei auf. Ein GET zu viel ist billiger
         // als ein falsch gesetzter ETag, der eine echte Server-Änderung überspringen ließe.
-        prefs.edit { remove("content_hash_$noteId") }
+        prefs.edit {
+            remove("content_hash_$noteId")
+            putString(ETagCache.baseHashKey(noteId), remote.textHash())
+        }
         ActivityLog.log(
             ActivityLog.Op.CONFLICT,
             ActivityLog.Src.REMOTE,

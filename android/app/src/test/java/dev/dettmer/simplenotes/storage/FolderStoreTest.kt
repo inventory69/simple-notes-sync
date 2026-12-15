@@ -2,6 +2,8 @@ package dev.dettmer.simplenotes.storage
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.dettmer.simplenotes.models.Folder
+import dev.dettmer.simplenotes.models.Note
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -47,7 +49,7 @@ class FolderStoreTest {
         // Liste, Editor und Sync-Worker legen je eine eigene Instanz an.
         (1..40).map { i -> launch(Dispatchers.IO) { FolderStore(context).addFolder("Folder$i") } }.joinAll()
 
-        assertEquals(40, store.loadFolders().size)
+        assertEquals(40, store.loadFolders(emptyList()).size)
     }
 
     @Test fun `add and load deduplicates case-insensitively`() = runBlocking {
@@ -89,7 +91,7 @@ class FolderStoreTest {
     @Test fun `setColor stores color and updatedAt`() = runBlocking {
         store.addFolder("Foo")
         store.setColor("Foo", "#123456")
-        val folders = store.loadFolders()
+        val folders = store.loadFolders(emptyList())
         val foo = folders.first { it.name == "Foo" }
         assertEquals("#123456", foo.color)
     }
@@ -97,7 +99,7 @@ class FolderStoreTest {
     @Test fun `loadFolders returns color`() = runBlocking {
         store.addFolder("Colored")
         store.setColor("Colored", "#AABBCC")
-        val result = store.loadFolders()
+        val result = store.loadFolders(emptyList())
         assertEquals("#AABBCC", result.first().color)
     }
 
@@ -112,7 +114,7 @@ class FolderStoreTest {
         val oldMeta = store.loadMeta().first { it.name.equals("Old", ignoreCase = true) }
         assertTrue(oldMeta.deleted)
         // New inherits color
-        val newFolder = store.loadFolders().first { it.name == "New" }
+        val newFolder = store.loadFolders(emptyList()).first { it.name == "New" }
         assertEquals("#FF0000", newFolder.color)
     }
 
@@ -163,8 +165,42 @@ class FolderStoreTest {
 
     @Test fun `loadFolders returns null color when not set`() = runBlocking {
         store.addFolder("NoColor")
-        val folder = store.loadFolders().first()
+        val folder = store.loadFolders(emptyList()).first()
         assertNull(folder.color)
+    }
+
+    private fun noteIn(folder: String, trashedAt: Long? = null, archivedAt: Long? = null) =
+        Note(title = "n", content = "x", deviceId = "test", folderName = folder, trashedAt = trashedAt, archivedAt = archivedAt)
+
+    @Test fun `a deleted folder is shown as long as an active note is in it`() = runBlocking {
+        store.addFolder("Weg")
+        store.setColor("Weg", "#FF0000")
+        store.deleteFolder("Weg")
+        store.addFolder("B")
+
+        assertEquals(
+            listOf("B"),
+            store.loadFolders(listOf(noteIn("B"), noteIn("Weg", trashedAt = 1), noteIn("Weg", archivedAt = 1))).map {
+                it.name
+            }
+        )
+        assertEquals(listOf(Folder("B"), Folder("Weg", "#FF0000")), store.loadFolders(listOf(noteIn("Weg"), noteIn("Weg"))))
+        assertEquals("nur angezeigt, nicht wiederbelebt", listOf("B"), store.load())
+    }
+
+    // Die Ansichten filtern nach exakter Schreibweise, der Store kennt je Name nur eine.
+    @Test fun `a note in a differently spelled folder is shown too`() = runBlocking {
+        store.addFolder("Ideen")
+        assertEquals(listOf("Ideen", "ideen"), store.loadFolders(listOf(noteIn("ideen"))).map { it.name })
+    }
+
+    @Test fun `coloring a deleted folder that still holds a note keeps it`() = runBlocking {
+        store.addFolder("Weg")
+        store.deleteFolder("Weg")
+
+        store.setColor("Weg", "#FF0000")
+
+        assertEquals(listOf(Folder("Weg", "#FF0000")), store.loadFolders(emptyList()))
     }
 
     @Test fun `clear removes folders and local-only markers`() = runBlocking {

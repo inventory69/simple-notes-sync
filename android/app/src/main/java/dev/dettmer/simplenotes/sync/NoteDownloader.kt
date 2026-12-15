@@ -50,7 +50,9 @@ internal data class DownloadResult(
     // 🆕 Issue #128: Das Server-Listing war unvollständig → Löscherkennung wurde übersprungen.
     val deletionDetectionSkipped: Boolean = false,
     // 🆕 Issue #128: Notizen, deren falsches DELETED_ON_SERVER zurückgenommen wurde.
-    val healedCount: Int = 0
+    val healedCount: Int = 0,
+    /** Kopien von Notizen, die auch woanders liegen, und von hier gelöschten. Für [RelocatedNotes.tidy]. */
+    val leftovers: List<ServerCopy> = emptyList()
 )
 
 /**
@@ -143,6 +145,7 @@ internal class NoteDownloader(
 
         // 🆕 v2.14.0: ETag der folders.json, falls das Root-Listing sie enthält.
         var foldersJsonEtag: String? = null
+        val leftovers = mutableListOf<ServerCopy>()
 
         try {
             // 🆕 PHASE 1: Download from /{syncFolder}/ (configurable since v1.9.0)
@@ -224,7 +227,11 @@ internal class NoteDownloader(
                 val deduplicatedItems = scanItems
                     .groupBy { it.resource.name.removeSuffix(".json") }
                     .values
-                    .mapNotNull { group -> group.maxByOrNull { it.resource.modified?.time ?: 0L } }
+                    .mapNotNull { group ->
+                        val newest = group.maxByOrNull { it.resource.modified?.time ?: 0L }
+                        (group - setOfNotNull(newest)).mapTo(leftovers) { it.resource.toServerCopy(it.folder) }
+                        newest
+                    }
 
                 val jsonFiles = deduplicatedItems.map { it.resource }
                 Logger.d(TAG, "   📊 Found ${jsonFiles.size} JSON files on server (incl. subfolders)")
@@ -244,6 +251,8 @@ internal class NoteDownloader(
                 // 🆕 v1.8.0: PHASE 1A - Collect Download Tasks
                 // ════════════════════════════════════════════════════════════════
                 val downloadTasks = mutableListOf<DownloadTask>()
+                // Stand, auf dem Änderungen an der Notiz ab jetzt aufsetzen (E-Tag + Text), in einem Write.
+                val etagUpdates = mutableMapOf<String, String>()
 
                 for (resource in jsonFiles) {
                     currentCoroutineContext().ensureActive() // 🆕 v1.10.0-P2: FGS cancel checkpoint
@@ -290,6 +299,7 @@ internal class NoteDownloader(
                             Logger.d(TAG, "   ⏭️ Skipping deleted note: $noteId")
                             skippedDeleted++
                             processedIds.add(noteId)
+                            leftovers.add(resource.toServerCopy(folderForNote))
                             continue
                         }
                     }
@@ -307,6 +317,10 @@ internal class NoteDownloader(
                     if (!forceOverwrite && fileExistsLocally && etagsMatch(serverETag, cachedETag)) {
                         skippedUnchanged++
                         Logger.d(TAG, "   ⏭️ Skipping $noteId: E-Tag match (content unchanged) [localStatus=${localNote.syncStatus}]")
+                        // Vor dem Update gesynct: der gemeinsame Text ist noch nicht gemerkt.
+                        if (localNote.syncStatus == SyncStatus.SYNCED && eTagCache.getBaseHash(noteId) == null) {
+                            etagUpdates[ETagCache.baseHashKey(noteId)] = localNote.textHash()
+                        }
                         // 🆕 Issue #128: reconcileSkippedNote nimmt hier ein falsches
                         // DELETED_ON_SERVER zurück — für die Rückmeldung mitzählen.
                         if (localNote.syncStatus == SyncStatus.DELETED_ON_SERVER) healedCount++
@@ -400,9 +414,6 @@ internal class NoteDownloader(
                     // 🆕 v1.8.0: PHASE 1C - Process Results
                     // ════════════════════════════════════════════════════════════════
                     Logger.d(TAG, "   🔄 Processing ${downloadResults.size} download results")
-
-                    // Batch-collect E-Tags for single write
-                    val etagUpdates = mutableMapOf<String, String>()
 
                     for (result in downloadResults) {
                         when (result) {
@@ -615,6 +626,9 @@ internal class NoteDownloader(
                                         }
                                     }
                                 }
+                                if (ETagCache.jsonETagKey(result.noteId) in etagUpdates) {
+                                    etagUpdates[ETagCache.baseHashKey(result.noteId)] = remoteNote.textHash()
+                                }
                             }
                             is DownloadTaskResult.Failure -> {
                                 Logger.e(TAG, "   ❌ Download failed: ${result.noteId} - ${result.error.message}")
@@ -627,12 +641,10 @@ internal class NoteDownloader(
                             }
                         }
                     }
-
-                    // ⚡ Batch-save E-Tags (IMPL_004 optimization)
-                    if (etagUpdates.isNotEmpty()) {
-                        eTagCache.batchUpdate(etagUpdates)
-                    }
                 }
+
+                // ⚡ Batch-save E-Tags (IMPL_004 optimization)
+                if (etagUpdates.isNotEmpty()) eTagCache.batchUpdate(etagUpdates)
 
                 Logger.d(
                     TAG,
@@ -834,9 +846,13 @@ internal class NoteDownloader(
             foldersJsonEtag = foldersJsonEtag,
             newFoldersDiscovered = newFoldersDiscovered,
             deletionDetectionSkipped = !listingComplete,
-            healedCount = healedCount
+            healedCount = healedCount,
+            leftovers = leftovers
         )
     }
+
+    private fun WebDavResource.toServerCopy(folder: String?) =
+        ServerCopy(name.removeSuffix(".json"), folder, etag, modified?.time ?: 0L)
 
     /**
      * 🆕 v1.8.0: Erkennt Notizen, die auf dem Server gelöscht wurden.
@@ -1111,6 +1127,7 @@ internal class NoteDownloader(
                 prefs.edit {
                     remove("content_hash_$noteId")
                     remove("content_hash_md_$noteId")
+                    remove(ETagCache.baseHashKey(noteId))
                 }
                 Logger.d(TAG, "🗑️ Cleared E-Tag + content hash for deleted note: $noteId")
             }

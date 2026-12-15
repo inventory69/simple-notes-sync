@@ -5,6 +5,7 @@ import dev.dettmer.simplenotes.models.Folder
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NoteMutations
+import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.SyncStateManager
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -31,6 +34,7 @@ class MainFolders(
     private val onFolderShown: (String?) -> Unit
 ) {
     private val ioDispatcher = Dispatchers.IO
+    private val storage = NotesStorage(ctx.app)
 
     // null = Root-Ansicht
     private val _currentFolder = MutableStateFlow<String?>(null)
@@ -53,20 +57,26 @@ class MainFolders(
 
     fun goToRoot() = show(null)
 
-    /** Liest Ordnerliste und Nur-lokal-Markierungen neu aus dem [FolderStore]. */
-    suspend fun reloadFromStore() {
+    // Lesen und Anzeigen gehören zusammen: Sonst überholt ein alter Stand den neueren.
+    private val reloadMutex = Mutex()
+
+    /**
+     * Liest Ordnerliste und Nur-lokal-Markierungen neu. Die Notizen kommen von der Platte statt aus der
+     * angezeigten Liste: Die ist nach Löschen oder Umbenennen noch einen Moment alt.
+     *
+     * @param scrollToFirst nach oben scrollen, wenn aus 0 Ordnern N werden.
+     */
+    suspend fun reloadFromStore(scrollToFirst: Boolean = false) = reloadMutex.withLock {
         _localOnlyFolderNames.value = folderStore.getLocalOnlyFolderNames()
-        _list.value = folderStore.loadFolders()
+        val before = _list.value
+        val after = withContext(ioDispatcher) { folderStore.loadFolders(storage.loadNonTrashedNotes()) }
+        _list.value = after
+        if (scrollToFirst && before.isEmpty() && after.isNotEmpty() && _currentFolder.value == null) ctx.requestScrollToTop()
     }
 
-    /** Ordner neu laden (onResume / nach Sync). Scrollt nach oben, wenn aus 0 Ordnern N werden. */
+    /** Ordner neu laden (onResume / nach Sync). */
     fun refreshFolders() {
-        ctx.scope.launch {
-            val before = _list.value
-            val after = withContext(ioDispatcher) { folderStore.loadFolders() }
-            _list.value = after
-            if (before.isEmpty() && after.isNotEmpty() && _currentFolder.value == null) ctx.requestScrollToTop()
-        }
+        ctx.scope.launch { reloadFromStore(scrollToFirst = true) }
     }
 
     /**
@@ -84,7 +94,7 @@ class MainFolders(
                 }
                 folderStore.addFolder(trimmed, dirty = !markLocalOnly)
             }
-            _list.value = folderStore.loadFolders()
+            reloadFromStore()
             if (!markLocalOnly) ctx.triggerOnSaveSync()
         }
     }
@@ -104,6 +114,8 @@ class MainFolders(
         selection.clearSelection()
 
         ctx.scope.launch(ioDispatcher) {
+            // Anderswo gelöscht und nur noch wegen seiner Notizen zu sehen: Hier bleibt er jetzt bestehen.
+            folderNames.forEach { folderStore.addFolder(it, dirty = false) }
             val deletions = noteMutations.makeLocalOnly(folderNames).takeIf { removeFromServer }.orEmpty()
             ctx.reloadNotes(forceReload = true)
             if (!removeFromServer) return@launch
@@ -167,7 +179,7 @@ class MainFolders(
         val targetLocalOnly = targetFolder != null && _localOnlyFolderNames.value.any { it.equals(targetFolder, ignoreCase = true) }
         ctx.scope.launch {
             withContext(ioDispatcher) { noteMutations.moveNotes(ids, targetFolder, targetLocalOnly) }
-            _list.value = folderStore.loadFolders()
+            reloadFromStore()
             afterNoteMove()
         }
     }

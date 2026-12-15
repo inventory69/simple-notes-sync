@@ -98,7 +98,7 @@ class BackupRestoreDeletedFolderTest {
 
         listOf(phone, tablet).forEach { device ->
             assertEquals(listOf(FOLDER, "Später"), folders(device).load())
-            assertEquals("#FF0000", folders(device).loadFolders().first().color)
+            assertEquals("#FF0000", folders(device).loadFolders(emptyList()).first().color)
             assertEquals(FOLDER, device.note(anchor)!!.folderName)
         }
     }
@@ -161,8 +161,8 @@ class BackupRestoreDeletedFolderTest {
             restore(mode)
             repeat(2) { sync(phone, tablet) }
 
-            assertEquals("$mode", "#0000FF", folders(phone).loadFolders().single().color)
-            assertEquals("$mode", "#0000FF", folders(tablet).loadFolders().single().color)
+            assertEquals("$mode", "#0000FF", folders(phone).loadFolders(emptyList()).single().color)
+            assertEquals("$mode", "#0000FF", folders(tablet).loadFolders(emptyList()).single().color)
         }
     }
 
@@ -187,8 +187,8 @@ class BackupRestoreDeletedFolderTest {
             repeat(2) { sync(phone, tablet) }
 
             assertEquals("$mode", FOLDER, phone.note(lost)!!.folderName)
-            assertEquals("$mode", "#0000FF", folders(phone).loadFolders().single().color)
-            assertEquals("$mode", "#0000FF", folders(tablet).loadFolders().single().color)
+            assertEquals("$mode", "#0000FF", folders(phone).loadFolders(emptyList()).single().color)
+            assertEquals("$mode", "#0000FF", folders(tablet).loadFolders(emptyList()).single().color)
         }
     }
 

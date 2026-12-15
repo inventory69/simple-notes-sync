@@ -109,6 +109,9 @@ internal class FakeWebDav : Dispatcher() {
     /** Vorsprung der Serveruhr für neue Änderungszeiten, ersetzt Warten im Test. */
     @Volatile var clockAheadMs = 0L
 
+    /** Wie Apache mit `DavDepthInfinity off`. */
+    @Volatile var refuseDepthInfinity = false
+
     /** Jeder Request als `"METHOD /pfad"`, in Eingangsreihenfolge. */
     val requests: MutableList<String> = mutableListOf()
 
@@ -141,6 +144,11 @@ internal class FakeWebDav : Dispatcher() {
     /** Erzwingt für [path] diese Antwort, egal welche Methode. */
     @Synchronized fun respond(path: String, code: Int, body: String = "") {
         forced[path] = code to body
+    }
+
+    /** Nimmt [respond] für [path] zurück. */
+    @Synchronized fun respondNormally(path: String) {
+        forced.remove(path)
     }
 
     @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
@@ -185,6 +193,7 @@ internal class FakeWebDav : Dispatcher() {
     }
 
     private fun propfind(path: String, depth: String): MockResponse {
+        if (refuseDepthInfinity && depth == "infinity") return status(403)
         val entries = when {
             path in files -> listOf(path)
             dirKey(path) in dirs -> {

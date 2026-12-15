@@ -8,6 +8,7 @@ import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import dev.dettmer.simplenotes.models.Folder
+import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.sync.PendingServerDeletions
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.utils.Constants
@@ -63,12 +64,23 @@ class FolderStore(private val context: Context) {
         loadMetaUnsafe().filter { !it.deleted }.map { it.name }.sortedBy { it.lowercase() }
     }
 
-    /** Sichtbare Ordner als Folder(name, color), sortiert. */
-    suspend fun loadFolders(): List<Folder> = mutex.withLock {
-        loadMetaUnsafe()
-            .filter { !it.deleted }
-            .map { Folder(it.name, it.color) }
-            .sortedBy { it.name.lowercase() }
+    /**
+     * Was Liste und Widgets als Ordner zeigen, sortiert: alle aktiven, dazu jeden, in dem noch eine aktive
+     * Notiz aus [notes] liegt. Das sind Ordner, die ein anderes Gerät gelöscht oder umbenannt hat, während
+     * noch eine Notiz hineinkam. Ohne sie stünde die Notiz in keiner Ansicht.
+     *
+     * Bewusst nur abgeleitet: Der Ordner bleibt gelöscht und verschwindet mit seiner letzten Notiz. Ein
+     * Wiederbeleben in folders.json müsste raten, ob beim löschenden Gerät nur noch ein Upload aussteht.
+     * Der Vergleich läuft wie in den Ansichten nach exakter Schreibweise.
+     */
+    suspend fun loadFolders(notes: List<Note>): List<Folder> {
+        val meta = loadMeta()
+        val active = meta.filter { !it.deleted }.map { Folder(it.name, it.color) }
+        val occupied = notes.filter { !it.isTrashed && !it.isArchived }.mapNotNull { it.folderName }.toSet()
+        val missing = (occupied - active.map { it.name }.toSet()).map { name ->
+            Folder(name, meta.find { it.name.equals(name, ignoreCase = true) }?.color)
+        }
+        return (active + missing).sortedBy { it.name.lowercase() }
     }
 
     /** User-Anlage: Eintrag anlegen/re-aktivieren. Setzt dirty-Flag (außer `dirty = false`,
@@ -115,12 +127,12 @@ class FolderStore(private val context: Context) {
         }
     }
 
-    /** Farbe setzen. Setzt dirty-Flag. */
+    /** Farbe setzen. Setzt dirty-Flag. Einen gelöschten, noch belegten Ordner ([loadFolders]) belebt das. */
     suspend fun setColor(name: String, color: String?) = mutex.withLock {
         val current = loadMetaUnsafe().toMutableList()
-        val idx = current.indexOfFirst { it.name.equals(name, ignoreCase = true) && !it.deleted }
+        val idx = current.indexOfFirst { it.name.equals(name, ignoreCase = true) }
         if (idx >= 0) {
-            current[idx] = current[idx].copy(color = color, updatedAt = now())
+            current[idx] = current[idx].copy(color = color, deleted = false, updatedAt = now())
             writeMetaUnsafe(current)
             markDirty()
         }

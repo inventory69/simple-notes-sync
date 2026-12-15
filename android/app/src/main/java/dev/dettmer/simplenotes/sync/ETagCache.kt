@@ -12,6 +12,8 @@ import dev.dettmer.simplenotes.utils.Logger
  * - JSON notes: "etag_json_<noteId>"
  * - Markdown files: "etag_md_<noteId>"
  * - Markdown file URL: "etag_md_path_<noteId>" (Präfix `etag_md_`, damit `WebDavSyncService.clearServerCaches` ihn mitnimmt)
+ * - Text des letzten gemeinsamen Stands: "content_hash_base_<noteId>" ([textHash]), gehört zum JSON-ETag
+ * - Geprüfte Zweitkopien, die liegen bleiben: "etag_json_leftover_<noteId>" ([RelocatedNotes.tidy])
  */
 class ETagCache(private val prefs: SharedPreferences) {
     companion object {
@@ -19,6 +21,13 @@ class ETagCache(private val prefs: SharedPreferences) {
         private const val PREFIX_JSON = "etag_json_"
         private const val PREFIX_MD = "etag_md_"
         private const val PREFIX_MD_PATH = "${PREFIX_MD}path_"
+        private const val PREFIX_LEFTOVER = "${PREFIX_JSON}leftover_"
+
+        fun jsonETagKey(noteId: String) = "$PREFIX_JSON$noteId"
+
+        fun contentHashKey(noteId: String) = "content_hash_$noteId"
+
+        fun baseHashKey(noteId: String) = "content_hash_base_$noteId"
     }
 
     fun getJsonETag(noteId: String): String? = prefs.getString("$PREFIX_JSON$noteId", null)
@@ -34,6 +43,15 @@ class ETagCache(private val prefs: SharedPreferences) {
     fun setMdPath(noteId: String, url: String) = prefs.edit { putString("$PREFIX_MD_PATH$noteId", url) }
 
     fun clearMdPath(noteId: String) = prefs.edit { remove("$PREFIX_MD_PATH$noteId") }
+
+    fun getBaseHash(noteId: String): String? = prefs.getString(baseHashKey(noteId), null)
+
+    /** ETags der Zweitkopien, deren Inhalt schon geprüft ist. */
+    fun getLeftovers(noteId: String): List<String> = prefs.getString("$PREFIX_LEFTOVER$noteId", null)?.lines().orEmpty()
+
+    fun setLeftovers(noteId: String, etags: List<String>) = prefs.edit {
+        if (etags.isEmpty()) remove("$PREFIX_LEFTOVER$noteId") else putString("$PREFIX_LEFTOVER$noteId", etags.joinToString("\n"))
+    }
 
     /**
      * Batch-updates E-Tags. Keys must include the full prefix (e.g. "etag_json_<id>").

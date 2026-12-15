@@ -244,6 +244,23 @@ internal class MarkdownSyncManager(
     }
 
     /**
+     * Löscht die MD-Kopie von [note] in [folder], falls dort eine mit ihrer ID liegt. Für Notizen, die ein
+     * anderes Gerät dorthin verschoben hat: deren Pfad ist hier nicht gemerkt, und die Titeldatei kann
+     * einer anderen Notiz gehören.
+     */
+    fun deleteCopyIn(webdav: WebDavClient, serverUrl: String, folder: String?, note: Note) {
+        val title = sanitizeFilename(note.title)
+        val base = urlBuilder.getMarkdownFolderUrl(serverUrl, folder).trimEnd('/')
+        try {
+            listOf("$base/$title.md", "$base/${title}_${note.id.take(SHORT_ID_LENGTH)}.md")
+                .filter { readFrontmatterId(webdav, it) == note.id }
+                .forEach { deleteIfPresent(webdav, it) }
+        } catch (e: java.io.IOException) {
+            Logger.w(TAG, "⚠️ Could not remove the MD copy of ${note.id}: ${e.message}")
+        }
+    }
+
+    /**
      * Exportiert ALLE lokalen Notizen als Markdown (Initial-Export).
      *
      * Wird beim ersten Aktivieren der Desktop-Integration aufgerufen.

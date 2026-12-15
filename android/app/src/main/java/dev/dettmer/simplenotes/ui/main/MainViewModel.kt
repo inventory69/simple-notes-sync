@@ -194,7 +194,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // 🆕 v2.9.0 (Trash): abgelaufene Papierkorb-Einträge automatisch endgültig löschen.
             if (trashManager.purgeExpired() > 0) ctx.triggerOnSaveSync()
             loadNotesAsync()
-            folders.reloadFromStore()
             _isReady.value = true
         }
     }
@@ -229,12 +228,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * 🆕 v2.9.0 / v2.11.0: nur nicht-getrashte Notizen (archivierte bleiben, der Archiv-Filter
-     * arbeitet auf dieser Liste), ohne die Notizen im Undo-Fenster.
+     * arbeitet auf dieser Liste), ohne die Notizen im Undo-Fenster. Die Ordnerliste zieht mit: Ein
+     * anderswo gelöschter Ordner steht nur da, solange eine aktive Notiz darin liegt.
      */
     private suspend fun loadNotesAsync(forceReload: Boolean = false) {
         val hidden = trash.hiddenIds.value
         val visible = storage.loadNonTrashedNotes(forceReload).filter { it.id !in hidden }
         withContext(Dispatchers.Main) { _notes.value = visible }
+        folders.reloadFromStore(scrollToFirst = _isReady.value)
     }
 
     fun loadNotes(forceReload: Boolean = false) {
