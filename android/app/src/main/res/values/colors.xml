@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Adaptive Icon Background -->
-    <color name="ic_launcher_background">#f9e9c8</color>
+    <!-- Adaptive icon: same yellow and ink as the store listing -->
+    <color name="ic_launcher_background">#FFD966</color>
+    <color name="ic_launcher_foreground">#1A1430</color>
     
     <!-- Material 3 Light Theme Colors -->
     <color name="md_theme_light_primary">#6750A4</color>

@@ -34,9 +34,10 @@
     </style>
 
     <!-- Neutral (not colorPrimary) splash background — see values/themes.xml for why. -->
-    <style name="Theme.SimpleNotes.Splash" parent="Theme.SplashScreen">
+    <style name="Theme.SimpleNotes.Splash" parent="Theme.SplashScreen.IconBackground">
         <item name="windowSplashScreenBackground">@color/md_theme_dark_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
         <item name="windowSplashScreenAnimationDuration">500</item>
         <item name="postSplashScreenTheme">@style/Theme.SimpleNotes</item>
     </style>

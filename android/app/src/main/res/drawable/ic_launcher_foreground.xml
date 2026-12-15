@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A note whose outline is the sync loop. Single colour, so it also serves as the monochrome
+     (themed) layer. Everything stays inside the 66dp safe zone of the 108dp adaptive canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outline: upper half with the folded corner, lower half -->
+    <path
+        android:pathData="M33,45V39A9,9 0,0 1,42 30H65L75,40V46M75,63V69A9,9 0,0 1,66 78H42A9,9 0,0 1,33 69V62"
+        android:strokeColor="@color/ic_launcher_foreground"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.6" />
+    <!-- Arrow heads -->
+    <path
+        android:fillColor="@color/ic_launcher_foreground"
+        android:pathData="M68.6,46H81.4L75,54ZM26.6,62H39.4L33,54Z"
+        android:strokeColor="@color/ic_launcher_foreground"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+    <!-- Two lines of text -->
+    <path
+        android:pathData="M45,49H63M45,59H56"
+        android:strokeColor="@color/ic_launcher_foreground"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+</vector>
