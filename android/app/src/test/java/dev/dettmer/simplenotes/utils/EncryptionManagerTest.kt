@@ -2,8 +2,11 @@ package dev.dettmer.simplenotes.utils
 
 import dev.dettmer.simplenotes.backup.EncryptionException
 import dev.dettmer.simplenotes.backup.EncryptionManager
+import dev.dettmer.simplenotes.backup.pbkdf2HmacSha256
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import kotlin.random.Random
 import kotlin.text.Charsets.UTF_8
 import org.junit.Assert.*
@@ -115,6 +118,31 @@ class EncryptionManagerTest {
 
         assertEquals("""{"legacy":"SNE1 äö"}""", String(decrypt(sne1, "legacy-pw"), UTF_8))
         assertRejected(sne1, "wrong")
+    }
+
+    @Test
+    fun `own PBKDF2 matches the published test vectors`() {
+        // Eingaben aus RFC 6070, Ergebnisse für HMAC-SHA256 statt SHA-1.
+        val vectors = mapOf(
+            1 to "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b",
+            2 to "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43",
+            4096 to "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"
+        )
+        for ((iterations, expected) in vectors) {
+            val key = pbkdf2HmacSha256("password", "salt".toByteArray(UTF_8), iterations)
+            assertEquals(expected, key.joinToString("") { "%02x".format(it) })
+        }
+    }
+
+    @Test
+    fun `own PBKDF2 matches the platform`() {
+        val salt = Random(7).nextBytes(32)
+        // Umlaute und Emoji prüfen die Kodierung, über 64 Byte kürzt HMAC den Schlüssel per Hash.
+        for (password in listOf("testpass123", "Grüße-äöß€", "🔐 пароль 密码", "x".repeat(64), "ü".repeat(50))) {
+            val platform = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(PBEKeySpec(password.toCharArray(), salt, 1_000, 256)).encoded
+            assertArrayEquals(password, platform, pbkdf2HmacSha256(password, salt, 1_000))
+        }
     }
 
     @Test

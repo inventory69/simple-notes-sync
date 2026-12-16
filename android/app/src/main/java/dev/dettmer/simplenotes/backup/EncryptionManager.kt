@@ -7,8 +7,10 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets.US_ASCII
 import java.security.GeneralSecurityException
+import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -125,8 +127,13 @@ class EncryptionManager(private val iterations: Int = DEFAULT_ITERATIONS) {
 
     private fun deriveKey(password: String, salt: ByteArray, iterations: Int): SecretKeySpec {
         val start = System.currentTimeMillis()
-        val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_LENGTH)
-        val key = SecretKeyFactory.getInstance(KEY_DERIVATION_ALGORITHM).generateSecret(spec).encoded
+        val key = try {
+            val spec = PBEKeySpec(password.toCharArray(), salt, iterations, KEY_LENGTH)
+            SecretKeyFactory.getInstance(KEY_DERIVATION_ALGORITHM).generateSecret(spec).encoded
+        } catch (e: NoSuchAlgorithmException) {
+            Logger.d(TAG, "${e.message}, deriving the key via Mac")
+            pbkdf2HmacSha256(password, salt, iterations)
+        }
         Logger.d(TAG, "🔑 PBKDF2 ($iterations iterations) took ${System.currentTimeMillis() - start} ms")
         return SecretKeySpec(key, "AES")
     }
@@ -230,6 +237,24 @@ class EncryptionManager(private val iterations: Int = DEFAULT_ITERATIONS) {
 
         override fun close() = input.close()
     }
+}
+
+/**
+ * PBKDF2-HMAC-SHA256 (RFC 8018) für Android 7: `SecretKeyFactory` kennt den Algorithmus erst ab API 26,
+ * `Mac` kann HMAC-SHA256 überall. Liefert dasselbe wie die Plattform, Passwort als UTF-8.
+ * Nur ein Block, denn ein AES-256-Schlüssel ist genau eine SHA-256-Ausgabe lang.
+ */
+internal fun pbkdf2HmacSha256(password: String, salt: ByteArray, iterations: Int): ByteArray {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec(password.toByteArray(), "HmacSHA256"))
+    mac.update(salt)
+    var block = mac.doFinal(byteArrayOf(0, 0, 0, 1)) // Blocknummer 1 als u32 BE
+    val key = block.copyOf()
+    repeat(iterations - 1) {
+        block = mac.doFinal(block)
+        for (i in key.indices) key[i] = (key[i].toInt() xor block[i].toInt()).toByte()
+    }
+    return key
 }
 
 /** Liest bis zu [size] Bytes, weniger nur am Dateiende. */
