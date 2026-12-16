@@ -49,7 +49,32 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
      * @param baseUrl Base server URL
      * @return Notes folder URL (with trailing slash)
      */
-    fun getNotesUrl(baseUrl: String): String {
+    fun getNotesUrl(baseUrl: String): String =
+        if (e2eeLayout) siblingUrl(baseUrl, E2EE_SUFFIX) else plainNotesUrl(baseUrl)
+
+    /**
+     * 🆕 v2.27.0 (E2EE-Slice 3): Flaches Layout in `<sf>-e2ee/`. Ordner stehen nur im Notiz-Body, nicht im Pfad.
+     * Bis Slice 4 nur über den Debug-Schalter und im Klartext, damit Layout-Fehler von Krypto-Fehlern getrennt
+     * bleiben. Plan: `project-docs/simple-notes-sync/e2ee/slice-3.md`.
+     *
+     * ponytail: bei jedem Aufruf frisch aus den Prefs wie der Ordnername. Der Schalter setzt um, während kein
+     * Sync läuft ([WebDavSyncService.switchE2eeLayout]).
+     */
+    val e2eeLayout: Boolean
+        get() = prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false)
+
+    /** Markdown-Spiegel: im E2EE-Layout hart aus, sonst läge jede Notiz daneben lesbar in `<sf>-md/`. */
+    val markdownExportEnabled: Boolean
+        get() = !e2eeLayout && prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+
+    val markdownImportEnabled: Boolean
+        get() = !e2eeLayout && prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+
+    /** Ordner einer Notiz auf dem Server: im E2EE-Layout immer die Wurzel. */
+    fun serverFolder(folderName: String?): String? = folderName.takeUnless { e2eeLayout }
+
+    /** `<sf>/` ohne Layout. Darauf setzen alle Geschwister auf, sonst wanderten Marker und Bilder mit. */
+    private fun plainNotesUrl(baseUrl: String): String {
         val folderName = folderName()
         val normalized = baseUrl.trimEnd('/')
         return if (normalized.endsWith("/$folderName")) {
@@ -74,12 +99,13 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
 
     /**
      * 🆕 v2.7.0 (Folders): URL eines JSON-Ordners. folderName == null → identisch zu getNotesUrl.
-     * Das Pfadsegment wird URL-enkodiert (Leerzeichen → %20 usw.).
+     * Das Pfadsegment wird URL-enkodiert (Leerzeichen → %20 usw.). Im E2EE-Layout immer getNotesUrl.
      */
     fun getNotesFolderUrl(baseUrl: String, folderName: String?): String {
         val base = getNotesUrl(baseUrl)
-        if (folderName.isNullOrEmpty()) return base
-        return base + encodeSegment(folderName) + "/"
+        val folder = serverFolder(folderName)
+        if (folder.isNullOrEmpty()) return base
+        return base + encodeSegment(folder) + "/"
     }
 
     /**
@@ -98,7 +124,8 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
      * [getMarkdownUrl]. Bewusst NICHT `.assets/` im Notiz-Baum — jedes Unterverzeichnis
      * dort würde von bereits ausgelieferten Clients (Subdir-Scan) als Notiz-Ordner gelesen.
      */
-    fun getAssetsUrl(baseUrl: String): String = siblingUrl(baseUrl, ASSETS_SUFFIX)
+    fun getAssetsUrl(baseUrl: String): String =
+        siblingUrl(baseUrl, if (e2eeLayout) E2EE_SUFFIX + ASSETS_SUFFIX else ASSETS_SUFFIX)
 
     /** 🆕 v2.20.0 (E2EE-Slice 1): Markierungsdatei eines verschlüsselten Sync-Ordners, siehe [E2eeGate]. */
     fun getE2eeMarkerUrl(baseUrl: String): String = siblingUrl(baseUrl, E2EE_SUFFIX) + "e2ee.json"
@@ -117,11 +144,12 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
      * und die Basic-Auth-Credentials gingen an einen fremden Host. Derselbe Fehler traf jeden
      * Basispfad, der den Ordnernamen enthält (`/notes-archive/` → `/notes-md-archive/`).
      *
-     * [getNotesUrl] endet per Konstruktion auf dem Ordnernamen — das Suffix wird deshalb nur
-     * angehängt, nie irgendwo ersetzt.
+     * [plainNotesUrl] endet per Konstruktion auf dem Ordnernamen — das Suffix wird deshalb nur
+     * angehängt, nie irgendwo ersetzt. Bewusst nicht [getNotesUrl]: im E2EE-Layout läge der Marker
+     * sonst in `<sf>-e2ee-e2ee/`.
      */
     private fun siblingUrl(baseUrl: String, suffix: String): String =
-        getNotesUrl(baseUrl).trimEnd('/') + suffix + "/"
+        plainNotesUrl(baseUrl).trimEnd('/') + suffix + "/"
 
     /** Leerer Ordnername (z. B. aus einem alten Backup) fiele sonst auf `<base>-md/` zurück. */
     private fun folderName(): String =

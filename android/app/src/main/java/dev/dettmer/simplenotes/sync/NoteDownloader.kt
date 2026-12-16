@@ -18,6 +18,7 @@ import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.sync.webdav.listTreeOrNull
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
@@ -90,9 +91,7 @@ internal class NoteDownloader(
             ?: Constants.DEFAULT_SYNC_FOLDER_NAME
 
     /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
-    private fun markdownFeaturesEnabled(): Boolean =
-        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) ||
-            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+    private fun markdownFeaturesEnabled(): Boolean = urlBuilder.markdownExportEnabled || urlBuilder.markdownImportEnabled
 
     // ─────────────────────────────────────────────────────────────────────────
     // Public API
@@ -143,6 +142,12 @@ internal class NoteDownloader(
         val folderByNoteId = mutableMapOf<String, String?>()
         val discoveredFolders = mutableSetOf<String>()
 
+        // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout liegen alle Notizen flach, autoritativ ist der Body. Für eine
+        // übersprungene Notiz ist das ihr Stand hier: gleicher ETag, also seit dem letzten Abgleich derselbe Body.
+        val e2eeLayout = urlBuilder.e2eeLayout
+
+        fun serverFolderOf(localNote: Note): String? = if (e2eeLayout) localNote.folderName else folderByNoteId[localNote.id]
+
         // 🆕 v2.14.0: ETag der folders.json, falls das Root-Listing sie enthält.
         var foldersJsonEtag: String? = null
         val leftovers = mutableListOf<ServerCopy>()
@@ -161,7 +166,8 @@ internal class NoteDownloader(
             // PROPFIND (list) works universally on all WebDAV servers.
             // 🆕 v2.14.0: Ein Deep-PROPFIND liefert Basis + alle Unterordner auf einmal.
             // `null` → Server kann kein Depth: infinity, unten greift das 1+N-Listing wie bisher.
-            val deepTree = if (connectionManager.deepPropfindRefused) {
+            // Im E2EE-Layout zählt nur die Wurzel, ein Unterordner dort ist kein Notizordner.
+            val deepTree = if (e2eeLayout || connectionManager.deepPropfindRefused) {
                 null
             } else {
                 webdav.listTreeOrNull(notesUrl) { connectionManager.deepPropfindRefused = true }
@@ -188,7 +194,8 @@ internal class NoteDownloader(
 
                 // Subdirectories (Collections), die nicht die Basis selbst sind.
                 val subDirs = notesResources.filter { res ->
-                    res.isDirectory &&
+                    !e2eeLayout &&
+                        res.isDirectory &&
                         res.name.isNotBlank() &&
                         res.name != "/" &&
                         !rootBaseUrl.trimEnd('/').endsWith("/" + res.name)
@@ -197,7 +204,7 @@ internal class NoteDownloader(
                 // Case-insensitiv — Server-Verzeichnisname kann in der Groß-/Kleinschreibung abweichen.
                 val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
                 for (dir in subDirs) {
-                    val folder = dev.dettmer.simplenotes.utils.FolderNameValidator.sanitize(dir.name)
+                    val folder = FolderNameValidator.sanitize(dir.name)
                     if (folder == null) {
                         Logger.w(TAG, "   ⚠️ Unusable folder name '${dir.name}' — listing incomplete")
                         listingComplete = false
@@ -304,6 +311,16 @@ internal class NoteDownloader(
                         }
                     }
 
+                    // 🆕 v2.27.0 (E2EE-Slice 3): Diese Fassung lag schon in einem hier nur-lokalen Ordner, also ohne
+                    // GET weiter. Der Ordner muss es noch sein, sonst lädt die Notiz nach dem Einschalten nie.
+                    val localOnly = if (e2eeLayout && !forceOverwrite) eTagCache.getLocalOnly(noteId) else null
+                    if (localOnly != null && etagsMatch(serverETag, localOnly.first) && localOnly.second.lowercase() in localOnlyFolders) {
+                        Logger.d(TAG, "   ⏭️ Skipping $noteId: local-only folder, E-Tag unchanged")
+                        serverNoteIds.remove(noteId) // wie unten in Phase 1C
+                        processedIds.add(noteId)
+                        continue
+                    }
+
                     // Check if file exists locally
                     val localNote = storage.loadNote(noteId)
                     val fileExistsLocally = localNote != null
@@ -324,7 +341,7 @@ internal class NoteDownloader(
                         // 🆕 Issue #128: reconcileSkippedNote nimmt hier ein falsches
                         // DELETED_ON_SERVER zurück — für die Rückmeldung mitzählen.
                         if (localNote.syncStatus == SyncStatus.DELETED_ON_SERVER) healedCount++
-                        if (reconcileSkippedNote(localNote, folderByNoteId[noteId])) folderReconciledCount++
+                        if (reconcileSkippedNote(localNote, serverFolderOf(localNote))) folderReconciledCount++
                         processedIds.add(noteId)
                         continue
                     }
@@ -346,7 +363,7 @@ internal class NoteDownloader(
                         // 🆕 Issue #128: reconcileSkippedNote nimmt hier ein falsches
                         // DELETED_ON_SERVER zurück — für die Rückmeldung mitzählen.
                         if (localNote.syncStatus == SyncStatus.DELETED_ON_SERVER) healedCount++
-                        if (reconcileSkippedNote(localNote, folderByNoteId[noteId])) folderReconciledCount++
+                        if (reconcileSkippedNote(localNote, serverFolderOf(localNote))) folderReconciledCount++
                         processedIds.add(noteId)
                         continue
                     }
@@ -438,12 +455,27 @@ internal class NoteDownloader(
                                 }
 
                                 processedIds.add(remoteNote.id)
+                                // 🆕 v2.7.0 (Folders): Server-Pfad ist autoritativ, im E2EE-Layout der Body. Der Name
+                                // daraus wird bereinigt wie ein Verzeichnisname, sonst käme "", " Work " oder ".." durch.
+                                val remoteFolder = if (e2eeLayout) {
+                                    remoteNote.folderName?.let(FolderNameValidator::sanitize)
+                                } else {
+                                    folderByNoteId[result.noteId]
+                                }
+                                // 🆕 v2.27.0 (E2EE-Slice 3): Im Klartext fällt ein nur-lokaler Ordner schon beim
+                                // Listing weg, im E2EE-Layout steht er erst im Body. Auch hier zählt die Notiz dann
+                                // nicht als vorhanden: Eine Kopie von vor dem Verschieben geht in den Papierkorb,
+                                // statt mit altem Text stehen zu bleiben. Ordner und ETag merken, damit der nächste
+                                // Sync dieselbe Fassung ohne GET überspringt (oben in Phase 1A).
+                                if (e2eeLayout && remoteFolder != null && remoteFolder.lowercase() in localOnlyFolders) {
+                                    Logger.d(TAG, "   ⏭️ Skipping ${result.noteId}: local-only folder")
+                                    serverNoteIds.remove(result.noteId)
+                                    result.etag?.let { etagUpdates[ETagCache.localOnlyKey(result.noteId)] = "$it\n$remoteFolder" }
+                                    continue
+                                }
+                                if (e2eeLayout && remoteFolder != null) discoveredFolders.add(remoteFolder)
                                 val localNote = storage.loadNote(remoteNote.id)
-
-                                // 🆕 v2.7.0 (Folders): Server-Pfad ist autoritativ.
-                                val remoteNoteFoldered = remoteNote.copy(
-                                    folderName = folderByNoteId[result.noteId]
-                                )
+                                val remoteNoteFoldered = remoteNote.copy(folderName = remoteFolder)
 
                                 when {
                                     localNote == null -> {
@@ -532,7 +564,7 @@ internal class NoteDownloader(
                                         storage.saveNote(
                                             localNote.copy(
                                                 syncStatus = SyncStatus.SYNCED,
-                                                folderName = folderByNoteId[result.noteId],
+                                                folderName = remoteFolder,
                                                 trashedAt = null
                                             )
                                         )
@@ -547,7 +579,7 @@ internal class NoteDownloader(
                                             ActivityLog.Src.REMOTE,
                                             id = result.noteId,
                                             title = localNote.title,
-                                            folder = folderByNoteId[result.noteId],
+                                            folder = remoteFolder,
                                             why = "self_heal_present_on_server"
                                         )
                                     }
@@ -661,7 +693,8 @@ internal class NoteDownloader(
 
             // 🆕 PHASE 2: BACKWARD-COMPATIBILITY - Download from Root (old structure v1.2.0)
             // ⚠️ ONLY for restore from server! Normal sync should NOT scan Root
-            if (includeRootFallback) {
+            // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout nie, dort gibt es keine Altnotizen aus v1.2.0.
+            if (includeRootFallback && !e2eeLayout) {
                 val rootUrl = serverUrl.trimEnd('/')
                 Logger.d(TAG, "🔍 Phase 2: Checking ROOT at: $rootUrl (v1.2.0 compat)")
 

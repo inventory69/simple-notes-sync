@@ -163,10 +163,13 @@ class ConnectionManager(private val context: Context, private val prefs: SharedP
      * Ergänzend heilen sich die Flags bei 404/409 vom Server (siehe Aufrufer).
      */
     private val dirsFingerprint: String
-        get() = listOf(
+        get() = listOfNotNull(
             prefs.getString(Constants.KEY_SERVER_URL, "").orEmpty(),
             prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME).orEmpty(),
-            CredentialStore.getUsername(context).orEmpty()
+            CredentialStore.getUsername(context).orEmpty(),
+            // 🆕 v2.27.0 (E2EE-Slice 3): sonst gälte <sf>-e2ee/ nach dem Umschalten als schon angelegt.
+            // Im Klartext-Layout fehlt das Element, der Fingerprint bleibt wie bisher.
+            "e2ee".takeIf { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) }
         ).joinToString("|")
 
     private fun dirEnsured(key: String): Boolean =

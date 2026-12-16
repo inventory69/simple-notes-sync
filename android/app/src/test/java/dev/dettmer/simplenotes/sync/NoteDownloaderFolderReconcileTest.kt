@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -12,6 +13,7 @@ import dev.dettmer.simplenotes.utils.Constants
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.Date
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -153,5 +156,60 @@ class NoteDownloaderFolderReconcileTest {
         val healed = storage.loadNote(noteId)!!
         assertEquals(SyncStatus.SYNCED, healed.syncStatus)
         assertEquals("Noltenius", healed.folderName)
+    }
+
+    // ── E2EE-Slice 3: flaches Layout, der Body ist autoritativ ──────────────────────────────
+
+    private fun flatWebDav(vararg entries: WebDavResource): WebDavClient = mockk(relaxed = true) {
+        every { listOrNull(match { it.endsWith("/notes-e2ee/") }) } returns entries.toList()
+    }
+
+    /** Ohne Body-Autorität fiele jede übersprungene Notiz in die Wurzel, ohne `updatedAt`-Bump. */
+    @Test fun `flat layout keeps the folder of a skipped note`() = runTest {
+        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        storage.saveNote(
+            Note(id = noteId, title = "T", content = "C", deviceId = "", syncStatus = SyncStatus.SYNCED, folderName = "Noltenius")
+        )
+        val webdav = flatWebDav(noteFile(noteId))
+
+        val result = downloader.downloadAll(webdav, serverUrl)
+
+        verify(exactly = 0) { webdav.get(any<String>()) }
+        assertEquals(0, result.folderReconciledCount)
+        assertEquals("Noltenius", storage.loadNote(noteId)!!.folderName)
+    }
+
+    @Test fun `flat layout takes the folder from the body and ignores subdirectories`() = runTest {
+        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        every { prefs.getInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, any()) } returns Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
+        val body = Note(id = noteId, title = "T", content = "C", deviceId = "", folderName = "Rezepte").toJson()
+        val webdav = flatWebDav(noteFile(noteId, etagValue = "\"1\""), folderDir("Alt"))
+        every { webdav.get(any<String>()) } answers { ByteArrayInputStream(body.toByteArray()) }
+
+        val result = downloader.downloadAll(webdav, serverUrl)
+
+        assertEquals(1, result.downloadedCount)
+        assertEquals("Rezepte", storage.loadNote(noteId)!!.folderName)
+        assertTrue(result.newFoldersDiscovered)
+        verify(exactly = 1) { webdav.listOrNull(any()) }
+        verify { webdav.get("$serverUrl/notes-e2ee/$noteId.json") }
+    }
+
+    /** Wie ein Verzeichnisname im Klartext-Layout. `..` läge nach dem Ausschalten außerhalb des Sync-Ordners. */
+    @Test fun `flat layout cleans the folder name from the body`() = runTest {
+        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        every { prefs.getInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, any()) } returns Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
+
+        for ((raw, expected) in listOf("" to null, ".." to null, " Rezepte " to "Rezepte", "a/b" to "ab")) {
+            storage.deleteNote(noteId)
+            storage.saveDeletionTracker(DeletionTracker())
+            val body = Note(id = noteId, title = "T", content = "C", deviceId = "", folderName = raw).toJson()
+            val webdav = flatWebDav(noteFile(noteId, etagValue = "\"1\""))
+            every { webdav.get(any<String>()) } answers { ByteArrayInputStream(body.toByteArray()) }
+
+            downloader.downloadAll(webdav, serverUrl)
+
+            assertEquals("'$raw'", expected, storage.loadNote(noteId)!!.folderName)
+        }
     }
 }

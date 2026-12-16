@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Email
@@ -133,6 +134,7 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
     val lifecycleOwner = LocalLifecycleOwner.current
     val fileLoggingEnabled by viewModel.debug.fileLoggingEnabled.collectAsState()
     val syncDebugLoggingEnabled by viewModel.debug.syncDebugLoggingEnabled.collectAsState()
+    val e2eeLayout by viewModel.debug.e2eeLayout.collectAsState()
 
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showDisableAfterExportDialog by remember { mutableStateOf(false) }
@@ -228,6 +230,23 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                             groupPosition = pos,
                             onClick = { showClearETagCacheDialog = true }
                         )
+                    }
+                ) + listOfNotNull<GroupRow>(
+                    // 🆕 v2.27.0 (E2EE-Slice 3): nur Debug-Builds, Text bewusst fest (kein Weblate), fällt mit Slice 4 weg.
+                    if (BuildConfig.DEBUG) {
+                        { pos ->
+                            SettingsSwitchCard(
+                                icon = Icons.Filled.Lock,
+                                title = "E2EE layout (plaintext)",
+                                subtitle = "Syncs flat into <folder>-e2ee/ without encryption and writes no marker. " +
+                                    "Other devices don't notice. Use a throwaway sync folder only.",
+                                checked = e2eeLayout,
+                                onCheckedChange = { viewModel.debug.setE2eeLayout(it) },
+                                groupPosition = pos
+                            )
+                        }
+                    } else {
+                        null
                     }
                 )
             )

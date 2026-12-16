@@ -99,7 +99,9 @@ internal class RelocatedNotes(
      */
     // ponytail: GETs nacheinander. Viele werden es nur, wenn zwei Geräte denselben großen Ordner bearbeiten.
     suspend fun reconcile(webdav: WebDavClient, serverUrl: String, missing: List<Note>): Map<String, Reconciled> {
-        if (missing.isEmpty()) return emptyMap()
+        // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout hat jede Notiz nur einen Platz. Fehlt sie dort, ist sie
+        // serverseitig gelöscht, nicht umgezogen, und wird hochgeladen wie bisher.
+        if (missing.isEmpty() || urlBuilder.e2eeLayout) return emptyMap()
         val copies = try {
             listCopies(webdav, serverUrl, missing.mapTo(mutableSetOf()) { it.id })
         } catch (e: IOException) {
@@ -167,6 +169,8 @@ internal class RelocatedNotes(
      * und gelöscht wird sie mit ihrer Notiz.
      */
     suspend fun tidy(webdav: WebDavClient, serverUrl: String, leftovers: List<ServerCopy>) {
+        // Eine Zweitkopie gibt es im E2EE-Layout nicht. Ein Rest wäre die einzige Datei der Notiz.
+        if (urlBuilder.e2eeLayout) return
         for ((noteId, copies) in leftovers.filter { it.etag != null }.groupBy { it.noteId }) {
             try {
                 tidy(webdav, serverUrl, storage.loadNote(noteId), noteId, copies)

@@ -24,9 +24,11 @@ import dev.dettmer.simplenotes.utils.SyncException
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -90,6 +92,26 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
         // � v1.3.1: Mutex um parallele Syncs zu verhindern
         private val syncMutex = Mutex()
+
+        /**
+         * 🆕 v2.27.0 (E2EE-Slice 3, Debug-Schalter): E2EE-Layout umschalten wie einen Ordnerwechsel mit „Notizen
+         * mitnehmen“. Caches leeren und alles PENDING, sonst hielte die Löscherkennung jede Notiz, die im anderen
+         * Layout fehlt, für gelöscht. Wartet einen laufenden Sync ab, ein neuer steigt solange aus (tryLock).
+         *
+         * Einmal begonnen läuft es zu Ende, auch wenn die Einstellungen geschlossen werden. Das Layout wechselt
+         * zuletzt: Nach einem Prozessende dazwischen gilt noch das alte, dort ist PENDING harmlos.
+         *
+         * @return Zahl der Notizen, die der nächste Sync hochlädt.
+         */
+        internal suspend fun switchE2eeLayout(prefs: SharedPreferences, storage: NotesStorage, enabled: Boolean): Int =
+            syncMutex.withLock {
+                withContext(NonCancellable) {
+                    val count = storage.resetAllSyncStatusToPending()
+                    clearServerCaches(prefs, storage)
+                    prefs.edit { putBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, enabled) }
+                    count
+                }
+            }
 
         /**
          * Darf [url] gelöscht werden? Nur wenn das PROPFIND das Verzeichnis geliefert hat und es
@@ -283,10 +305,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
      * Cached in Memory - nur einmal pro App-Session.
      */
 
-    /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
-    private fun markdownFeaturesEnabled(): Boolean =
-        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) ||
-            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+    /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. Im E2EE-Layout aus. */
+    private fun markdownFeaturesEnabled(): Boolean = urlBuilder.markdownExportEnabled || urlBuilder.markdownImportEnabled
 
     private fun ensureMarkdownDirectoryExists(webdav: WebDavClient, serverUrl: String) {
         if (connectionManager.markdownDirEnsured) return
@@ -811,7 +831,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // 🆕 IDs whose JSON was adopted at a tied timestamp (server edit wins) — these
                 // must be excluded from MD import so a divergent MD mirror cannot override JSON.
                 var adoptedFromDownloadIds: Set<String> = emptySet()
-                val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+                val mdExport = urlBuilder.markdownExportEnabled
                 try {
                     Logger.d(TAG, "⬆️ Uploading local notes...")
                     val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
@@ -977,7 +997,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // Auto-import Markdown files from server
                 var markdownImportedCount = 0
                 try {
-                    val markdownAutoImportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                    val markdownAutoImportEnabled = urlBuilder.markdownImportEnabled
                     if (markdownAutoImportEnabled) {
                         // 🆕 v1.10.0-P2: Cancel checkpoint before potentially long Markdown import
                         currentCoroutineContext().ensureActive()
@@ -1021,7 +1041,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         Logger.d(
                             TAG,
                             "⏭️ Markdown auto-import disabled " +
-                                "(KEY_MARKDOWN_EXPORT=$mdExport, KEY_MARKDOWN_AUTO_IMPORT=$mdImport)"
+                                "(KEY_MARKDOWN_EXPORT=$mdExport, KEY_MARKDOWN_AUTO_IMPORT=$mdImport, " +
+                                "e2eeLayout=${urlBuilder.e2eeLayout})"
                         )
                     }
                 } catch (e: Exception) {
@@ -1165,7 +1186,9 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 val local = localNotes[pd.id]
                 if (pd.isMove && local != null) {
                     // Wieder im alten Ordner (Undo, Zurückschieben): der alte Pfad ist der aktuelle.
-                    if (local.folderName == pd.folderName) {
+                    // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout ist er das immer, alter und neuer Pfad
+                    // sind dieselbe Datei. Das DELETE träfe die eben hochgeladene Fassung (Gefahr 5).
+                    if (local.folderName == pd.folderName || urlBuilder.e2eeLayout) {
                         done.add(pd)
                         return@forEach
                     }
@@ -1352,6 +1375,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         // 🆕 v2.20.0 (E2EE-Slice 1): vor dem ersten Request. Deckt auch manualMarkdownSync ab,
         // das zuerst hierher exportiert.
         if (isServerLocked()) throw SyncException(context.getString(R.string.sync_e2ee_blocked_short))
+        // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keinen MD-Spiegel.
+        if (urlBuilder.e2eeLayout) return 0
         return markdownSyncManager.exportAll(serverUrl, username, password, onProgress)
     }
 
@@ -1570,6 +1595,9 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
      * aber nur wenn beide leer sind. Nicht-leere Verzeichnisse bleiben unangetastet.
      */
     suspend fun deleteServerFolderIfEmpty(folderName: String): Boolean = withContext(Dispatchers.IO) {
+        // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keine Ordnerverzeichnisse. Die URL wäre die
+        // Wurzel `<sf>-e2ee/`, und nur der Marker darin verhinderte das DELETE.
+        if (urlBuilder.e2eeLayout) return@withContext true
         val webdav = connectionManager.getOrCreateClient() ?: return@withContext false
         val serverUrl = urlBuilder.getServerUrl() ?: return@withContext false
         var ok = true
@@ -1615,6 +1643,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
             }
 
             Logger.d(TAG, "🔄 Manual Markdown Sync START")
+            // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keinen MD-Spiegel, auch keinen Import.
+            if (urlBuilder.e2eeLayout) return@withContext ManualMarkdownSyncResult(exportedCount = 0, importedCount = 0)
 
             // Step 1: Export alle lokalen Notizen nach Markdown
             val exportedCount = exportAllNotesToMarkdown(

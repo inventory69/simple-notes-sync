@@ -82,7 +82,7 @@ internal class NoteUploader(
         onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> }
     ): UploadBatchResult {
         val localNotes = storage.loadAllNotes()
-        val markdownExportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+        val markdownExportEnabled = urlBuilder.markdownExportEnabled
         Logger.d(TAG, "📋 Markdown export enabled: $markdownExportEnabled") // 🔧 v2.2.1 (Issue #50)
 
         // 🆕 v2.8.0 (Local-Only Folders): Notizen in "nur lokal"-Ordnern nie hochladen.
@@ -147,7 +147,8 @@ internal class NoteUploader(
 
         // 🆕 v2.7.0 (Folders): benötigte Subdirectories einmalig anlegen (vor parallelem Upload).
         // WebDavClient.createDirectory toleriert 405 (existiert) und macht list()-Fallback bei 404.
-        val foldersToCreate = pendingNotes.mapNotNull { it.folderName }.distinct()
+        // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout keine, alles liegt in der Wurzel.
+        val foldersToCreate = pendingNotes.mapNotNull { urlBuilder.serverFolder(it.folderName) }.distinct()
         for (folder in foldersToCreate) {
             try {
                 webdav.createDirectory(urlBuilder.getNotesFolderUrl(serverUrl, folder))
@@ -227,7 +228,7 @@ internal class NoteUploader(
                 val foldersWithUploads: Set<String?> = successes
                     .filter { it.etag == null }
                     .mapNotNull { res -> pendingNotes.find { it.id == res.noteId } }
-                    .map { it.folderName }
+                    .map { urlBuilder.serverFolder(it.folderName) }
                     .toSet()
 
                 Logger.d(
@@ -484,12 +485,19 @@ internal class NoteUploader(
      *   die darf aus einer fehlenden ID geschlossen werden, dass die Datei serverseitig nicht existiert.
      *   Ein fehlgeschlagenes Listing darf niemals einen Upload blockieren.
      */
-    private data class ServerSnapshot(val folders: Map<String?, Map<String, String?>> = emptyMap()) {
+    private data class ServerSnapshot(
+        val folders: Map<String?, Map<String, String?>> = emptyMap(),
+        /** Ordner → Platz auf dem Server, im E2EE-Layout immer die Wurzel ([SyncUrlBuilder.serverFolder]). */
+        private val placeOf: (String?) -> String? = { it }
+    ) {
+        /** Der Platz der Notiz wurde erfolgreich gelistet. */
+        fun listed(note: Note) = placeOf(note.folderName) in folders
+
         /** Sicher bekannt, dass die Datei der Notiz an ihrem Platz auf dem Server fehlt. */
-        fun lacks(note: Note) = folders[note.folderName]?.containsKey(note.id) == false
+        fun lacks(note: Note) = folders[placeOf(note.folderName)]?.containsKey(note.id) == false
 
         /** ETag am Platz der Notiz. Um Kopien an anderen Plätzen kümmert sich [RelocatedNotes]. */
-        fun etagOf(note: Note) = folders[note.folderName]?.get(note.id)
+        fun etagOf(note: Note) = folders[placeOf(note.folderName)]?.get(note.id)
     }
 
     /**
@@ -510,9 +518,10 @@ internal class NoteUploader(
         serverUrl: String,
         pendingNotes: List<Note>
     ): ServerSnapshot {
+        // Nach Platz statt Ordnername: im E2EE-Layout ein PROPFIND für alle Ordner statt eines je Ordner.
         val foldersToCheck = pendingNotes
             .filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
-            .map { it.folderName }
+            .map { urlBuilder.serverFolder(it.folderName) }
             .toSet()
         if (foldersToCheck.isEmpty()) return ServerSnapshot()
 
@@ -530,7 +539,7 @@ internal class NoteUploader(
                 .associate { it.name.removeSuffix(".json") to it.etag }
         }
         Logger.d(TAG, "🔍 Pre-upload snapshot: ${listed.values.sumOf { it.size }} server file(s) in ${listed.size} folder(s)")
-        return ServerSnapshot(listed)
+        return ServerSnapshot(listed, urlBuilder::serverFolder)
     }
 
     /**
@@ -544,7 +553,7 @@ internal class NoteUploader(
         // geleert (clearServerCaches). Beides ist kein Konflikt.
         if (cachedETag.isNullOrBlank()) return false
         // Ordner nicht (erfolgreich) gelistet → kein Urteil.
-        if (note.folderName !in snapshot.folders) return false
+        if (!snapshot.listed(note)) return false
         // Datei serverseitig nicht vorhanden → es gibt nichts zu überschreiben.
         val serverETag = snapshot.etagOf(note) ?: return false
         // Formattolerant: PUT-Header und PROPFIND-getetag unterscheiden sich in W/ und Quotes.

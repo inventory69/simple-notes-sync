@@ -10,6 +10,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,7 @@ class SyncConflictResolver(
      *
      * Der Ordner wird aus der lokalen Notiz übernommen: Die Zuordnung ist eine Eigenschaft
      * des Ablageorts, keine des Inhalts — sie kommt aus dem Pfad, unter dem die Datei liegt,
-     * nicht aus der JSON. Ist die Notiz hier umgezogen, liegt die Server-Fassung noch an einem der
+     * nicht aus der JSON. Nur im E2EE-Layout steht sie im Body und kommt von dort. Ist die Notiz hier umgezogen, liegt die Server-Fassung noch an einem der
      * Plätze, die der Sync danach aufräumt ([PendingServerDeletions]).
      *
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
@@ -120,7 +121,10 @@ class SyncConflictResolver(
         } finally {
             if (webdavProvider == null) connectionManager.clearSession()
         }
-        remote?.let { it.copy(folderName = local.folderName) to inPlace }
+        remote?.let {
+            val folder = if (urlBuilder.e2eeLayout) it.folderName?.let(FolderNameValidator::sanitize) else local.folderName
+            it.copy(folderName = folder) to inPlace
+        }
     }
 
     /** `null` bei 404. */

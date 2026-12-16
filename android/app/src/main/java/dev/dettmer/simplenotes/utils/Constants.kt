@@ -129,6 +129,10 @@ object Constants {
     // Bewusst ohne `etag_`-Präfix: clearServerCaches() soll ihn nicht räumen.
     const val KEY_E2EE_BLOCKED_MARKER = "e2ee_blocked_marker"
 
+    // 🆕 v2.27.0 (E2EE-Slice 3): Debug-Schalter, schreibt Klartext ins E2EE-Layout (SyncUrlBuilder.e2eeLayout).
+    // Schalter nur in Debug-Builds sichtbar. Slice 4 ersetzt ihn durch den echten E2EE-Zustand.
+    const val KEY_DEBUG_E2EE_LAYOUT = "debug_e2ee_layout"
+
     // 🆕 v2.21.0: SHA-256 des Server-Zertifikats, dem der Nutzer im Verbindungstest vertraut hat
     // (`AB:CD:…`), ein Key je `host:port`. Öffentlicher Wert, deshalb nicht im CredentialStore.
     // Ohne `etag_`-Präfix.

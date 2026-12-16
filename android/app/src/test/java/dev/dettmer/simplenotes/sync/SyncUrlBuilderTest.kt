@@ -16,6 +16,7 @@ class SyncUrlBuilderTest {
     @Before fun setUp() {
         prefs = mockk {
             every { getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME) } returns "notes"
+            every { getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns false
         }
         builder = SyncUrlBuilder(prefs)
     }

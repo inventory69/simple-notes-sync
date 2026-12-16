@@ -14,6 +14,7 @@ import dev.dettmer.simplenotes.utils.Logger
  * - Markdown file URL: "etag_md_path_<noteId>" (Präfix `etag_md_`, damit `WebDavSyncService.clearServerCaches` ihn mitnimmt)
  * - Text des letzten gemeinsamen Stands: "content_hash_base_<noteId>" ([textHash]), gehört zum JSON-ETag
  * - Geprüfte Zweitkopien, die liegen bleiben: "etag_json_leftover_<noteId>" ([RelocatedNotes.tidy])
+ * - E2EE-Layout, Fassung in einem hier nur-lokalen Ordner: "etag_json_localonly_<noteId>" ([NoteDownloader])
  */
 class ETagCache(private val prefs: SharedPreferences) {
     companion object {
@@ -22,8 +23,12 @@ class ETagCache(private val prefs: SharedPreferences) {
         private const val PREFIX_MD = "etag_md_"
         private const val PREFIX_MD_PATH = "${PREFIX_MD}path_"
         private const val PREFIX_LEFTOVER = "${PREFIX_JSON}leftover_"
+        private const val PREFIX_LOCAL_ONLY = "${PREFIX_JSON}localonly_"
 
         fun jsonETagKey(noteId: String) = "$PREFIX_JSON$noteId"
+
+        /** Wert: ETag und Ordner aus dem Body, durch einen Zeilenumbruch getrennt ([getLocalOnly]). */
+        fun localOnlyKey(noteId: String) = "$PREFIX_LOCAL_ONLY$noteId"
 
         fun contentHashKey(noteId: String) = "content_hash_$noteId"
 
@@ -52,6 +57,13 @@ class ETagCache(private val prefs: SharedPreferences) {
     fun setLeftovers(noteId: String, etags: List<String>) = prefs.edit {
         if (etags.isEmpty()) remove("$PREFIX_LEFTOVER$noteId") else putString("$PREFIX_LEFTOVER$noteId", etags.joinToString("\n"))
     }
+
+    /**
+     * 🆕 v2.27.0 (E2EE-Slice 3): ETag und Ordner der Fassung, die zuletzt in einem hier nur-lokalen Ordner lag.
+     * Im E2EE-Layout steht der Ordner nur im Body, ohne diesen Eintrag kostete die Notiz jeden Sync ein GET.
+     */
+    fun getLocalOnly(noteId: String): Pair<String, String>? =
+        prefs.getString(localOnlyKey(noteId), null)?.split('\n', limit = 2)?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
 
     /**
      * Batch-updates E-Tags. Keys must include the full prefix (e.g. "etag_json_<id>").
