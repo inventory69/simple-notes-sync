@@ -789,4 +789,14 @@
     <string name="notes_list_widget_preview_content_2">Discuter de la feuille de route et des prochaines étapes</string>
     <string name="notes_list_widget_preview_title_3">Idées</string>
     <string name="notes_list_widget_preview_content_3">Nouveaux concepts de fonctionnalités pour le prochain sprint</string>
+    <string name="debug_calendar_experiment_section">Analyse de calendrier (expérimental)</string>
+    <string name="calendar_experiment_open">Tester les stratégies d\'analyse</string>
+    <string name="calendar_experiment_title">Tester l\'analyse de calendrier</string>
+    <string name="calendar_experiment_input_label">Texte d\'exemple</string>
+    <string name="calendar_experiment_strategy_section">Stratégie</string>
+    <string name="calendar_experiment_strategy_raw">Texte brut (référence)</string>
+    <string name="calendar_experiment_strategy_raw_subtitle">Le texte entier devient le titre, rien n\'est analysé.</string>
+    <string name="calendar_experiment_strategy_positional">Ordre fixe</string>
+    <string name="calendar_experiment_strategy_phone_regex">Regex téléphone + ordre</string>
+    <string name="calendar_experiment_strategy_phone_regex_subtitle">Comme ci-dessus, et un numéro de téléphone présent n\'importe où dans le texte est détecté et déplacé dans la description.</string>
 </resources>
