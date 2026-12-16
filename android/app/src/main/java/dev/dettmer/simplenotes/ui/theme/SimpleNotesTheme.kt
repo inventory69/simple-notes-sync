@@ -202,11 +202,15 @@ fun SimpleNotesTheme(
         LocalNewDesign provides newDesign,
         LocalUriHandler provides uriHandler
     ) {
+        // Ordinalzahlen statt der Enums: targetState geht in die Schlüssel aller rememberSaveable darunter ein, und
+        // Enums haben in jedem Prozess einen anderen hashCode. Nach einem Prozessende fände kein Screen seinen Zustand.
         Crossfade(
-            targetState = themeMode to colorTheme,
+            targetState = themeMode.ordinal to colorTheme.ordinal,
             animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
             label = "ThemeCrossfade"
-        ) { (mode, palette) ->
+        ) { (modeOrdinal, paletteOrdinal) ->
+            val mode = ThemeMode.entries[modeOrdinal]
+            val palette = ColorTheme.entries[paletteOrdinal]
             val context = LocalContext.current
             val dark = when (mode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
