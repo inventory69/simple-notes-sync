@@ -102,6 +102,9 @@ object Constants {
     const val DEFAULT_SYNC_FOLDER_NAME = "notes" // Backward compatible default
     const val MAX_SYNC_FOLDER_NAME_LENGTH = 50
 
+    // 🆕 v2.27.0: Ziel, für das der Sync-Status der Notizen gilt (SyncTarget)
+    const val KEY_SYNC_STATE_TARGET = "sync_state_target"
+
     // 🆕 v2.14.0: ETag der zuletzt gesehenen folders.json — erlaubt es dem FolderSyncManager,
     // den GET/PUT-Round-Trip zu überspringen.
     // Das Präfix `etag_json_` ist ABSICHTLICH: die Prefix-Filter in WebDavSyncService.clearServerCaches()

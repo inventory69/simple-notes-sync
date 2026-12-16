@@ -7,8 +7,10 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.SyncTargetDraft
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.sync.withTarget
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.FolderChangePrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.RemoteChangeKind
 import dev.dettmer.simplenotes.utils.Constants
@@ -31,10 +33,12 @@ import kotlinx.coroutines.withContext
  * Server-Screen: Adresse, Zugangsdaten, Sync-Ordner, Offline-Modus, Verbindungstest und das
  * Bestätigen eines Wechsels des Remote-Ziels (Server und/oder Ordner).
  *
- * Eingaben gehen sofort in die Prefs ([WebDavSyncService] liest sie dort), das Remote-Ziel gilt aber
- * erst nach [requestRemoteChangeDecision] und einer Entscheidung im Dialog als bestätigt.
+ * Eingaben gehen sofort in die Prefs ([WebDavSyncService] liest sie dort). Ein anderer Server oder Ordner
+ * samt Zugangsdaten bleibt dagegen Entwurf, bis der Nutzer im Dialog entscheidet
+ * ([requestRemoteChangeDecision]). Ein Sync im Hintergrund arbeitet solange mit dem alten Ziel weiter.
  * Verbindungstest und Status liegen in [ServerConnection].
  */
+@Suppress("TooManyFunctions") // ein Setter je Feld, dazu Entwurf und Bestätigung des Ziels
 class ServerSettings(
     private val ctx: SettingsContext,
     private val onOfflineModeChanged: () -> Unit
@@ -67,6 +71,9 @@ class ServerSettings(
     private val _password = MutableStateFlow(CredentialStore.getPassword(ctx.app).orEmpty())
     val password: StateFlow<String> = _password.asStateFlow()
 
+    /** Was im [CredentialStore] steht, wie `confirmed*` für das Ziel. */
+    private var storedCredentials = _username.value to _password.value
+
     /**
      * 🆕 v2.17.0: Der KeyStore konnte die Zugangsdaten nicht verschlüsseln, sie liegen im Klartext
      * in einer (backup-ausgeschlossenen) Datei. Treibt die dauerhafte Warnzeile im Server-Screen.
@@ -95,10 +102,9 @@ class ServerSettings(
     /**
      * Markdown-Ordner für die Anzeige, mit derselben Logik wie der Sync. Vorher selbst
      * zusammengesetzt: `dav//notes-md` bei Slash am Ende, `notes/notes-md` bei URL auf den Ordner.
-     * Der Ordnername kommt aus den Prefs, `_syncFolderName` löst nur die Neuberechnung aus.
      */
     val markdownFolderUrl: StateFlow<String> = combine(serverUrl, _syncFolderName) { url, _ ->
-        SyncUrlBuilder(prefs).getMarkdownUrl(url)
+        SyncUrlBuilder(prefs.withTarget(url, currentFolderName())).getMarkdownUrl(url)
     }.stateIn(ctx.scope, SharingStarted.Eagerly, SyncUrlBuilder(prefs).getMarkdownUrl(storedUrl))
 
     private val _showBatteryOptimizationDialog = MutableStateFlow(false)
@@ -112,12 +118,7 @@ class ServerSettings(
         _serverHost,
         _isHttps,
         confirmedServerUrl
-    ) { folder, confirmedFolder, host, https, confirmedServer ->
-        // Ohne je bestätigte Verbindung gibt es kein Remote-Notizset, von dem man wechseln könnte.
-        val folderChanged = confirmedServer.isNotEmpty() &&
-            folder.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME } != confirmedFolder
-        folderChanged || isServerReallyChanged(confirmedServer, fullUrl(https, host))
-    }.stateIn(ctx.scope, SharingStarted.Eagerly, false)
+    ) { _, _, _, _, _ -> isTargetChanged() }.stateIn(ctx.scope, SharingStarted.Eagerly, false)
 
     private val _folderChangePrompt = MutableStateFlow<FolderChangePrompt?>(null)
     val folderChangePrompt: StateFlow<FolderChangePrompt?> = _folderChangePrompt.asStateFlow()
@@ -149,26 +150,57 @@ class ServerSettings(
         }
     }
 
-    // 🔧 v1.7.0: Sofort in die Prefs (für WebDavSyncService), Wechsel-Erkennung erst beim Verlassen.
     fun updateServerHost(host: String) {
         _serverHost.value = host
-        prefs.edit { putString(Constants.KEY_SERVER_URL, currentFullServerUrl()) }
+        storeUnlessTargetChanged()
     }
 
     fun updateProtocol(useHttps: Boolean) {
         _isHttps.value = useHttps
-        prefs.edit { putString(Constants.KEY_SERVER_URL, currentFullServerUrl()) }
+        storeUnlessTargetChanged()
     }
 
     fun updateUsername(value: String) {
         _username.value = value
-        reportCredentialStorage(CredentialStore.setCredentials(ctx.app, value, _password.value))
+        storeUnlessTargetChanged()
     }
 
     fun updatePassword(value: String) {
         _password.value = value
-        reportCredentialStorage(CredentialStore.setCredentials(ctx.app, _username.value, value))
+        storeUnlessTargetChanged()
     }
+
+    /**
+     * 🔧 v2.27.0: Vorher galt ein neues Ziel ab dem ersten Tastendruck. Ein Sync vor der Bestätigung legte die
+     * Notizen, die dort fehlen, in den Papierkorb und löschte die schon getrashten endgültig.
+     */
+    private fun storeUnlessTargetChanged() {
+        if (!isTargetChanged()) store()
+    }
+
+    private fun isTargetChanged(): Boolean {
+        val confirmedServer = confirmedServerUrl.value
+        // Ohne je bestätigte Verbindung gibt es kein Remote-Notizset, von dem man wechseln könnte.
+        val folderChanged = confirmedServer.isNotEmpty() && currentFolderName() != confirmedSyncFolderName.value
+        return folderChanged || isServerReallyChanged(confirmedServer, currentFullServerUrl())
+    }
+
+    private fun store() {
+        val url = currentFullServerUrl()
+        val folder = currentFolderName()
+        prefs.edit {
+            if (url != prefs.getString(Constants.KEY_SERVER_URL, "")) putString(Constants.KEY_SERVER_URL, url)
+            if (folder != readSyncFolderName()) putString(Constants.KEY_SYNC_FOLDER_NAME, folder)
+        }
+        val credentials = _username.value to _password.value
+        if (credentials != storedCredentials) {
+            storedCredentials = credentials
+            reportCredentialStorage(CredentialStore.setCredentials(ctx.app, credentials.first, credentials.second))
+        }
+    }
+
+    /** Für Zugriffe auf das Ziel, das gerade im Formular steht: Verbindungstest und Wechsel. */
+    fun draft() = SyncTargetDraft(currentFullServerUrl(), currentFolderName(), _username.value, _password.value)
 
     /**
      * 🆕 v2.17.0: Klartext-Downgrade sichtbar machen. Der Nutzer tippt in diesem Moment gerade im
@@ -183,7 +215,7 @@ class ServerSettings(
     fun updateSyncFolderName(name: String) {
         val sanitized = name.replace(Regex("[^a-zA-Z0-9_-]"), "").take(Constants.MAX_SYNC_FOLDER_NAME_LENGTH)
         _syncFolderName.value = sanitized
-        prefs.edit { putString(Constants.KEY_SYNC_FOLDER_NAME, sanitized.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }) }
+        storeUnlessTargetChanged()
     }
 
     /**
@@ -192,7 +224,7 @@ class ServerSettings(
      * bei "Nicht mitnehmen" verloren gehen) und öffnet den Bestätigungsdialog.
      */
     fun requestRemoteChangeDecision() {
-        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newFolder = currentFolderName()
         val folderChanged = newFolder != confirmedSyncFolderName.value
         val serverChanged = isServerReallyChanged(confirmedServerUrl.value, currentFullServerUrl())
         val kind = when {
@@ -213,18 +245,14 @@ class ServerSettings(
         }
     }
 
-    /** "Notizen mitnehmen": Merge über resetAllSyncStatusToPending(). */
+    /** "Notizen mitnehmen": nur das Ziel eintragen, der nächste Sync gleicht die Notizen damit ab. */
     fun onFolderChangeConfirmedMigrate() {
-        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
-        val newServerUrl = currentFullServerUrl()
         val kind = _folderChangePrompt.value?.kind ?: RemoteChangeKind.FOLDER
         _folderChangeInProgress.value = true
         ctx.scope.launch {
             try {
-                WebDavSyncService.clearServerCaches(prefs, notesStorage)
-                val count = notesStorage.resetAllSyncStatusToPending()
-                confirmedSyncFolderName.value = newFolder
-                confirmedServerUrl.value = newServerUrl
+                WebDavSyncService.withSyncPaused { confirmTarget() }
+                val count = notesStorage.loadAllNotes().count { it.syncStatus != SyncStatus.LOCAL_ONLY }
                 val messageRes = when (kind) {
                     RemoteChangeKind.FOLDER -> R.string.toast_folder_migrated
                     else -> R.string.toast_server_changed_sync_reset
@@ -245,8 +273,6 @@ class ServerSettings(
      * Restore feuert: sonst sah man kurz eine leere Liste.
      */
     fun onFolderChangeConfirmedSwitch() {
-        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
-        val newServerUrl = currentFullServerUrl()
         val kind = _folderChangePrompt.value?.kind ?: RemoteChangeKind.FOLDER
 
         if (_offlineMode.value) {
@@ -260,20 +286,21 @@ class ServerSettings(
         _folderChangeInProgress.value = true
         ctx.scope.launch {
             try {
-                val syncService = WebDavSyncService(ctx.app)
+                val syncService = WebDavSyncService(ctx.app, draft = draft())
                 val reachable = withContext(ioDispatcher) { syncService.isServerReachable(userAction = true) }
                 if (!reachable) {
                     revertRemoteTargetToConfirmed()
                     ctx.toast(ctx.string(R.string.snackbar_server_unreachable))
                     return@launch
                 }
-                val result = withContext(ioDispatcher) { syncService.restoreFromServer(RestoreMode.REPLACE, emptyIsSuccess = true) }
+                val result = withContext(ioDispatcher) {
+                    syncService.restoreFromServer(RestoreMode.REPLACE, emptyIsSuccess = true, beforeDelete = ::confirmTarget)
+                }
                 if (result.isSuccess) {
-                    confirmedSyncFolderName.value = newFolder
-                    confirmedServerUrl.value = newServerUrl
                     val messageRes = if (kind == RemoteChangeKind.FOLDER) R.string.toast_folder_switched else R.string.toast_server_switched
                     ctx.toast(ctx.string(messageRes, result.restoredCount))
                 } else {
+                    // Nach beforeDelete ist das neue Ziel bestätigt und bleibt es, der nächste Sync holt den Rest.
                     revertRemoteTargetToConfirmed()
                     ctx.toast(ctx.string(R.string.toast_error, result.errorMessage.orEmpty()))
                 }
@@ -281,6 +308,12 @@ class ServerSettings(
                 finishFolderChange()
             }
         }
+    }
+
+    private fun confirmTarget() {
+        store()
+        confirmedSyncFolderName.value = currentFolderName()
+        confirmedServerUrl.value = currentFullServerUrl()
     }
 
     /** Abbrechen: Ordner + Server auf bestätigte Werte zurücksetzen, auf dem Screen bleiben. */
@@ -296,15 +329,14 @@ class ServerSettings(
     }
 
     private fun revertRemoteTargetToConfirmed() {
-        // updateSyncFolderName/updateServerHost persistieren bei jedem Tastendruck: zurück auch dort.
-        val confirmedFolder = confirmedSyncFolderName.value
-        _syncFolderName.value = confirmedFolder
-        prefs.edit { putString(Constants.KEY_SYNC_FOLDER_NAME, confirmedFolder) }
-
+        _syncFolderName.value = confirmedSyncFolderName.value
         val confirmedUrl = confirmedServerUrl.value
         _isHttps.value = confirmedUrl.startsWith("https://")
         _serverHost.value = extractHostFromUrl(confirmedUrl)
-        prefs.edit { putString(Constants.KEY_SERVER_URL, confirmedUrl) }
+        _username.value = storedCredentials.first
+        _password.value = storedCredentials.second
+        // Ein zwischendurch geleertes Adressfeld steht schon in den Prefs, es zählt nicht als Wechsel.
+        store()
     }
 
     /** v1.9.0: Nach einem Restore mit App-Einstellungen alles aus den Prefs neu lesen. */
@@ -314,6 +346,7 @@ class ServerSettings(
         _serverHost.value = extractHostFromUrl(url)
         _username.value = CredentialStore.getUsername(ctx.app).orEmpty()
         _password.value = CredentialStore.getPassword(ctx.app).orEmpty()
+        storedCredentials = _username.value to _password.value
         // 🆕 v2.17.0: Auch beim Restore kann der KeyStore scheitern: Warnzeile + Snackbar.
         reportCredentialStorage(!CredentialStore.isStoredUnencrypted(ctx.app))
         confirmedServerUrl.value = url
@@ -324,6 +357,8 @@ class ServerSettings(
 
     /** Adresse aus dem aktuellen (noch unbestätigten) Protokoll und Host, ohne Umweg über [serverUrl]. */
     fun currentFullServerUrl(): String = fullUrl(_isHttps.value, _serverHost.value)
+
+    private fun currentFolderName(): String = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
 
     private fun hasExistingServerConfig(): Boolean {
         val url = prefs.getString(Constants.KEY_SERVER_URL, null)

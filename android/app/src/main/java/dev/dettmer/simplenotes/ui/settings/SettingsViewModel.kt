@@ -43,7 +43,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val ctx = SettingsContext(application, viewModelScope, prefs, _showSnackbar, _events)
 
     val server: ServerSettings = ServerSettings(ctx) { connection.checkServerStatus() }
-    val connection: ServerConnection = ServerConnection(ctx, server::currentFullServerUrl) { server.offlineMode.value }
+    val connection: ServerConnection = ServerConnection(ctx, server::draft) { server.offlineMode.value }
     val sync = SyncSettings(ctx)
     val markdown = MarkdownSettings(ctx) { server.offlineMode.value }
     val backup = BackupSettings(ctx, onSettingsRestored = ::reloadFromPrefs)

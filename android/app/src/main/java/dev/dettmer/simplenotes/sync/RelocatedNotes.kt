@@ -211,7 +211,7 @@ internal class RelocatedNotes(
     }
 
     /** Neueste Kopie je ID, wie beim Download. */
-    private fun listCopies(webdav: WebDavClient, serverUrl: String, ids: Set<String>): Map<String, ServerCopy> {
+    fun listCopies(webdav: WebDavClient, serverUrl: String, ids: Set<String>): Map<String, ServerCopy> {
         val baseUrl = urlBuilder.getNotesUrl(serverUrl)
         val tree = if (connectionManager.deepPropfindRefused) {
             null

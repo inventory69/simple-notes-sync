@@ -30,7 +30,12 @@ import okhttp3.OkHttpClient
  * - Session caching (one client per sync operation)
  * - Session cleanup (close client + reset caches)
  */
-class ConnectionManager(private val context: Context, private val prefs: SharedPreferences) {
+class ConnectionManager(
+    private val context: Context,
+    private val prefs: SharedPreferences,
+    // 🆕 v2.27.0: noch nicht bestätigtes Ziel, seine Zugangsdaten stehen noch nicht im CredentialStore
+    private val draft: SyncTargetDraft? = null
+) {
     companion object {
         private const val TAG = "ConnectionManager"
         private const val FALLBACK_TIMEOUT_MS = 8000L
@@ -274,8 +279,8 @@ class ConnectionManager(private val context: Context, private val prefs: SharedP
      * v2.14.0: Eigener Client statt WebDavClient; Basic + Digest via okhttp-digest.
      */
     private fun createClient(): WebDavClient? {
-        val username = CredentialStore.getUsername(context) ?: return null
-        val password = CredentialStore.getPassword(context) ?: return null
+        val username = (if (draft != null) draft.username.ifEmpty { null } else CredentialStore.getUsername(context)) ?: return null
+        val password = (if (draft != null) draft.password else CredentialStore.getPassword(context)) ?: return null
 
         Logger.d(TAG, "🔧 Creating WebDavClient")
 

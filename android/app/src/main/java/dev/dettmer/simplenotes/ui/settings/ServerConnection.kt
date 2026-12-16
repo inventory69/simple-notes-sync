@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.ui.settings
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.sync.SyncExceptionMapper
+import dev.dettmer.simplenotes.sync.SyncTargetDraft
 import dev.dettmer.simplenotes.sync.TrustedCertificate
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.CertificatePrompt
@@ -22,12 +23,12 @@ import okhttp3.Request
  * Verbindung zum konfigurierten Server: Status-Anzeige, Verbindungstest samt Zertifikats-Pin,
  * „Jetzt synchronisieren" und der Verbindungs-Timeout.
  *
- * Adresse und Offline-Modus gehören [ServerSettings]; diese Klasse liest sie über [serverUrl]
+ * Adresse und Offline-Modus gehören [ServerSettings]; diese Klasse liest sie über [draft]
  * und [isOffline] im Moment des Aufrufs.
  */
 class ServerConnection(
     private val ctx: SettingsContext,
-    private val serverUrl: () -> String,
+    private val draft: () -> SyncTargetDraft,
     private val isOffline: () -> Boolean
 ) {
     private val prefs = ctx.prefs
@@ -58,7 +59,7 @@ class ServerConnection(
         ctx.scope.launch {
             _serverStatus.value = ServerStatus.Checking
             try {
-                val result = WebDavSyncService(ctx.app).testConnection()
+                val result = WebDavSyncService(ctx.app, draft = draft()).testConnection()
                 _serverStatus.value = when {
                     result.isSuccess -> ServerStatus.Reachable
                     result.untrustedCertificate != null -> ServerStatus.CertificateProblem
@@ -102,7 +103,7 @@ class ServerConnection(
             _serverStatus.value = ServerStatus.OfflineMode
             return
         }
-        val url = serverUrl()
+        val url = draft().serverUrl
         if (url.isEmpty()) {
             _serverStatus.value = ServerStatus.NotConfigured
             return

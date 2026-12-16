@@ -401,60 +401,62 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
             // v1.9.0: Optionally restore all app settings if present
             if (restoreServerSettings && backupData.appSettings != null) {
                 val s = backupData.appSettings
-                val targetBefore = syncTarget()
-                prefs.edit {
-                    // Server connection
-                    s.serverUrl?.let { putString(Constants.KEY_SERVER_URL, it) }
-                    s.username?.let { username ->
-                        val password = s.password.orEmpty()
-                        // 🆕 v2.17.0: Beim Restore kann derselbe Klartext-Downgrade auftreten wie
-                        // bei der Eingabe im Server-Screen. Sichtbar wird er über
-                        // SettingsViewModel.reloadServerSettingsFromPrefs() — Warnzeile + Snackbar.
-                        if (!CredentialStore.setCredentials(context, username, password)) {
-                            Logger.w(TAG, "⚠️ Restored credentials could not be encrypted — fallback prefs")
+                WebDavSyncService.withSyncPaused {
+                    val targetBefore = syncTarget()
+                    prefs.edit {
+                        // Server connection
+                        s.serverUrl?.let { putString(Constants.KEY_SERVER_URL, it) }
+                        s.username?.let { username ->
+                            val password = s.password.orEmpty()
+                            // 🆕 v2.17.0: Beim Restore kann derselbe Klartext-Downgrade auftreten wie
+                            // bei der Eingabe im Server-Screen. Sichtbar wird er über
+                            // SettingsViewModel.reloadServerSettingsFromPrefs() — Warnzeile + Snackbar.
+                            if (!CredentialStore.setCredentials(context, username, password)) {
+                                Logger.w(TAG, "⚠️ Restored credentials could not be encrypted — fallback prefs")
+                            }
                         }
+                        s.syncFolder?.let { putString(Constants.KEY_SYNC_FOLDER_NAME, it) }
+                        s.connectionTimeoutSeconds?.let { putInt(Constants.KEY_CONNECTION_TIMEOUT_SECONDS, it) }
+                        s.maxParallelConnections?.let { putInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, it) }
+                        // Sync behaviour
+                        s.offlineMode?.let { putBoolean(Constants.KEY_OFFLINE_MODE, it) }
+                        s.wifiOnlySync?.let { putBoolean(Constants.KEY_WIFI_ONLY_SYNC, it) }
+                        s.markdownExport?.let { putBoolean(Constants.KEY_MARKDOWN_EXPORT, it) }
+                        s.markdownAutoImport?.let { putBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, it) }
+                        s.alwaysCheckServer?.let { putBoolean(Constants.KEY_ALWAYS_CHECK_SERVER, it) }
+                        s.alwaysDeleteFromServer?.let { putBoolean(Constants.KEY_ALWAYS_DELETE_FROM_SERVER, it) }
+                        // Sync triggers
+                        s.syncTriggerOnSave?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_ON_SAVE, it) }
+                        s.syncTriggerOnResume?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_ON_RESUME, it) }
+                        s.syncTriggerWifiConnect?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_WIFI_CONNECT, it) }
+                        s.syncTriggerPeriodic?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_PERIODIC, it) }
+                        s.syncTriggerBoot?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_BOOT, it) }
+                        s.syncIntervalMinutes?.let { putLong(Constants.PREF_SYNC_INTERVAL_MINUTES, it) }
+                        // Display
+                        s.displayMode?.let { putString(Constants.KEY_DISPLAY_MODE, it) }
+                        s.themeMode?.let { putString("theme_mode", it) }
+                        s.colorTheme?.let { putString("color_theme", it) }
+                        s.customAppTitle?.let { putString(Constants.KEY_CUSTOM_APP_TITLE, it) }
+                        // Notes behaviour
+                        s.autosaveEnabled?.let { putBoolean(Constants.KEY_AUTOSAVE_ENABLED, it) }
+                        s.sortOption?.let { putString(Constants.KEY_SORT_OPTION, it) }
+                        s.sortDirection?.let { putString(Constants.KEY_SORT_DIRECTION, it) }
+                        // Notifications
+                        s.notificationsEnabled?.let { putBoolean(Constants.KEY_NOTIFICATIONS_ENABLED, it) }
+                        s.notificationsErrorsOnly?.let { putBoolean(Constants.KEY_NOTIFICATIONS_ERRORS_ONLY, it) }
+                        s.notificationsServerWarning?.let { putBoolean(Constants.KEY_NOTIFICATIONS_SERVER_WARNING, it) }
+                        // Grid column control
+                        s.gridAdaptiveScaling?.let { putBoolean(Constants.KEY_GRID_ADAPTIVE_SCALING, it) }
+                        s.gridManualColumns?.let { putInt(Constants.KEY_GRID_MANUAL_COLUMNS, it) }
                     }
-                    s.syncFolder?.let { putString(Constants.KEY_SYNC_FOLDER_NAME, it) }
-                    s.connectionTimeoutSeconds?.let { putInt(Constants.KEY_CONNECTION_TIMEOUT_SECONDS, it) }
-                    s.maxParallelConnections?.let { putInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, it) }
-                    // Sync behaviour
-                    s.offlineMode?.let { putBoolean(Constants.KEY_OFFLINE_MODE, it) }
-                    s.wifiOnlySync?.let { putBoolean(Constants.KEY_WIFI_ONLY_SYNC, it) }
-                    s.markdownExport?.let { putBoolean(Constants.KEY_MARKDOWN_EXPORT, it) }
-                    s.markdownAutoImport?.let { putBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, it) }
-                    s.alwaysCheckServer?.let { putBoolean(Constants.KEY_ALWAYS_CHECK_SERVER, it) }
-                    s.alwaysDeleteFromServer?.let { putBoolean(Constants.KEY_ALWAYS_DELETE_FROM_SERVER, it) }
-                    // Sync triggers
-                    s.syncTriggerOnSave?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_ON_SAVE, it) }
-                    s.syncTriggerOnResume?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_ON_RESUME, it) }
-                    s.syncTriggerWifiConnect?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_WIFI_CONNECT, it) }
-                    s.syncTriggerPeriodic?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_PERIODIC, it) }
-                    s.syncTriggerBoot?.let { putBoolean(Constants.KEY_SYNC_TRIGGER_BOOT, it) }
-                    s.syncIntervalMinutes?.let { putLong(Constants.PREF_SYNC_INTERVAL_MINUTES, it) }
-                    // Display
-                    s.displayMode?.let { putString(Constants.KEY_DISPLAY_MODE, it) }
-                    s.themeMode?.let { putString("theme_mode", it) }
-                    s.colorTheme?.let { putString("color_theme", it) }
-                    s.customAppTitle?.let { putString(Constants.KEY_CUSTOM_APP_TITLE, it) }
-                    // Notes behaviour
-                    s.autosaveEnabled?.let { putBoolean(Constants.KEY_AUTOSAVE_ENABLED, it) }
-                    s.sortOption?.let { putString(Constants.KEY_SORT_OPTION, it) }
-                    s.sortDirection?.let { putString(Constants.KEY_SORT_DIRECTION, it) }
-                    // Notifications
-                    s.notificationsEnabled?.let { putBoolean(Constants.KEY_NOTIFICATIONS_ENABLED, it) }
-                    s.notificationsErrorsOnly?.let { putBoolean(Constants.KEY_NOTIFICATIONS_ERRORS_ONLY, it) }
-                    s.notificationsServerWarning?.let { putBoolean(Constants.KEY_NOTIFICATIONS_SERVER_WARNING, it) }
-                    // Grid column control
-                    s.gridAdaptiveScaling?.let { putBoolean(Constants.KEY_GRID_ADAPTIVE_SCALING, it) }
-                    s.gridManualColumns?.let { putInt(Constants.KEY_GRID_MANUAL_COLUMNS, it) }
-                }
-                Logger.d(TAG, "✅ App settings restored from backup")
-                // Anderes Ziel als bisher: ETags, Hashes, Sync-Zeit und Löschtracker gehören zum alten. Stehen
-                // gelassen übersprang der Upload Notizen per Hash, Löschungen des alten Ziels liefen gegen das
-                // neue, und ohne ETags hielt die alte Sync-Zeit Server-Fassungen für längst bekannt.
-                if (syncTarget() != targetBefore) {
-                    WebDavSyncService.clearServerCaches(prefs, storage)
-                    Logger.d(TAG, "🧹 Sync target changed by restore, server caches cleared")
+                    Logger.d(TAG, "✅ App settings restored from backup")
+                    // Anderes Ziel als bisher: ETags, Hashes, Sync-Zeit und Löschtracker gehören zum alten. Stehen
+                    // gelassen übersprang der Upload Notizen per Hash, Löschungen des alten Ziels liefen gegen das
+                    // neue, und ohne ETags hielt die alte Sync-Zeit Server-Fassungen für längst bekannt.
+                    if (syncTarget() != targetBefore) {
+                        WebDavSyncService.clearServerCaches(prefs, storage)
+                        Logger.d(TAG, "🧹 Sync target changed by restore, server caches cleared")
+                    }
                 }
             }
 

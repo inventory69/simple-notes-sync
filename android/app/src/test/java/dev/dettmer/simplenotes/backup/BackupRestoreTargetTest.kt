@@ -69,4 +69,23 @@ class BackupRestoreTargetTest {
         assertEquals("\"e1\"", h.prefs.getString("etag_json_a", null))
         assertEquals(1L, h.prefs.getLong(Constants.KEY_LAST_SYNC, 0L))
     }
+
+    // Die lokalen Notizen liegen auf dem alten Ziel. Auf dem neuen fehlen sie, gelöscht sind sie deshalb nicht.
+    @Test fun `notes of the old target are uploaded after restoring settings for another one`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val backup = BackupManager(h.context, dispatcher)
+        backupWithSettings(backup)
+        h.prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "anderer").apply()
+        val mine = Note(title = "Nur hier", content = "y", deviceId = "test")
+        h.storage.saveNote(mine)
+        assertTrue(h.service(dispatcher).syncNotes(trigger = null).isSuccess)
+        val foreign = Note(title = "Fremd", content = "z", deviceId = "other", syncStatus = SyncStatus.SYNCED)
+        h.dav.putFile("/notes/${foreign.id}.json", foreign.toJson())
+
+        assertTrue(backup.restoreBackup(uri, RestoreMode.MERGE, restoreServerSettings = true).success)
+        assertTrue(h.service(dispatcher).syncNotes(trigger = null).isSuccess)
+
+        assertNull(h.storage.loadNote(mine.id)!!.trashedAt)
+        assertTrue(h.dav.exists("/notes/${mine.id}.json"))
+    }
 }

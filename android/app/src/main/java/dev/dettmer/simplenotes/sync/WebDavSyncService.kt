@@ -8,12 +8,14 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
+import dev.dettmer.simplenotes.sync.webdav.etagsMatch
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -65,7 +67,12 @@ data class MarkdownRetryResult(
 
 // Abbau: TECH_DEBT_ROADMAP.md Slice 4
 @Suppress("LargeClass", "TooManyFunctions") // Functions extracted into NoteUploader/NoteDownloader/MarkdownSyncManager (v2.0.0)
-class WebDavSyncService(private val context: Context, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class WebDavSyncService(
+    private val context: Context,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    // 🆕 v2.27.0: Ziel aus den Server-Einstellungen, das noch nicht bestätigt ist (Verbindungstest, Wechsel)
+    draft: SyncTargetDraft? = null
+) {
     /**
      * 🆕 v2.16.0: Wie viele **Notizen** auf eine Konfliktentscheidung warten.
      *
@@ -92,6 +99,13 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
         // � v1.3.1: Mutex um parallele Syncs zu verhindern
         private val syncMutex = Mutex()
+
+        /**
+         * 🆕 v2.27.0: Für jede Änderung an Server, Ordner oder Benutzer. Wartet einen laufenden Sync ab, ein neuer
+         * steigt solange aus. Der Sync liest das Ziel mehrfach: Wechselt es mittendrin, landet der Upload noch im
+         * alten Ordner, und die Löscherkennung listet schon den neuen.
+         */
+        internal suspend fun <T> withSyncPaused(block: suspend () -> T): T = syncMutex.withLock { block() }
 
         /**
          * 🆕 v2.27.0 (E2EE-Slice 3, Debug-Schalter): E2EE-Layout umschalten wie einen Ordnerwechsel mit „Notizen
@@ -143,10 +157,13 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
          * - content_hash_* (JSON- und Markdown-Content-Hashes)
          * - lastSyncTimestamp + lastSuccessfulSync (damit hasUnsyncedChanges() korrekt funktioniert)
          * - DeletionTracker (alte Lösch-Historie ist für den neuen Server irrelevant)
+         *
+         * @param keepBaseOf 🆕 v2.27.0: Notizen, die ETag und Textstand behalten, siehe [adoptNewTarget].
          */
-        fun clearServerCaches(prefs: SharedPreferences, storage: NotesStorage) {
+        fun clearServerCaches(prefs: SharedPreferences, storage: NotesStorage, keepBaseOf: Set<String> = emptySet()) {
+            val keep = keepBaseOf.flatMapTo(mutableSetOf()) { listOf(ETagCache.jsonETagKey(it), ETagCache.baseHashKey(it)) }
             prefs.edit {
-                prefs.all.keys.filter {
+                (prefs.all.keys - keep).filter {
                     it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
                 }.forEach { key -> remove(key) }
                 remove(Constants.KEY_LAST_SYNC)
@@ -159,12 +176,13 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
     private val storage: NotesStorage
     private val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        .let { if (draft == null) it else it.withTarget(draft.serverUrl, draft.folderName) }
     private val gateChecker = SyncGateChecker(context, prefs, ioDispatcher)
     private val eTagCache = ETagCache(prefs)
     private val timestampManager = SyncTimestampManager(prefs)
     private val exceptionMapper = SyncExceptionMapper(context)
     private val urlBuilder = SyncUrlBuilder(prefs)
-    private val connectionManager = ConnectionManager(context, prefs)
+    private val connectionManager = ConnectionManager(context, prefs, draft)
 
     /** 🆕 v1.9.0: Configured sync folder name (loaded at sync start). */
     private var activeSyncFolderName: String = Constants.DEFAULT_SYNC_FOLDER_NAME
@@ -405,6 +423,32 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
     }
 
     /**
+     * 🆕 v2.27.0: Der Sync-Status stammt von einem anderen Ziel: in den Einstellungen gewechselt oder ein Backup
+     * mit anderem Server eingespielt. Danach gilt er für dieses, und der Sync läuft normal weiter.
+     *
+     * Was hier fehlt, wird hochgeladen, statt als gelöscht zu gelten. Was hier schon liegt, vergleicht der Download:
+     * Die neuere Fassung gewinnt. Alles pauschal hochzuladen überschriebe Änderungen anderer Geräte, schon wenn
+     * derselbe Server nur eine neue Adresse bekommt.
+     *
+     * Passt der ETag noch, ist es dieselbe Datei und der Download fällt weg. Behalten wird er auch bei einer hier
+     * geänderten Notiz: Liegt auf dem neuen Ziel eine andere Fassung, gibt das einen Konflikt, statt sie blind zu
+     * überschreiben.
+     *
+     * Scheitert das Listing, scheitert der Sync, und der nächste gleicht erneut ab.
+     */
+    private suspend fun adoptNewTarget(webdav: WebDavClient, serverUrl: String) {
+        val notes = storage.loadAllNotes(forceReload = true).associateBy { it.id }
+        // Nur-lokale Ordner überspringt auch der Download, dort zählt eine Notiz nicht als vorhanden.
+        val present = relocatedNotes.listCopies(webdav, serverUrl, notes.keys).filterValues { !folderStore.isLocalOnly(it.folder) }
+        val keepBaseOf = present.filter { (id, copy) ->
+            notes.getValue(id).syncStatus.holdsLocalEdit || etagsMatch(copy.etag, eTagCache.getJsonETag(id))
+        }
+        clearServerCaches(prefs, storage, keepBaseOf.keys)
+        val count = storage.resetAllSyncStatusToPending(except = present.keys)
+        Logger.i(TAG, "🔀 Sync target changed: ${present.size} notes already there, $count queued for upload")
+    }
+
+    /**
      * Prüft ob lokale Änderungen seit letztem Sync vorhanden sind (v1.1.2)
      * Performance-Optimierung: Vermeidet unnötige Sync-Operationen
      *
@@ -429,6 +473,12 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
             // sich die Sperre bei „Server immer prüfen = aus" ohne lokale Änderung nie auf.
             if (isE2eeBlocked()) {
                 Logger.d(TAG, "🔒 Sync paused by encryption marker - re-checking: true")
+                return@withContext true
+            }
+
+            // 🆕 v2.27.0: Das neue Ziel kennt die Notizen noch nicht
+            if (SyncTarget.hasChanged(context, prefs)) {
+                Logger.d(TAG, "🔀 Sync target changed - has changes: true")
                 return@withContext true
             }
 
@@ -804,7 +854,12 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 Logger.d(TAG, "📍 Step 3: Checking server directory")
                 // ⚡ v1.3.1: Verwende gecachte Directory-Checks
                 val notesUrl = urlBuilder.getNotesUrl(serverUrl)
-                if (ensureNotesDirectoryExists(webdav, notesUrl)) resetAfterFolderRecreated()
+                if (ensureNotesDirectoryExists(webdav, notesUrl)) {
+                    resetAfterFolderRecreated()
+                } else if (SyncTarget.hasChanged(context, prefs)) {
+                    adoptNewTarget(webdav, serverUrl)
+                }
+                SyncTarget.remember(context, prefs)
 
                 // Ensure notes-md/ directory exists (for Markdown export).
                 // 🆕 v2.14.0: nur wenn ein MD-Feature aktiv ist — alle nachgelagerten MD-Pfade
@@ -1414,16 +1469,26 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
     /**
      * Restore all notes from server with different modes (v1.3.0)
      * @param mode RestoreMode (REPLACE, MERGE, or OVERWRITE_DUPLICATES)
+     * @param beforeDelete 🆕 v2.27.0: läuft, wenn alle Prüfungen bestanden sind, unmittelbar vor dem Löschen. Der
+     *   Wechsel des Ziels trägt es hier ein: Vorher gälte es auch nach einem Abbruch, danach füllte ein Sync den
+     *   leeren Speicher wieder aus dem alten.
      * @return RestoreResult with count of restored notes
      */
-    // Abbau: TECH_DEBT_ROADMAP.md Slice 4
-    @Suppress("CyclomaticComplexMethod", "LongMethod")
     suspend fun restoreFromServer(
         mode: dev.dettmer.simplenotes.backup.RestoreMode = dev.dettmer.simplenotes.backup.RestoreMode.REPLACE,
         // 🆕 v2.11.0: Ordnerwechsel-Dialog ("Nicht mitnehmen") — ein legitim leerer
         // neuer Ordner ist kein Fehler. Default false lässt den Backup-Restore-Aufrufer
         // (echte "keine Notizen auf Server" Situation) unverändert.
-        emptyIsSuccess: Boolean = false
+        emptyIsSuccess: Boolean = false,
+        beforeDelete: () -> Unit = {}
+    ): RestoreResult = withSyncPaused { restoreFromServerPaused(mode, emptyIsSuccess, beforeDelete) }
+
+    // Abbau: TECH_DEBT_ROADMAP.md Slice 4
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private suspend fun restoreFromServerPaused(
+        mode: dev.dettmer.simplenotes.backup.RestoreMode,
+        emptyIsSuccess: Boolean,
+        beforeDelete: () -> Unit
     ): RestoreResult = withContext(ioDispatcher) {
         return@withContext try {
             val webdav = getOrCreateWebDavClient() ?: return@withContext RestoreResult(
@@ -1456,38 +1521,32 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 )
             }
 
+            val forceOverwrite = (mode == dev.dettmer.simplenotes.backup.RestoreMode.OVERWRITE_DUPLICATES)
+
+            // 🆕 v2.27.0: Die behaltenen Notizen wie im Sync erst abgleichen, auch hier läuft die Löscherkennung
+            if (mode != dev.dettmer.simplenotes.backup.RestoreMode.REPLACE && SyncTarget.hasChanged(context, prefs)) {
+                adoptNewTarget(webdav, serverUrl)
+                SyncTarget.remember(context, prefs)
+            }
+
             // Restore bedeutet: "Server ist die Quelle der Wahrheit" → Deletion-Tracker, Sync-Timestamps,
             // E-Tags und Content-Hashes weg, damit alles neu geladen (und neu hochgeladen) wird.
-            clearServerCaches(prefs, storage)
-
-            // Determine forceOverwrite flag
-            val forceOverwrite = (mode == dev.dettmer.simplenotes.backup.RestoreMode.OVERWRITE_DUPLICATES)
-            Logger.d(TAG, "forceOverwrite: $forceOverwrite")
-
-            // Mode-specific preparation
-            when (mode) {
-                dev.dettmer.simplenotes.backup.RestoreMode.REPLACE -> {
-                    // Clear everything
+            // 🔧 v2.27.0: erst nach dem Löschen und ohne Abbruch dazwischen. deleteAllNotes() trägt alle IDs in den
+            // Tracker ein, und eine Notiz, deren Download unten scheitert, gälte für immer als hier gelöscht.
+            withContext(NonCancellable) {
+                beforeDelete()
+                if (mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE) {
                     Logger.d(TAG, "🗑️ REPLACE mode: Clearing local storage...")
-                    storage.deleteAllNotes()
-                    // Tracker already cleared above
+                    val emptied = storage.deleteAllNotes()
                     // 🐛 Fix: lokale Ordner-Metadaten wurden bei REPLACE nie zurückgesetzt — NoteDownloader
                     // fügt beim Re-Download nur neue Namen hinzu (folderStore.addFolders), entfernt nie alte.
                     // REPLACE = Server ist die Quelle der Wahrheit → Ordnerliste komplett zurücksetzen,
                     // bevor der Download sie aus den Server-Daten neu aufbaut.
-                    Logger.d(TAG, "🗑️ REPLACE mode: Clearing local folder store...")
                     folderStore.clear()
+                    // 🆕 v2.27.0: Ein leerer Speicher passt zu jedem Ziel
+                    if (emptied) SyncTarget.remember(context, prefs)
                 }
-                dev.dettmer.simplenotes.backup.RestoreMode.MERGE -> {
-                    // Keep local notes, just add from server
-                    Logger.d(TAG, "🔀 MERGE mode: Keeping local notes...")
-                    // ✅ Tracker cleared → Server notes will NOT be skipped
-                }
-                dev.dettmer.simplenotes.backup.RestoreMode.OVERWRITE_DUPLICATES -> {
-                    // Will overwrite in downloadRemoteNotes if needed
-                    Logger.d(TAG, "♻️ OVERWRITE mode: Will force update duplicates...")
-                    // ✅ Tracker cleared → Server notes will NOT be skipped
-                }
+                clearServerCaches(prefs, storage)
             }
 
             // 🆕 v1.2.2: Use downloadRemoteNotes() with Root fallback + forceOverwrite

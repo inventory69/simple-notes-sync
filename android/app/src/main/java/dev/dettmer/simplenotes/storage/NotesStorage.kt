@@ -326,8 +326,10 @@ class NotesStorage(private val context: Context) {
     /**
      * 🔄 v1.7.0: Reset all sync statuses to PENDING when server changes
      * This ensures notes are uploaded to the new server on next sync
+     *
+     * @param except IDs, die ihren Status behalten, weil sie schon auf dem neuen Ziel liegen.
      */
-    suspend fun resetAllSyncStatusToPending(): Int = withContext(Dispatchers.IO) {
+    suspend fun resetAllSyncStatusToPending(except: Set<String> = emptySet()): Int = withContext(Dispatchers.IO) {
         val ids = notesDir.listFiles()
             ?.filter { it.extension == "json" }
             ?.map { it.nameWithoutExtension }
@@ -335,7 +337,7 @@ class NotesStorage(private val context: Context) {
         // 🔧 v1.9.0: Auch DELETED_ON_SERVER → PENDING zurücksetzen
         // Notizen die auf dem alten Server gelöscht wurden, müssen auf den neuen Server
         // hochgeladen werden — der neue Server hat keine Kenntnis der alten Löschung.
-        val updatedCount = ids.count { id ->
+        val updatedCount = (ids - except).count { id ->
             updateNote(id) { note ->
                 if (note.syncStatus == dev.dettmer.simplenotes.models.SyncStatus.SYNCED ||
                     note.syncStatus == dev.dettmer.simplenotes.models.SyncStatus.DELETED_ON_SERVER
