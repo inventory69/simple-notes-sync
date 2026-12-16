@@ -30,4 +30,7 @@
     <!-- Der AndroidKeyStore-Key ist nicht exportierbar und kommt nie mit. Restauriert wäre die
          Datei auf dem neuen Gerät unentschlüsselbar. -->
     <exclude domain="sharedpref" path="simple_notes_credentials.xml"/>
+
+    <!-- E2EE-Masterkey, gewrappt mit demselben nicht exportierbaren KeyStore-Schema. -->
+    <exclude domain="sharedpref" path="e2ee.xml"/>
 </full-backup-content>

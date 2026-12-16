@@ -95,6 +95,8 @@ android {
     sourceSets {
         getByName("fdroid").kotlin.srcDir("src/noPlay/java")
         getByName("standard").kotlin.srcDir("src/noPlay/java")
+        // E2EE-Testvektoren: dieselbe Datei für JVM-Tests und den Gerätetest auf Android 7.
+        getByName("androidTest").resources.srcDir("src/test/resources")
     }
 
     // Signing configuration for release builds

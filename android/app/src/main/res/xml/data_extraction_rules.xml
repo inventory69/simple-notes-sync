@@ -10,12 +10,14 @@
          auf dem Zielgerät. -->
     <!-- 🆕 v2.17.0 (WP-3): simple_notes_credentials*.xml — der AndroidKeyStore-Key kommt nie mit,
          und die Fallback-Datei enthält das Passwort im Klartext. Beides bleibt auf dem Gerät. -->
+    <!-- e2ee.xml: E2EE-Masterkey unter demselben KeyStore-Schema, bleibt ebenso auf dem Gerät. -->
     <cloud-backup>
         <exclude domain="file" path="activity.jsonl"/>
         <exclude domain="file" path="activity.jsonl.1"/>
         <exclude domain="sharedpref" path="simple_notes_secure_prefs.xml"/>
         <exclude domain="sharedpref" path="simple_notes_credentials.xml"/>
         <exclude domain="sharedpref" path="simple_notes_credentials_fallback.xml"/>
+        <exclude domain="sharedpref" path="e2ee.xml"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="activity.jsonl"/>
@@ -23,5 +25,6 @@
         <exclude domain="sharedpref" path="simple_notes_secure_prefs.xml"/>
         <exclude domain="sharedpref" path="simple_notes_credentials.xml"/>
         <exclude domain="sharedpref" path="simple_notes_credentials_fallback.xml"/>
+        <exclude domain="sharedpref" path="e2ee.xml"/>
     </device-transfer>
 </data-extraction-rules>

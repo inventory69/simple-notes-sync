@@ -1,0 +1,353 @@
+{
+  "about": "Testvektoren zum E2EE-Format, project-docs simple-notes-sync/e2ee/format.md. Erzeugt von make_vectors.py, nicht von Hand aendern.",
+  "kdf": [
+    {
+      "secret": "password",
+      "salt": "73616c74",
+      "iterations": 1,
+      "key": "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
+    },
+    {
+      "secret": "password",
+      "salt": "73616c74",
+      "iterations": 4096,
+      "key": "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"
+    },
+    {
+      "secret": "Gr\u00fc\u00dfe",
+      "salt": "ef68c97a3a3590f26f961b5b0d41dd80",
+      "iterations": 1000,
+      "key": "25fae4945c48f65f1d35242c310ffdb4e387992bb07333c29b3b08c84acaa954"
+    },
+    {
+      "secret": "Gru\u0308\u00dfe",
+      "salt": "ef68c97a3a3590f26f961b5b0d41dd80",
+      "iterations": 1000,
+      "key": "25fae4945c48f65f1d35242c310ffdb4e387992bb07333c29b3b08c84acaa954"
+    },
+    {
+      "secret": "ABCDEFGHJKMNPQRSTVWXYZ01",
+      "salt": "ef68c97a3a3590f26f961b5b0d41dd80",
+      "iterations": 1000,
+      "key": "a63b01112504d6e44d1ea2ab5f90ec5021e7a1a728974261c0ea372ea602db31"
+    }
+  ],
+  "recoveryCodes": [
+    {
+      "random": "000000000000000000000000000000",
+      "code": "000000000000000000000000"
+    },
+    {
+      "random": "ffffffffffffffffffffffffffffff",
+      "code": "ZZZZZZZZZZZZZZZZZZZZZZZZ"
+    },
+    {
+      "random": "a684f0ec1648981eba0495b6c8fc61",
+      "code": "MT2F1V0P92C1XEG4JPVCHZ31"
+    }
+  ],
+  "recoveryInputs": [
+    {
+      "input": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
+      "canonical": "ABCDEFGHJKMNPQRSTVWXYZ01"
+    },
+    {
+      "input": "ABCDEFGHJKMNPQRSTVWXYZ01",
+      "canonical": "ABCDEFGHJKMNPQRSTVWXYZ01"
+    },
+    {
+      "input": "  abcd efgh jkmn pqrs tvwx yzol ",
+      "canonical": "ABCDEFGHJKMNPQRSTVWXYZ01"
+    },
+    {
+      "input": "abcd\u2010efgh\u00a0jkmn\tpqrs\ntvwx\u2013yzOI",
+      "canonical": "ABCDEFGHJKMNPQRSTVWXYZ01"
+    },
+    {
+      "input": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ0",
+      "canonical": null
+    },
+    {
+      "input": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ012",
+      "canonical": null
+    },
+    {
+      "input": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ0U",
+      "canonical": null
+    },
+    {
+      "input": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ\u00d601",
+      "canonical": "ABCDEFGHJKMNPQRSTVWXYZ01"
+    },
+    {
+      "input": "",
+      "canonical": null
+    }
+  ],
+  "noteContexts": [
+    {
+      "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "context": "note:3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+    },
+    {
+      "id": "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+      "context": "note:3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+    },
+    {
+      "id": "\u00c4rger-1A",
+      "context": "note:\u00c4rger-1a"
+    }
+  ],
+  "containers": [
+    {
+      "key": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "context": "note:3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "nonce": "ef69a7a75fe81a3d76dfc5b9",
+      "plaintext": "7b226964223a2233663235303465302d346638392d313164332d396130632d303330356538326333333031222c227469746c65223a2245696e6b6175662066c3bc72204bc3b66c6e222c22636f6e74656e74223a22c3847066656c2c204272c3b6746368656e20f09fa590227d",
+      "sealed": "534e433101ef69a7a75fe81a3d76dfc5b9f1e7d3d753b56279eaf38038f12f99cd64ddcee5d9ad3c6c6c7354ef406a23b98c62f42dc3bd7615b9c9d5b5f18e4a01d32a2c9a1ca5f1937e3215bd9a08515a0bc1d04bcec1c4d6b16e2d49d7b0976c8467ad4bb81e30b4d08249b3ec0b530c58a1202779e2a5aca80a81a8e2b97cddb019038a8ade039465a7b4799a"
+    },
+    {
+      "key": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "context": "folders",
+      "nonce": "fd3ea4242dc07a9bbb7e30fd",
+      "plaintext": "5b7b226e616d65223a22417262656974227d2c7b226e616d65223a22507269766174227d5d",
+      "sealed": "534e433101fd3ea4242dc07a9bbb7e30fd4097ed05908fd6d024ee7839e4c64ac8a8ce99851ec357c5074d5107b132a591c64bf0487a631b3ea765b0abab6521d4fbb1402ac3"
+    },
+    {
+      "key": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "context": "deletions",
+      "nonce": "9fdc3f51336bf296385fe6ad",
+      "plaintext": "",
+      "sealed": "534e4331019fdc3f51336bf296385fe6ad6c5d1c03547212035f6a8030265e33c1"
+    },
+    {
+      "key": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "context": "asset:0123456789abcdef.png",
+      "nonce": "c9578c5785e7ffca78df885d",
+      "plaintext": "89504e470d0a1a0a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "sealed": "534e433101c9578c5785e7ffca78df885d80651f3d2624a3338e47d2aa88cb7a275221dcdfade953ade72798b9ef83a759b952be2157e3650f7cd1228d377d006a96e84c6d9c4e065a46373659ae1dadbed7eb78c6a78c3410b8355b6f5bc0c7b4509ff87635b38ea1e03c4bd782ffc04f5a54bdf945e653c15371b23804adbd3b2ba7b01fda749d5ff26542e4092d7fa9a7572cffcd8094d6acc9a228365ec0506563d6f5a58d34d7de9f3e916d053f683bea8666e5b21b3bd0eeca1d6d43a979bc3cb3047ea28344e2f8f5fa7a697e5c6bd37b36c84a7940404a315a5e635d8054702c8741365768e8785e5360754bbe7e81f69cb39eab6bb3ff23682d330f3ae064c442ad3f29b3cce52cf18727a83d99c3c526e0caaa48cf31ee8932d3ff6bdfc74ea190f5a126"
+    },
+    {
+      "key": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "context": "canary",
+      "nonce": "d29eb0e402a30f5c67be8674",
+      "plaintext": "73696d706c652d6e6f7465732d65326565",
+      "sealed": "534e433101d29eb0e402a30f5c67be8674ba58fa278568f3a1fe393e5e481f64bfd83f15dc89969d8810f1d23e538926ede0"
+    },
+    {
+      "key": "b794385f2d1ef7ab4d9273d1906381b44f2f6f2588a3efb96a49188331984753",
+      "context": "wrap:passphrase",
+      "nonce": "9a4017fa33f28349fd808d92",
+      "plaintext": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd",
+      "sealed": "534e4331019a4017fa33f28349fd808d923601ed5162f064973301eaccca468e3ff0be5177ded97f7c447b5e2748f4b2e15aad1b01ab443e0d081d9becd204e20f"
+    }
+  ],
+  "marker": {
+    "json": {
+      "format": "simple-notes-e2ee",
+      "version": 1,
+      "passphrase": {
+        "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+        "iterations": 600000,
+        "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+      },
+      "recovery": {
+        "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+        "iterations": 600000,
+        "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+      },
+      "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+      "createdBy": "unbekanntes Feld, wird ignoriert"
+    },
+    "passphrase": "Gru\u0308\u00dfe aus Ko\u0308ln \ud83d\udd10",
+    "recoveryInput": "7gtv 1s18 3vk6 4qge ktsy 6wdc",
+    "masterKey": "2647cf82a4c360f12fd34e1dd8a2f96b1d49fb279160615022766f3b37a312bd"
+  },
+  "invalidMarkers": [
+    {
+      "why": "iterations below 600000",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 599999,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "iterations above 10000000",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 10000001,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "iterations not an integer",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000.5,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "iterations as string",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": "600000",
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "version 2",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 2,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "wrong format",
+      "json": {
+        "format": "simple-notes",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "missing recovery",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "salt 15 bytes",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a7",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "wrap one byte short",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db374"
+        },
+        "canary": "534e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    },
+    {
+      "why": "canary not hex",
+      "json": {
+        "format": "simple-notes-e2ee",
+        "version": 1,
+        "passphrase": {
+          "salt": "58c4d291a69fb1c30364f270b8d9a72e",
+          "iterations": 600000,
+          "wrap": "534e433101b9e6ba3298004589b152d27e117ca71b3a6896cc961af4e979ba79a9be3bf17762b3335d8ef4e5e3942aef288f502cfaa51534ec20ed6f23119cb0f0"
+        },
+        "recovery": {
+          "salt": "EE51539A83D336D8D5BBCB25D8E3922F",
+          "iterations": 600000,
+          "wrap": "534e433101be30019842fe0e30968ebbfae10b2678aaf0017f03209e6d67a2d89215cde8b2be7f6ddbcf5a66487bc42bdf1558db6cb16c92ae03cfa2a74db3746e"
+        },
+        "canary": "zz4e433101215e383f5502ed21e9df3421e2528b2674d946811fdb71a965202ff37b1f3e39c5b30832002e96e7d8e735e8d6",
+        "createdBy": "unbekanntes Feld, wird ignoriert"
+      }
+    }
+  ]
+}

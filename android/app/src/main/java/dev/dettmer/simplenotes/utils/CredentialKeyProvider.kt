@@ -32,17 +32,17 @@ private const val AES_KEY_BITS = 256
 
 internal const val CREDENTIAL_KEY_ALIAS = "credential_master_key"
 
-/** Roher AES-256-GCM-Key im AndroidKeyStore — kein Tink, keine Keyset-Datei. */
-internal val androidKeyStoreKeyProvider = CredentialKeyProvider { create ->
+/** Roher AES-256-GCM-Key im AndroidKeyStore unter [alias], kein Tink, keine Keyset-Datei. Auch für den E2EE-Masterkey. */
+internal fun keyStoreKeyProvider(alias: String) = CredentialKeyProvider { create ->
     val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-    val existing = keyStore.getKey(CREDENTIAL_KEY_ALIAS, null) as? SecretKey
+    val existing = keyStore.getKey(alias, null) as? SecretKey
     when {
         existing != null -> existing
         !create -> null
         else -> KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
             init(
                 KeyGenParameterSpec.Builder(
-                    CREDENTIAL_KEY_ALIAS,
+                    alias,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
                 )
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -57,12 +57,14 @@ internal val androidKeyStoreKeyProvider = CredentialKeyProvider { create ->
     }
 }
 
+internal val androidKeyStoreKeyProvider = keyStoreKeyProvider(CREDENTIAL_KEY_ALIAS)
+
 /** Verwirft den KeyStore-Eintrag. Ein roher Key hat keine Keyset-Datei — mehr ist nicht zu löschen. */
-internal fun deleteCredentialKey() {
+internal fun deleteCredentialKey(alias: String = CREDENTIAL_KEY_ALIAS) {
     try {
         KeyStore.getInstance(ANDROID_KEYSTORE)
             .apply { load(null) }
-            .deleteEntry(CREDENTIAL_KEY_ALIAS)
+            .deleteEntry(alias)
     } catch (e: Exception) {
         // Kein Key vorhanden ist der Normalfall (Frischinstallation, zurückgespieltes Gerät) —
         // das Neuanlegen darunter funktioniert trotzdem.
