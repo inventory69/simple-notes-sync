@@ -161,6 +161,27 @@ class NoteEditorViewModelProcessDeathTest {
     }
 
     @Test
+    fun `with autosave a failed save comes back as a draft`() = runTest {
+        storage.saveNote(stored)
+        val handle = SavedStateHandle(openStored)
+        val vm = open(handle)
+        vm.updateContent("unsaved")
+        val notesDir = File(tmpDir, "notes")
+        notesDir.setWritable(false)
+        try {
+            assertFalse(vm.saveOnBack())
+        } finally {
+            notesDir.setWritable(true)
+        }
+
+        val back = open(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) } + openStored))
+
+        assertEquals("unsaved", back.uiState.value.content)
+        assertTrue(back.hasUnsavedChanges.value)
+        assertEquals("base", storage.loadNote(id)!!.content)
+    }
+
+    @Test
     fun `without autosave a version downloaded meanwhile still raises a conflict`() = runTest {
         autosave = false
         storage.saveNote(stored)

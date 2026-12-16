@@ -78,7 +78,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         private const val KEY_DRAFT_FILE = "draftFile"
         internal const val DRAFT_DIR = "drafts"
         private const val DRAFT_SEPARATOR = '\u0000' // kommt in JSON nie roh vor
-        internal const val DRAFT_MAX_AGE_DAYS = 7L
+        internal const val DRAFT_MAX_AGE_DAYS = 30L
         private const val CALENDAR_TITLE_FALLBACK_MAX_LENGTH = 50 // 🆕 v1.10.0-Papa
     }
 
@@ -1365,6 +1365,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             true
         } catch (e: Exception) {
             Logger.e(TAG, "saveOnBack failed: ${e.message}")
+            if (!finishing) stashDraft() // sonst wäre der Text weg, falls Android die App jetzt beendet
             false
         }
     }
