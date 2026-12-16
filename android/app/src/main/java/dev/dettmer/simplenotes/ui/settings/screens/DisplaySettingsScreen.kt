@@ -154,7 +154,7 @@ private fun AppearanceSection(viewModel: SettingsViewModel) {
         title = stringResource(R.string.theme_mode_title),
         rows = listOf<GroupRow>(
             { pos ->
-                // UI-Beta: Schalter bleibt nur bis zur Entscheidung, danach entfällt er wieder.
+                // Rückweg zum alten Design, entfällt zusammen mit ihm.
                 SettingsSwitchCard(
                     icon = Icons.Default.AutoAwesome,
                     title = stringResource(R.string.settings_new_design_toggle),

@@ -106,7 +106,7 @@ private val NewDesignShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
-/** Liest den Beta-Schalter und folgt Änderungen live (Einstellungen laufen in einer anderen Activity). */
+/** Liest den Design-Schalter und folgt Änderungen live (Einstellungen laufen in einer anderen Activity). */
 @Composable
 private fun rememberNewDesign(): Boolean {
     val context = LocalContext.current

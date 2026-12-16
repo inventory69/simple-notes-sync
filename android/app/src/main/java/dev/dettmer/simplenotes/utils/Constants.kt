@@ -149,7 +149,8 @@ object Constants {
     const val KEY_DEFAULT_START_IN_PREVIEW_MODE = "default_start_in_preview_mode"
     const val DEFAULT_START_IN_PREVIEW_MODE = true
 
-    // UI-Beta (#131): neues Design für Editor und Übersicht, Default in Debug/Beta an (siehe ThemePreferences)
+    // #131: neues Design für Editor und Übersicht, Standard an. Der Schlüssel behält „beta“, sonst ginge ein
+    // bewusstes Ausschalten aus v2.23.0 bis v2.26.0 verloren.
     const val KEY_NEW_DESIGN = "new_design_beta"
 
     // #131 (E11): Formatierleiste im Text-Editor ein-/ausblenden
