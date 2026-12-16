@@ -35,6 +35,17 @@ class ConnectionManager(private val context: Context, private val prefs: SharedP
         private const val TAG = "ConnectionManager"
         private const val FALLBACK_TIMEOUT_MS = 8000L
 
+        /** Alles, was über [dirsFingerprint] an der Server-Config hängt. Neue Flags hier eintragen. */
+        private val FINGERPRINTED_FLAGS = listOf(
+            Constants.KEY_NOTES_DIR_ENSURED,
+            Constants.KEY_MD_DIR_ENSURED,
+            Constants.KEY_ASSETS_DIR_ENSURED,
+            Constants.KEY_PRECONDITIONS_UNSUPPORTED,
+            Constants.KEY_STALE_ROOT_CLEANED,
+            Constants.KEY_MD_MIRRORS_HEALED,
+            Constants.KEY_DEEP_PROPFIND_REFUSED
+        )
+
         /**
          * Reads the configured connection timeout from SharedPreferences.
          * Converts seconds to milliseconds, clamped to MIN..MAX range.
@@ -177,6 +188,10 @@ class ConnectionManager(private val context: Context, private val prefs: SharedP
             prefs.getString(Constants.KEY_DIRS_ENSURED_FINGERPRINT, null) == dirsFingerprint
 
     private fun setDirEnsured(key: String, value: Boolean) = prefs.edit {
+        // Alle Flags teilen sich den Fingerprint. Gehören sie noch zum alten, machte der neue sie wieder gültig.
+        if (value && prefs.getString(Constants.KEY_DIRS_ENSURED_FINGERPRINT, null) != dirsFingerprint) {
+            FINGERPRINTED_FLAGS.forEach { remove(it) }
+        }
         putBoolean(key, value)
         if (value) putString(Constants.KEY_DIRS_ENSURED_FINGERPRINT, dirsFingerprint)
     }

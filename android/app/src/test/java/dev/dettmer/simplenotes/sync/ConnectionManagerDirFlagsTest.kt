@@ -46,6 +46,10 @@ class ConnectionManagerDirFlagsTest {
             backing[firstArg()] = secondArg<String?>()
             editor
         }
+        every { editor.remove(any()) } answers {
+            backing.remove(firstArg())
+            editor
+        }
         return mockk<SharedPreferences>(relaxed = true).also { p ->
             every { p.edit() } returns editor
             every { p.getBoolean(any(), any()) } answers { backing[firstArg()] as? Boolean ?: secondArg() }
@@ -86,6 +90,19 @@ class ConnectionManagerDirFlagsTest {
         backing[Constants.KEY_SERVER_URL] = "https://other/"
 
         assertFalse(manager().assetsDirEnsured)
+    }
+
+    /** Alle Flags teilen sich einen Fingerprint. Der neue machte sonst auch die alten wieder gültig. */
+    @Test fun `verifying one directory after a change does not revive the other flags`() {
+        manager().assetsDirEnsured = true
+        manager().preconditionsUnsupported = true
+
+        backing[Constants.KEY_DEBUG_E2EE_LAYOUT] = true
+        manager().notesDirEnsured = true
+
+        assertTrue(manager().notesDirEnsured)
+        assertFalse(manager().assetsDirEnsured)
+        assertFalse(manager().preconditionsUnsupported)
     }
 
     @Test fun `setting a flag to false clears it`() {
