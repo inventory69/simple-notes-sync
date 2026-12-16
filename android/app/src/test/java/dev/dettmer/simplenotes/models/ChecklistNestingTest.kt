@@ -135,6 +135,32 @@ class ChecklistNestingTest {
         assertEquals("A b1* B*", spec(ChecklistNesting.move(list("A B* -b1*"), 2, 1)))
     }
 
+    /** Ziehen wie im Editor: Unterpunkte beim Start merken, Zeile Schritt für Schritt nach [steps] tauschen, Drag-Ende. */
+    private fun drag(spec: String, id: String, vararg steps: Int): String {
+        var items = list(spec)
+        var at = items.indexOfFirst { it.id == id }
+        val children = ChecklistNesting.groupRange(items, at).drop(1).map { items[it].id }
+        steps.forEach { to ->
+            items = ChecklistNesting.move(items, at, to, children)
+            at = to
+        }
+        return spec(ChecklistNesting.finishDrag(items, id, children))
+    }
+
+    @Test
+    fun `dragging a parent leaves its open children open`() {
+        // Zwischendurch steht a1* ganz oben und gälte als abgehakter Oberpunkt von a2
+        assertEquals("B A -a1* -a2", drag("A -a1* -a2 B", "A", 1, 2, 3))
+        // Sortierung ohne Trenner: b1 hängt zwischendurch unter A*
+        assertEquals("A* C B -b1", drag("A* B -b1 C", "B", 2, 3))
+    }
+
+    @Test
+    fun `dragging a parent past its own children and back changes nothing`() {
+        assertEquals("A -a1* -a2 B", drag("A -a1* -a2 B", "A", 1, 0))
+        assertEquals("X A* -a1*", drag("X A* -a1*", "A", 2, 1))
+    }
+
     @Test
     fun `finishDrag reattaches former children behind the dragged parent`() {
         // A mit a1 wurde ans Ende gezogen; a1 hing während des Ziehens an B

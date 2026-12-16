@@ -114,9 +114,30 @@ object ChecklistNesting {
      * (wie bisher beim Überqueren des Trenners). Ein Unterpunkt, der dabei an einen Oberpunkt des
      * anderen Abschnitts geriete (z. B. direkt unter den Trenner oder ganz nach oben), wird selbst zum
      * Oberpunkt und übernimmt den Zustand des Abschnitts, in dem er jetzt steht.
+     *
+     * [detachedIds] sind beim Ziehen eines Oberpunkts seine Unterpunkte (siehe [finishDrag]). Sie stehen
+     * bis zum Drag-Ende irgendwo, zählen für die Abschnitte nicht und bleiben unverändert: Der Abschnitt
+     * wird ohne sie bestimmt, und es gibt kein [normalize], das sie unter einem fremden abgehakten
+     * Oberpunkt abhaken würde. Aufräumen macht [finishDrag].
      */
-    fun move(items: List<ChecklistItem>, fromIndex: Int, toIndex: Int): List<ChecklistItem> {
+    fun move(
+        items: List<ChecklistItem>,
+        fromIndex: Int,
+        toIndex: Int,
+        detachedIds: Collection<String> = emptyList()
+    ): List<ChecklistItem> {
         if (fromIndex !in items.indices || toIndex !in items.indices) return items
+        if (detachedIds.isEmpty()) return normalize(reorder(items, fromIndex, toIndex))
+        val id = items[fromIndex].id
+        val moved = items.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        val before = items.filterNot { it.id in detachedIds }
+        val after = moved.filterNot { it.id in detachedIds }
+        val row = reorder(before, before.indexOfFirst { it.id == id }, after.indexOfFirst { it.id == id })
+            .first { it.id == id }
+        return moved.map { if (it.id == id) row else it }
+    }
+
+    private fun reorder(items: List<ChecklistItem>, fromIndex: Int, toIndex: Int): List<ChecklistItem> {
         val fromChecked = inCheckedSection(items, fromIndex)
         val toChecked = inCheckedSection(items, toIndex)
         val list = items.toMutableList()
@@ -125,7 +146,7 @@ object ChecklistNesting {
         if (list[toIndex].isChild && inCheckedSection(list, toIndex) != toChecked) {
             list[toIndex] = list[toIndex].copy(indentationLevel = 0, isChecked = toChecked)
         }
-        return normalize(list)
+        return list
     }
 
     /**

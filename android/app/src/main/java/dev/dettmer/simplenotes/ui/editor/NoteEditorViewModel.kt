@@ -1079,7 +1079,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             if (fromIndex !in items.indices || toIndex !in items.indices) return@update items
             // 🆕 v1.8.1 IMPL_14: Cross-Boundary Move mit Auto-Toggle. Unterpunkte: maßgeblich ist der
             // Abschnitt (Zustand des Oberpunkts), nicht isChecked der beiden Zeilen.
-            items.nested { ChecklistNesting.move(it, fromIndex, toIndex) }
+            items.nested { ChecklistNesting.move(it, fromIndex, toIndex, dragFormerChildIds) }
                 // 🆕 v1.9.0 (F04): Update originalOrder on manual reorder to cement new position
                 .mapIndexed { index, i -> i.copy(order = index, originalOrder = index) }
         }
