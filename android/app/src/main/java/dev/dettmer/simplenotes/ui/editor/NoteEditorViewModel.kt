@@ -65,6 +65,18 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         const val ARG_SHARED_TEXT = "sharedText" // 🆕 v2.2.0
         const val ARG_SHARED_SUBJECT = "sharedSubject" // 🆕 v2.2.0
         const val ARG_APPEND_TO_NOTE_ID = "appendToNoteId" // 🆕 v2.6.0
+
+        // Vom Editor gespeicherte Notiz. Der Intent kennt eine neue Notiz nicht; ohne die ID legte der Editor
+        // sie nach einem Prozessende ein zweites Mal an bzw. hängte geteilten Text noch einmal an.
+        private const val KEY_SAVED_NOTE_ID = "savedNoteId"
+
+        // Ohne Autosave: ungespeicherter Stand und die Fassung, auf der er aufbaut (beide als Notiz-JSON).
+        private const val KEY_DRAFT = "draft"
+        private const val KEY_DRAFT_BASE = "draftBase"
+
+        // Übersteigt der gespeicherte Zustand rund 500 KB (ein Zeichen = 2 Byte), beendet Android die App.
+        // ponytail: längere Entwürfe überstehen ein Prozessende nicht, Datei im Cache, falls das jemandem passiert.
+        internal const val MAX_DRAFT_CHARS = 200_000
         private const val CALENDAR_TITLE_FALLBACK_MAX_LENGTH = 50 // 🆕 v1.10.0-Papa
     }
 
@@ -302,11 +314,14 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
 
     private fun loadNote() {
         val appendToNoteId = savedStateHandle.get<String>(ARG_APPEND_TO_NOTE_ID)
-        val noteId = savedStateHandle.get<String>(ARG_NOTE_ID)
+        val savedNoteId = savedStateHandle.get<String>(KEY_SAVED_NOTE_ID)
+        val noteId = savedNoteId ?: savedStateHandle.get<String>(ARG_NOTE_ID)
         val noteTypeString = savedStateHandle.get<String>(ARG_NOTE_TYPE) ?: NoteType.TEXT.name
+        val draft = savedStateHandle.remove<String>(KEY_DRAFT)?.let { Note.fromJson(it) }
 
         when {
-            appendToNoteId != null -> {
+            draft != null -> restoreDraft(draft)
+            appendToNoteId != null && savedNoteId == null -> {
                 _uiState.update { it.copy(isLoading = true, isNewNote = false) }
                 viewModelScope.launch { loadAndAppendSharedText(appendToNoteId) }
             }
@@ -365,29 +380,65 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         savedSnapshot = currentSnapshot()
     }
 
-    /** Zeigt eine gespeicherte Notiz im Editor: Kopfzustand, bei Checklisten auch die Einträge. */
-    private fun showLoadedNote(note: Note) {
+    /**
+     * Ohne Autosave, nach einem Prozessende: weiter mit dem ungespeicherten Stand aus [stashDraft]. Basis bleibt die
+     * damals geladene Fassung, damit [persist] eine inzwischen heruntergeladene neuere als Konflikt erkennt.
+     */
+    private fun restoreDraft(draft: Note) {
+        existingNote = savedStateHandle.remove<String>(KEY_DRAFT_BASE)?.let { Note.fromJson(it) }
+        showLoadedNote(draft, isNew = existingNote == null)
+        isDirty = true
+        hasUnsavedChecklistEdits = draft.noteType == NoteType.CHECKLIST
+    }
+
+    /** Gegenstück zu [restoreDraft]: legt ungespeicherte Änderungen in den gespeicherten Zustand. */
+    private fun stashDraft() {
+        flushLatestContent()
+        val state = _uiState.value
+        val base = existingNote
+        val draft = (base ?: Note(title = "", content = "", deviceId = "")).copy(
+            title = state.title,
+            content = state.content,
+            noteType = currentNoteType,
+            checklistItems = _checklistItems.value
+                .mapIndexed { index, item -> item.toItem(order = index) }
+                .takeIf { currentNoteType == NoteType.CHECKLIST },
+            checklistSortOption = _lastChecklistSortOption.value.name,
+            color = state.color
+        )
+        val json = listOf(draft.toJson(), base?.toJson()).takeIf { parts ->
+            isDirty && parts.sumOf { it?.length ?: 0 } <= MAX_DRAFT_CHARS
+        }
+        savedStateHandle[KEY_DRAFT] = json?.first()
+        savedStateHandle[KEY_DRAFT_BASE] = json?.last()
+    }
+
+    /** Zeigt eine Notiz im Editor: Kopfzustand, bei Checklisten auch die Einträge. */
+    private fun showLoadedNote(note: Note, isNew: Boolean = false) {
         currentNoteType = note.noteType
         _uiState.update { state ->
             state.copy(
                 title = note.title,
                 content = note.content,
                 noteType = note.noteType,
-                isNewNote = false,
+                isNewNote = isNew,
                 isLoading = false,
                 color = note.color, // 🆕 v2.5.0
                 isArchived = note.isArchived, // 🆕 v2.11.0 (Archive)
                 hasConflict = note.syncStatus == SyncStatus.CONFLICT, // 🆕 v2.16.0
-                toolbarTitle = if (note.noteType == NoteType.CHECKLIST) {
-                    ToolbarTitle.EDIT_CHECKLIST
-                } else {
-                    ToolbarTitle.EDIT_NOTE
-                }
+                toolbarTitle = toolbarTitleFor(note.noteType, isNew)
             )
         }
         if (note.noteType == NoteType.CHECKLIST) {
             loadChecklistData(note)
         }
+    }
+
+    private fun toolbarTitleFor(noteType: NoteType, isNew: Boolean): ToolbarTitle = when {
+        noteType == NoteType.CHECKLIST && isNew -> ToolbarTitle.NEW_CHECKLIST
+        noteType == NoteType.CHECKLIST -> ToolbarTitle.EDIT_CHECKLIST
+        isNew -> ToolbarTitle.NEW_NOTE
+        else -> ToolbarTitle.EDIT_NOTE
     }
 
     private fun loadChecklistData(note: Note) {
@@ -1152,6 +1203,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         if (isDiscarded) return true // 🆕 Issue #114: verworfene Notiz nicht wieder auf Platte schreiben
         if (!autosaveEnabled) {
             Logger.d(TAG, "⏭️ saveOnBack: autosave disabled — skipping")
+            stashDraft()
             return true
         }
 
@@ -1256,6 +1308,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             }
             isDirty = false
             savedSnapshot = currentSnapshot() // 🔧 v1.10.0: Update Referenz-Snapshot nach Save
+            savedStateHandle[KEY_SAVED_NOTE_ID] = existingNote?.id
             Logger.d(TAG, "💾 saveOnBack: saved successfully")
             // Fire-and-forget widget update — saveOnBack must return synchronously
             viewModelScope.launch {
@@ -1384,6 +1437,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         }
         isDirty = false // 🆕 v1.9.0: note is clean after any successful save
         savedSnapshot = currentSnapshot() // 🔧 v1.10.0: Update Referenz-Snapshot nach Save
+        savedStateHandle[KEY_SAVED_NOTE_ID] = existingNote?.id
         return true
     }
 
@@ -1493,19 +1547,12 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     private fun applySnapshot(snapshot: EditorSnapshot) {
         isRestoringSnapshot = true
         currentNoteType = snapshot.noteType
-        val isNew = _uiState.value.isNewNote
-        val restoredToolbarTitle = when {
-            snapshot.noteType == NoteType.CHECKLIST && isNew -> ToolbarTitle.NEW_CHECKLIST
-            snapshot.noteType == NoteType.CHECKLIST -> ToolbarTitle.EDIT_CHECKLIST
-            isNew -> ToolbarTitle.NEW_NOTE
-            else -> ToolbarTitle.EDIT_NOTE
-        }
         _uiState.update {
             it.copy(
                 title = snapshot.title,
                 content = snapshot.content,
                 noteType = snapshot.noteType,
-                toolbarTitle = restoredToolbarTitle
+                toolbarTitle = toolbarTitleFor(snapshot.noteType, it.isNewNote)
             )
         }
         _checklistItems.value = snapshot.checklistItems
