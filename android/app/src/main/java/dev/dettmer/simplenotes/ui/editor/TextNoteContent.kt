@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
@@ -71,6 +74,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Text-Editor: Eingabefeld, Bild-Picker, Einfügen, Aufhaken von Markdown-Aufgaben. Aus NoteEditorScreen.kt ausgelagert.
+
+/**
+ * Sichert vom Textfeld nur die Cursorposition, der Text kommt immer aus [content], also aus dem ViewModel.
+ *
+ * `TextFieldState.Saver` legt den ganzen Text samt Undo-Verlauf in den gespeicherten Zustand. Übersteigt der beim
+ * Verlassen rund 500 KB, beendet Android die App mit einer TransactionTooLargeException. Nach einem Prozessende
+ * stünde außerdem der alte Text im Feld, auch wenn der Sync inzwischen eine neuere Fassung geholt hat.
+ */
+internal fun noteTextSaver(content: String): Saver<TextFieldState, Any> = listSaver(
+    save = { listOf(it.selection.start, it.selection.end) },
+    restore = { (start, end) -> TextFieldState(content, TextRange(start, end).coerceIn(0, content.length)) }
+)
 
 // 🆕 v2.12.0: Obergrenze Multi-Bild-Picker (Beta-Feedback: mehrere Bilder auf einmal)
 private const val MAX_PICKER_IMAGES = 10

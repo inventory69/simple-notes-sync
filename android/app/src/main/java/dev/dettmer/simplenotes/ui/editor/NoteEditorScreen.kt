@@ -32,8 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.placeCursorAtEnd
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -259,7 +259,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
         uiState.titleFieldEnabled
 
     // 🆕 v1.9.0 (F07): Lifted TextFieldState for toolbar access
-    val textFieldState = rememberTextFieldState(initialText = uiState.content)
+    val textFieldState = rememberSaveable(saver = noteTextSaver(uiState.content)) { TextFieldState(uiState.content) }
 
     // 🆕 Bild-Attachments: Photo-Picker → ViewModel verarbeitet + speichert → Markdown einfügen
     val isAttachingImage by viewModel.isAttachingImage.collectAsState()
@@ -274,7 +274,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
 
     // Cursor ans Ende setzen wenn Content geladen wird (einmalig)
     // 🔧 v2.3.0 (FIX-011): Sync TextFieldState when content arrives from async storage load.
-    // rememberTextFieldState only uses initialText on first call; this LaunchedEffect handles
+    // The initial text above is only used on first composition; this LaunchedEffect handles
     // the case where uiState.content is updated after first composition.
     LaunchedEffect(uiState.content) {
         if (textFieldState.text.isEmpty() && uiState.content.isNotEmpty()) {

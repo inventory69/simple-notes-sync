@@ -78,6 +78,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     private val conflictResolver = SyncConflictResolver(application, storage)
     private val initialFolderName: String? = savedStateHandle.get<String>(ARG_FOLDER)
 
+    // Aus dem Handle entfernt, sonst liegt geteilter Text zusätzlich im gespeicherten Zustand. Der Intent behält ihn.
+    private val sharedText: String = savedStateHandle.remove<String>(ARG_SHARED_TEXT).orEmpty().trim()
+    private val sharedSubject: String = savedStateHandle.remove<String>(ARG_SHARED_SUBJECT).orEmpty().trim()
+
     // ═══════════════════════════════════════════════════════════════════════
     // State
     // ═══════════════════════════════════════════════════════════════════════
@@ -336,8 +340,6 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         existingNote = note
         showLoadedNote(note)
 
-        val sharedText = savedStateHandle.get<String>(ARG_SHARED_TEXT).orEmpty().trim()
-        val sharedSubject = savedStateHandle.get<String>(ARG_SHARED_SUBJECT).orEmpty().trim()
         val appendText = listOf(sharedSubject, sharedText).filter { it.isNotBlank() }.joinToString("\n")
 
         if (appendText.isNotBlank()) {
@@ -424,16 +426,12 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         }
 
         // 🆕 v2.2.0: Share Intent — vorausgefüllter Content aus anderer App
-        val sharedText = savedStateHandle.get<String>(ARG_SHARED_TEXT)
-        val sharedSubject = savedStateHandle.get<String>(ARG_SHARED_SUBJECT)
-        if (!sharedText.isNullOrBlank() || !sharedSubject.isNullOrBlank()) {
-            val rawSubject = sharedSubject?.trim().orEmpty()
-            val rawText = sharedText?.trim().orEmpty()
+        if (sharedText.isNotEmpty() || sharedSubject.isNotEmpty()) {
             // v2.2.0-fix: extract title from first line when EXTRA_SUBJECT is absent
-            val (titleText, bodyText) = if (rawSubject.isNotBlank()) {
-                rawSubject to rawText
+            val (titleText, bodyText) = if (sharedSubject.isNotEmpty()) {
+                sharedSubject to sharedText
             } else {
-                extractSharedTitle(rawText, currentNoteType == NoteType.CHECKLIST)
+                extractSharedTitle(sharedText, currentNoteType == NoteType.CHECKLIST)
             }
             if (currentNoteType == NoteType.CHECKLIST) {
                 if (bodyText.isNotBlank()) {
