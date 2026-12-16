@@ -61,6 +61,7 @@ class NoteEditorViewModelSaveTest {
         }
         val app = mockk<Application>(relaxed = true) {
             every { filesDir } returns tmpDir
+            every { noBackupFilesDir } returns tmpDir
             every { getSharedPreferences(any(), any()) } returns prefs
             every { applicationContext } returns this
         }

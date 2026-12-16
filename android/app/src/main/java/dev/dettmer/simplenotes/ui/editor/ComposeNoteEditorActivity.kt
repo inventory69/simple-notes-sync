@@ -318,7 +318,7 @@ class ComposeNoteEditorActivity : FragmentActivity() {
         super.onPause()
         // 🆕 v2.2.0: Guard — nur wenn ViewModel bereits initialisiert
         if (isShareTypeChosen) {
-            viewModel.saveOnBack()
+            viewModel.saveOnBack(finishing = isFinishing)
         }
     }
 

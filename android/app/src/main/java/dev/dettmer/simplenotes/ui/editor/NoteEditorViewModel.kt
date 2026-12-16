@@ -29,9 +29,12 @@ import dev.dettmer.simplenotes.utils.DeviceIdGenerator
 import dev.dettmer.simplenotes.utils.Logger
 import dev.dettmer.simplenotes.utils.NoteShareHelper
 import dev.dettmer.simplenotes.utils.toEnumOrDefault
+import dev.dettmer.simplenotes.utils.writeTextAtomic
 import dev.dettmer.simplenotes.widget.WidgetUpdateHelper
+import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,13 +73,12 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         // sie nach einem Prozessende ein zweites Mal an bzw. hängte geteilten Text noch einmal an.
         private const val KEY_SAVED_NOTE_ID = "savedNoteId"
 
-        // Ohne Autosave: ungespeicherter Stand und die Fassung, auf der er aufbaut (beide als Notiz-JSON).
-        private const val KEY_DRAFT = "draft"
-        private const val KEY_DRAFT_BASE = "draftBase"
-
-        // Übersteigt der gespeicherte Zustand rund 500 KB (ein Zeichen = 2 Byte), beendet Android die App.
-        // ponytail: längere Entwürfe überstehen ein Prozessende nicht, Datei im Cache, falls das jemandem passiert.
-        internal const val MAX_DRAFT_CHARS = 200_000
+        // Ohne Autosave: Name der Datei mit dem ungespeicherten Stand. Der Text selbst darf nicht in den Handle,
+        // ab rund 500 KB gespeichertem Zustand beendet Android die App.
+        private const val KEY_DRAFT_FILE = "draftFile"
+        internal const val DRAFT_DIR = "drafts"
+        private const val DRAFT_SEPARATOR = '\u0000' // kommt in JSON nie roh vor
+        internal const val DRAFT_MAX_AGE_DAYS = 7L
         private const val CALENDAR_TITLE_FALLBACK_MAX_LENGTH = 50 // 🆕 v1.10.0-Papa
     }
 
@@ -93,6 +95,13 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     // Aus dem Handle entfernt, sonst liegt geteilter Text zusätzlich im gespeicherten Zustand. Der Intent behält ihn.
     private val sharedText: String = savedStateHandle.remove<String>(ARG_SHARED_TEXT).orEmpty().trim()
     private val sharedSubject: String = savedStateHandle.remove<String>(ARG_SHARED_SUBJECT).orEmpty().trim()
+
+    // Eigener Name je Editor: Über Widget und Teilen kann dieselbe Notiz mehrfach offen sein.
+    private val draftFile = File(
+        File(application.noBackupFilesDir, DRAFT_DIR),
+        savedStateHandle.get<String>(KEY_DRAFT_FILE)
+            ?: UUID.randomUUID().toString().also { savedStateHandle[KEY_DRAFT_FILE] = it }
+    )
 
     // ═══════════════════════════════════════════════════════════════════════
     // State
@@ -310,6 +319,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
 
     init {
         loadNote()
+        viewModelScope.launch(Dispatchers.IO) { deleteOrphanedDrafts() }
     }
 
     private fun loadNote() {
@@ -317,10 +327,11 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         val savedNoteId = savedStateHandle.get<String>(KEY_SAVED_NOTE_ID)
         val noteId = savedNoteId ?: savedStateHandle.get<String>(ARG_NOTE_ID)
         val noteTypeString = savedStateHandle.get<String>(ARG_NOTE_TYPE) ?: NoteType.TEXT.name
-        val draft = savedStateHandle.remove<String>(KEY_DRAFT)?.let { Note.fromJson(it) }
+        val stashed = readDraft()
+        val draft = stashed.firstOrNull()
 
         when {
-            draft != null -> restoreDraft(draft)
+            draft != null -> restoreDraft(draft, base = stashed.getOrNull(1))
             appendToNoteId != null && savedNoteId == null -> {
                 _uiState.update { it.copy(isLoading = true, isNewNote = false) }
                 viewModelScope.launch { loadAndAppendSharedText(appendToNoteId) }
@@ -384,16 +395,33 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
      * Ohne Autosave, nach einem Prozessende: weiter mit dem ungespeicherten Stand aus [stashDraft]. Basis bleibt die
      * damals geladene Fassung, damit [persist] eine inzwischen heruntergeladene neuere als Konflikt erkennt.
      */
-    private fun restoreDraft(draft: Note) {
-        existingNote = savedStateHandle.remove<String>(KEY_DRAFT_BASE)?.let { Note.fromJson(it) }
-        showLoadedNote(draft, isNew = existingNote == null)
+    private fun restoreDraft(draft: Note, base: Note?) {
+        existingNote = base
+        showLoadedNote(draft, isNew = base == null)
         isDirty = true
         hasUnsavedChecklistEdits = draft.noteType == NoteType.CHECKLIST
     }
 
-    /** Gegenstück zu [restoreDraft]: legt ungespeicherte Änderungen in den gespeicherten Zustand. */
+    /**
+     * Entwurf und, falls es sie gibt, seine Ausgangsfassung. Leer, wenn nichts gesichert wurde.
+     *
+     * Liest bewusst auf dem Main-Thread: Käme der Entwurf erst später an, könnten [reloadFromStorage] oder ein
+     * schnelles Verlassen ihn vorher überschreiben. Die Datei gibt es nur nach einem Prozessende.
+     */
+    private fun readDraft(): List<Note?> = try {
+        if (draftFile.exists()) draftFile.readText().split(DRAFT_SEPARATOR).map { Note.fromJson(it) } else emptyList()
+    } catch (e: IOException) {
+        Logger.e(TAG, "Reading the draft failed", e)
+        emptyList()
+    }
+
+    /** Gegenstück zu [restoreDraft]: legt ungespeicherte Änderungen in [draftFile]. */
     private fun stashDraft() {
         flushLatestContent()
+        if (!isDirty) {
+            draftFile.delete()
+            return
+        }
         val state = _uiState.value
         val base = existingNote
         val draft = (base ?: Note(title = "", content = "", deviceId = "")).copy(
@@ -406,11 +434,31 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             checklistSortOption = _lastChecklistSortOption.value.name,
             color = state.color
         )
-        val json = listOf(draft.toJson(), base?.toJson()).takeIf { parts ->
-            isDirty && parts.sumOf { it?.length ?: 0 } <= MAX_DRAFT_CHARS
+        try {
+            draftFile.parentFile?.mkdirs()
+            draftFile.writeTextAtomic(listOfNotNull(draft, base).joinToString("$DRAFT_SEPARATOR") { it.toJson() })
+        } catch (e: IOException) {
+            Logger.e(TAG, "Stashing the draft failed", e)
         }
-        savedStateHandle[KEY_DRAFT] = json?.first()
-        savedStateHandle[KEY_DRAFT_BASE] = json?.last()
+    }
+
+    /**
+     * Wischt der Nutzer die App weg, nachdem Android sie beendet hat, kehrt kein Editor mehr zu seinem Entwurf zurück.
+     * Ob es ihn noch gibt, ist nicht zu erfahren, deshalb entscheidet das Alter.
+     */
+    private fun deleteOrphanedDrafts() {
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(DRAFT_MAX_AGE_DAYS)
+        draftFile.parentFile
+            ?.listFiles { file -> file != draftFile && file.lastModified() < cutoff }
+            ?.forEach { it.delete() }
+    }
+
+    /** Nach jedem erfolgreichen Speichern, auf dem Main-Thread: Die Notiz ist aktuell, ein Entwurf überholt. */
+    private fun markSaved() {
+        isDirty = false
+        savedSnapshot = currentSnapshot() // Referenz für den isDirty-Reset per Undo
+        savedStateHandle[KEY_SAVED_NOTE_ID] = existingNote?.id
+        draftFile.delete()
     }
 
     /** Zeigt eine Notiz im Editor: Kopfzustand, bei Checklisten auch die Einträge. */
@@ -1195,15 +1243,17 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
      * - Navigation-Event zu emittieren (Activity handled finish() selbst)
      * - Toast/Indicator anzuzeigen
      *
+     * @param finishing Die Activity endet, in diesen Editor führt kein Weg zurück: kein Entwurf nötig.
      * @return true wenn gespeichert wurde (oder nichts zu speichern war), false bei Fehler
      */
     // Abbau: TECH_DEBT_ROADMAP.md Slice 3
     @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
-    fun saveOnBack(): Boolean {
+    fun saveOnBack(finishing: Boolean = false): Boolean {
+        if (finishing) draftFile.delete()
         if (isDiscarded) return true // 🆕 Issue #114: verworfene Notiz nicht wieder auf Platte schreiben
         if (!autosaveEnabled) {
             Logger.d(TAG, "⏭️ saveOnBack: autosave disabled — skipping")
-            stashDraft()
+            if (!finishing) stashDraft()
             return true
         }
 
@@ -1306,9 +1356,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     hasUnsavedChecklistEdits = false
                 }
             }
-            isDirty = false
-            savedSnapshot = currentSnapshot() // 🔧 v1.10.0: Update Referenz-Snapshot nach Save
-            savedStateHandle[KEY_SAVED_NOTE_ID] = existingNote?.id
+            markSaved()
             Logger.d(TAG, "💾 saveOnBack: saved successfully")
             // Fire-and-forget widget update — saveOnBack must return synchronously
             viewModelScope.launch {
@@ -1435,9 +1483,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                 hasUnsavedChecklistEdits = false // 🛡️ v1.8.2 (IMPL_17): Flag zurücksetzen — gespeicherter Stand ist jetzt aktuell
             }
         }
-        isDirty = false // 🆕 v1.9.0: note is clean after any successful save
-        savedSnapshot = currentSnapshot() // 🔧 v1.10.0: Update Referenz-Snapshot nach Save
-        savedStateHandle[KEY_SAVED_NOTE_ID] = existingNote?.id
+        markSaved()
         return true
     }
 

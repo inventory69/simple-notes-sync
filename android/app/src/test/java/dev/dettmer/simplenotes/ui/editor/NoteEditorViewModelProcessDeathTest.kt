@@ -20,6 +20,7 @@ import io.mockk.runs
 import io.mockk.unmockkObject
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -64,6 +65,7 @@ class NoteEditorViewModelProcessDeathTest {
         }
         app = mockk(relaxed = true) {
             every { filesDir } returns tmpDir
+            every { noBackupFilesDir } returns tmpDir
             every { getSharedPreferences(any(), any()) } returns prefs
             every { applicationContext } returns this
         }
@@ -208,16 +210,105 @@ class NoteEditorViewModelProcessDeathTest {
     }
 
     @Test
-    fun `a draft too large for the saved state is left out`() = runTest {
+    fun `without autosave a huge draft comes back and the saved state stays small`() = runTest {
+        autosave = false
+        val long = "äx\n\u0000".repeat(125_000)
+        storage.saveNote(stored.copy(content = long))
+        val handle = SavedStateHandle(openStored)
+        val vm = open(handle)
+        vm.updateContent(long + "unsaved")
+
+        val back = leaveAndReturn(vm, handle, openStored)
+
+        assertEquals(long + "unsaved", back.uiState.value.content)
+        assertTrue(handle.keys().all { (handle.get<Any?>(it) as? String).orEmpty().length < 100 })
+    }
+
+    @Test
+    fun `a draft survives a second process death without further edits`() = runTest {
         autosave = false
         storage.saveNote(stored)
         val handle = SavedStateHandle(openStored)
         val vm = open(handle)
-        vm.updateContent("x".repeat(NoteEditorViewModel.MAX_DRAFT_CHARS + 1))
+        vm.updateContent("unsaved")
         vm.saveOnBack()
 
-        assertTrue(handle.keys().all { (handle.get<Any?>(it) as? String).orEmpty().length < 100 })
+        // Android beendet die App zweimal, dazwischen kam der Editor nicht bis onPause
+        open(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }))
+        val back = open(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }))
+
+        assertEquals("unsaved", back.uiState.value.content)
     }
+
+    @Test
+    fun `saving removes the draft`() = runTest {
+        autosave = false
+        storage.saveNote(stored)
+        val vm = open(SavedStateHandle(openStored))
+        vm.updateContent("unsaved")
+        vm.saveOnBack()
+        assertEquals(1, drafts().size)
+
+        vm.saveNote()
+        vm.hasUnsavedChanges.first { !it }
+
+        assertEquals(emptyList<File>(), drafts())
+    }
+
+    @Test
+    fun `leaving for good removes the draft`() = runTest {
+        autosave = false
+        storage.saveNote(stored)
+        val vm = open(SavedStateHandle(openStored))
+        vm.updateContent("unsaved")
+        vm.saveOnBack()
+        assertEquals(1, drafts().size)
+
+        vm.saveOnBack(finishing = true)
+
+        assertEquals(emptyList<File>(), drafts())
+        assertEquals("base", storage.loadNote(id)!!.content)
+    }
+
+    @Test
+    fun `only old drafts of other editors are cleaned up`() = runTest {
+        autosave = false
+        storage.saveNote(stored)
+        val handle = SavedStateHandle(openStored)
+        val vm = open(handle)
+        vm.updateContent("unsaved")
+        vm.saveOnBack()
+        val tooOld = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(NoteEditorViewModel.DRAFT_MAX_AGE_DAYS + 1)
+        drafts().single().setLastModified(tooOld)
+        val orphan = File(draftDir, "orphan").apply { writeText("x") }.also { it.setLastModified(tooOld) }
+        val recent = File(draftDir, "recent").apply { writeText("x") }
+
+        val back = open(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }))
+        withContext(Dispatchers.IO) { repeat(500) { if (orphan.exists()) delay(10) } }
+
+        assertFalse(orphan.exists())
+        assertTrue(recent.exists())
+        assertEquals("unsaved", back.uiState.value.content)
+        assertEquals(2, drafts().size)
+    }
+
+    @Test
+    fun `a draft that cannot be written does not crash the app`() = runTest {
+        autosave = false
+        storage.saveNote(stored)
+        draftDir.writeText("not a directory")
+        val handle = SavedStateHandle(openStored)
+        val vm = open(handle)
+        vm.updateContent("unsaved")
+
+        val back = leaveAndReturn(vm, handle, openStored)
+
+        assertEquals("base", back.uiState.value.content)
+    }
+
+    private val draftDir get() = File(tmpDir, NoteEditorViewModel.DRAFT_DIR)
+
+    private fun drafts(): List<File> = draftDir.listFiles().orEmpty().toList()
 
     /** saveNote() kehrt sofort zurück und schreibt auf Dispatchers.IO. */
     private suspend fun NotesStorage.awaitContent(content: String): Note {
