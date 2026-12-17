@@ -58,6 +58,7 @@ fun SettingsMainScreen(
     val serverUrl by viewModel.server.serverUrl.collectAsState()
     val syncFolderName by viewModel.server.syncFolderName.collectAsState()
     val serverStatus by viewModel.connection.serverStatus.collectAsState()
+    val credentialsMissing by viewModel.server.credentialsMissing.collectAsState()
     val syncInterval by viewModel.sync.syncInterval.collectAsState()
     val fileLoggingEnabled by viewModel.debug.fileLoggingEnabled.collectAsState()
     val developerOptionsUnlocked by viewModel.debug.developerOptionsUnlocked.collectAsState() // 🔧 v1.11.0
@@ -183,6 +184,9 @@ fun SettingsMainScreen(
                     statusText = when {
                         offlineMode ->
                             stringResource(R.string.settings_server_status_offline_mode)
+                        // Der Server antwortet dann trotzdem (401), „Erreichbar“ in Grün wäre irreführend
+                        credentialsMissing ->
+                            stringResource(R.string.notification_sync_warning_credentials_message)
                         serverStatus is SettingsViewModel.ServerStatus.OfflineMode ->
                             stringResource(R.string.settings_server_status_offline_mode)
                         serverStatus is SettingsViewModel.ServerStatus.Reachable ->
@@ -199,6 +203,7 @@ fun SettingsMainScreen(
                     },
                     statusColor = when {
                         offlineMode -> MaterialTheme.colorScheme.tertiary
+                        credentialsMissing -> ServerUnreachableColor
                         serverStatus is SettingsViewModel.ServerStatus.OfflineMode ->
                             MaterialTheme.colorScheme.tertiary
                         serverStatus is SettingsViewModel.ServerStatus.Reachable ->

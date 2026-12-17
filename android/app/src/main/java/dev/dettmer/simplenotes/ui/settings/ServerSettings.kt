@@ -95,6 +95,15 @@ class ServerSettings(
         !offline && url.isNotEmpty()
     }.stateIn(ctx.scope, SharingStarted.Eagerly, initialValue = !_offlineMode.value && serverUrl.value.isNotEmpty())
 
+    /** Server eingerichtet, aber keine Zugangsdaten: nach einem Gerätewechsel oder einem Update von v2.16.1 und älter. */
+    val credentialsMissing: StateFlow<Boolean> = combine(isServerConfigured, _username, _password) { configured, user, pass ->
+        configured && (user.isBlank() || pass.isBlank())
+    }.stateIn(
+        ctx.scope,
+        SharingStarted.Eagerly,
+        initialValue = isServerConfigured.value && (_username.value.isBlank() || _password.value.isBlank())
+    )
+
     // 🆕 v1.9.0: Configurable WebDAV Sync Folder
     private val _syncFolderName = MutableStateFlow(readSyncFolderName())
     val syncFolderName: StateFlow<String> = _syncFolderName.asStateFlow()

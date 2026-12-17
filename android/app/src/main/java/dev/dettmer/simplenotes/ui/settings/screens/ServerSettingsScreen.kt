@@ -100,7 +100,7 @@ fun ServerSettingsScreen(
     val folderChangePrompt by viewModel.server.folderChangePrompt.collectAsState() // 🆕 v2.11.0
     val folderChangeInProgress by viewModel.server.folderChangeInProgress.collectAsState() // 🆕 v2.11.0
     val credentialsUnencrypted by viewModel.server.credentialsUnencrypted.collectAsState() // 🆕 v2.17.0
-    val isServerConfigured by viewModel.server.isServerConfigured.collectAsState()
+    val credentialsMissing by viewModel.server.credentialsMissing.collectAsState()
     val certificatePrompt by viewModel.connection.certificatePrompt.collectAsState() // 🆕 v2.21.0
 
     var passwordVisible by remember { mutableStateOf(false) }
@@ -288,8 +288,7 @@ fun ServerSettingsScreen(
             // typisch nach einem Gerätewechsel, weil Zugangsdaten nicht mitkommen.
             val credentialsWarning = when {
                 credentialsUnencrypted -> R.string.server_credentials_unencrypted_warning
-                isServerConfigured && (username.isBlank() || password.isBlank()) ->
-                    R.string.server_credentials_missing_warning
+                credentialsMissing -> R.string.server_credentials_missing_warning
                 else -> null
             }
             if (credentialsWarning != null) CredentialsWarningCard(credentialsWarning)

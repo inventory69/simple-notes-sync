@@ -245,6 +245,20 @@ class ServerSettingsTargetSwitchTest {
         assertBothIn("/notes/")
     }
 
+    @Test fun `missing credentials are reported until both are entered and never in offline mode`() {
+        assertFalse(vm.server.credentialsMissing.value)
+
+        vm.server.updatePassword("")
+        assertTrue(vm.server.credentialsMissing.value)
+        vm.server.setOfflineMode(true)
+        assertFalse(vm.server.credentialsMissing.value)
+        vm.server.setOfflineMode(false)
+        assertTrue(vm.server.credentialsMissing.value)
+
+        vm.server.updatePassword("neu")
+        assertFalse(vm.server.credentialsMissing.value)
+    }
+
     @Test fun `switching between http and https is the same target`() {
         val known = h.prefs.getString(Constants.KEY_SYNC_STATE_TARGET, null)!!
         vm.server.updateProtocol(true)
