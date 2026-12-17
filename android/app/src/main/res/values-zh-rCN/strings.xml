@@ -1111,8 +1111,8 @@
     <plurals name="sync_upload_failed_count">
         <item quantity="other">%1$d 则笔记未上传</item>
     </plurals>
-    <string name="settings_new_design_toggle">新设计（测试版）</string>
-    <string name="settings_new_design_description">尝试新的鄂编辑器和笔记列表。关闭返回当前设计。</string>
+    <string name="settings_new_design_toggle">新设计</string>
+    <string name="settings_new_design_description">新的编辑器和笔记列表。关闭可返回旧设计。</string>
     <string name="editor_formatting_bar_toggle">格式条</string>
     <string name="editor_formatting_bar_description">撰写文本笔记时显示 Markdown 按钮。</string>
     <string name="editor_title_field_toggle">标题字段</string>

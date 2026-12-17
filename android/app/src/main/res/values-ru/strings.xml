@@ -1087,8 +1087,8 @@
         <item quantity="many">%1$d заметок не загружено</item>
         <item quantity="other">%1$d заметок не загружено</item>
     </plurals>
-    <string name="settings_new_design_toggle">Новый дизайн (бета)</string>
-    <string name="settings_new_design_description">Попробуйте новый редактор и список заметок. Отключите, чтобы вернуться к прежнему дизайну.</string>
+    <string name="settings_new_design_toggle">Новый дизайн</string>
+    <string name="settings_new_design_description">Новый редактор и список заметок. Отключите, чтобы вернуться к прежнему дизайну.</string>
     <string name="editor_formatting_bar_toggle">Панель форматирования</string>
     <string name="editor_formatting_bar_description">Показывать кнопки Markdown при написании текстовой заметки.</string>
     <string name="editor_title_field_toggle">Поле заголовка</string>
