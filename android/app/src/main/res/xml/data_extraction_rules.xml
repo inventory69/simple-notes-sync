@@ -5,9 +5,7 @@
 -->
 <data-extraction-rules>
     <!-- 🆕 Issue #128 Teil 3: Gerätehistorie, kein Inhalt — siehe backup_rules.xml -->
-    <!-- simple_notes_secure_prefs.xml: siehe backup_rules.xml — das Keyset ist ohne den
-         nicht exportierbaren MasterKey wertlos und blockiert sonst die Verschlüsselung
-         auf dem Zielgerät. -->
+    <!-- simple_notes_secure_prefs.xml: alter Tink-Store, siehe backup_rules.xml. -->
     <!-- 🆕 v2.17.0 (WP-3): simple_notes_credentials*.xml — der AndroidKeyStore-Key kommt nie mit,
          und die Fallback-Datei enthält das Passwort im Klartext. Beides bleibt auf dem Gerät. -->
     <!-- e2ee.xml: E2EE-Masterkey unter demselben KeyStore-Schema, bleibt ebenso auf dem Gerät. -->

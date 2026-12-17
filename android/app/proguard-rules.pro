@@ -43,18 +43,6 @@
 # ═══════════════════════════════════════════════════════════════════════
 
 # ═══════════════════════════════════════════════════════════════════════
-# Tink (transitiv via androidx.security:security-crypto — KEINE consumer rules)
-# ═══════════════════════════════════════════════════════════════════════
-# R8 traces the full call-graph from EncryptedSharedPreferences.create() →
-# MasterKey → AeadConfig.register() → Registry → KeyManagers correctly.
-# Protobuf deserialization in GeneratedMessageLite uses reflection for
-# field access — keep fields on all proto message subclasses.
-# No broad class-keeps needed: R8's code analysis handles reachability.
--keepclassmembers class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite {
-    <fields>;
-}
-
-# ═══════════════════════════════════════════════════════════════════════
 # Gson (com.google.code.gson — gson.pro consumer rules vorhanden, App ergänzt)
 # ═══════════════════════════════════════════════════════════════════════
 -keep class * extends com.google.gson.reflect.TypeToken

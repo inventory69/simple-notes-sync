@@ -16,10 +16,8 @@
     <exclude domain="file" path="activity.jsonl"/>
     <exclude domain="file" path="activity.jsonl.1"/>
 
-    <!-- Das Tink-Keyset der EncryptedSharedPreferences ist mit einem AndroidKeyStore-MasterKey
-         verschlüsselt, der sich nicht exportieren lässt und deshalb nie mitkommt. Restauriert
-         landet hier also eine Datei, die auf dem neuen Gerät dauerhaft unentschlüsselbar ist.
-         Nicht sichern: die Credentials kommen ohnehin aus den regulären Prefs zurück. -->
+    <!-- Tink-Store bis v2.16.1. Seit v2.27.0 liest ihn niemand mehr, er liegt aber auf Geräten,
+         die von dort aktualisieren, bis neue Zugangsdaten eingegeben sind. Nicht sichern. -->
     <exclude domain="sharedpref" path="simple_notes_secure_prefs.xml"/>
 
     <!-- 🆕 v2.17.0 (WP-3): Klartext-Notnagel, wenn der AndroidKeyStore nicht nutzbar ist. Vorher

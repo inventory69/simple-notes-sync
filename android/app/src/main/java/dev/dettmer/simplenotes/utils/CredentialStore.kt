@@ -29,7 +29,7 @@ object CredentialStore {
     /** Klartext-Notnagel bei defektem KeyStore — backup-/transfer-ausgeschlossen. */
     private const val FALLBACK_PREFS_NAME = "simple_notes_credentials_fallback"
 
-    /** Tink-Store bis v2.16.1. Nur noch Migrationsquelle, verschwindet mit security-crypto in v2.20.0. */
+    /** Tink-Store bis v2.16.1. Seit v2.27.0 nicht mehr lesbar, [clearLegacySources] räumt ihn nur noch weg. */
     private const val TINK_PREFS_NAME = "simple_notes_secure_prefs"
 
     @VisibleForTesting
@@ -127,44 +127,13 @@ object CredentialStore {
     }
 
     /**
-     * Migrationsquellen in der Reihenfolge „zuletzt geschrieben zuerst". Ein Klartext-Eintrag
-     * existiert nur, weil ein Schreiben in den sicheren Store scheiterte — er ist damit jünger als
-     * das, was im Tink-Store liegt.
+     * Migrationsquellen in der Reihenfolge „zuletzt geschrieben zuerst". Wer direkt von v2.16.1 oder älter
+     * kommt, hat hier meist nichts mehr: Der Tink-Store ist seit v2.27.0 nicht mehr lesbar, die App verlangt
+     * die Zugangsdaten dann neu.
      */
     private fun legacyCredentials(app: Context): Pair<String, String>? =
         readPlain(app, FALLBACK_PREFS_NAME)
             ?: readPlain(app, Constants.PREFS_NAME_LEGACY)
-            ?: tinkCredentials(app)
-
-    @Suppress("DEPRECATION") // security-crypto ist nur noch Migrationsquelle — raus in v2.20.0.
-    private fun tinkCredentials(app: Context): Pair<String, String>? {
-        // Ohne vorhandene Datei keinen Tink-Store anfassen: EncryptedSharedPreferences.create()
-        // würde auf einer Frischinstallation Keyset + MasterKey erzeugen, die nie jemand braucht.
-        if (app.getSharedPreferences(TINK_PREFS_NAME, Context.MODE_PRIVATE).all.isEmpty()) return null
-        return try {
-            // Voll qualifiziert statt importiert: Kotlin meldet die Deprecation sonst am Import,
-            // und dort greift das @Suppress dieser Funktion nicht.
-            val masterKey = androidx.security.crypto.MasterKey.Builder(app)
-                .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            val prefs = androidx.security.crypto.EncryptedSharedPreferences.create(
-                app,
-                TINK_PREFS_NAME,
-                masterKey,
-                androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-            val username = prefs.getString(Constants.KEY_USERNAME, null) ?: return null
-            val password = prefs.getString(Constants.KEY_PASSWORD, null) ?: return null
-            username to password
-        } catch (e: Exception) {
-            // Keyset unlesbar — typisch nach einem Gerätewechsel: die Prefs-Datei wird mitkopiert,
-            // der nicht exportierbare MasterKey nicht. Hier ist nichts zu retten; die Werte kommen
-            // aus einer der anderen Quellen oder sind ohnehin weg.
-            Logger.w(TAG, "⚠️ Legacy secure prefs unreadable (${e.javaClass.simpleName}: ${e.message})")
-            null
-        }
-    }
 
     private fun readEncrypted(app: Context): Pair<String, String>? {
         if (keyUnavailable) return null
@@ -239,8 +208,7 @@ object CredentialStore {
 
     /**
      * Tink-Store, Fallback-Datei und die Credential-Einträge in den regulären Prefs.
-     * Der Tink-MasterKey-Alias bleibt stehen — ihn zu löschen bringt nichts und ist ein
-     * zusätzliches Risiko; er geht in v2.20.0 mit der Dependency.
+     * Der Tink-MasterKey-Alias bleibt im KeyStore stehen: Ohne die Datei verschlüsselt er nichts mehr.
      */
     private fun clearLegacySources(app: Context) {
         app.deleteSharedPreferences(TINK_PREFS_NAME)

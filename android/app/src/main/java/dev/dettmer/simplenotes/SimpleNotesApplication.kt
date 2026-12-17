@@ -99,8 +99,8 @@ class SimpleNotesApplication : Application(), SingletonImageLoader.Factory {
         }
 
         // 🔐 v2.17.0 (WP-3): Credentials in den AndroidKeyStore-verschlüsselten Store holen —
-        // aus dem alten Tink-Store, aus den regulären Prefs (dort landeten sie bei defektem
-        // Keyset im Klartext) oder aus der Fallback-Datei (Zurückbeförderung).
+        // aus den regulären Prefs (dort landeten sie bis v2.16.1 bei defektem Keyset im
+        // Klartext) oder aus der Fallback-Datei (Zurückbeförderung).
         // Läuft NACH dem File-Logging: Wenn der KeyStore hier repariert wird, ist das der
         // einzige Ort, an dem man das je zu sehen bekommt — vorher fiel die Meldung raus.
         CredentialStore.migrateIfNeeded(this)

@@ -2,12 +2,8 @@ package dev.dettmer.simplenotes.utils
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkConstructor
-import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -127,14 +123,14 @@ class CredentialStoreTest {
         assertNotNull(encryptedFile()["username"])
     }
 
-    @Test fun `migrates the legacy Tink store and removes it`() {
+    @Test fun `a leftover Tink store counts as no credentials and goes away once new ones are entered`() {
         files[PREFS_TINK] = mutableMapOf("__tink_keyset__" to "blob")
-        stubTinkStore("carol", "pw")
 
-        assertEquals("carol", CredentialStore.getUsername(context))
+        assertFalse(CredentialStore.hasCredentials(context))
+        assertTrue(CredentialStore.setCredentials(context, "carol", "pw"))
 
         assertTrue(files[PREFS_TINK].isNullOrEmpty())
-        assertNotNull(encryptedFile()["password"])
+        assertEquals("carol", CredentialStore.getUsername(context))
     }
 
     @Test fun `an unavailable key deletes nothing and leaves the values readable`() {
@@ -210,20 +206,6 @@ class CredentialStoreTest {
         assertTrue(encryptedFile().isEmpty())
         assertTrue(legacyFile().isEmpty())
         assertTrue(files[PREFS_FALLBACK].isNullOrEmpty())
-    }
-
-    @Suppress("DEPRECATION") // security-crypto ist nur noch Migrationsquelle — raus in v2.20.0.
-    private fun stubTinkStore(username: String, password: String) {
-        val tinkPrefs = mockk<SharedPreferences>(relaxed = true)
-        every { tinkPrefs.getString(Constants.KEY_USERNAME, any()) } returns username
-        every { tinkPrefs.getString(Constants.KEY_PASSWORD, any()) } returns password
-        mockkConstructor(MasterKey.Builder::class)
-        every { anyConstructed<MasterKey.Builder>().setKeyScheme(any()) } answers { self as MasterKey.Builder }
-        every { anyConstructed<MasterKey.Builder>().build() } returns mockk(relaxed = true)
-        mockkStatic(EncryptedSharedPreferences::class)
-        every {
-            EncryptedSharedPreferences.create(any<Context>(), any<String>(), any<MasterKey>(), any(), any())
-        } returns tinkPrefs
     }
 
     private companion object {
