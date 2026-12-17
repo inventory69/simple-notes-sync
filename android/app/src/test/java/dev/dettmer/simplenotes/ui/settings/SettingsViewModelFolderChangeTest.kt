@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.ui.settings
 
 import android.app.Application
+import androidx.lifecycle.viewModelScope
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -12,7 +13,9 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -63,6 +66,8 @@ class SettingsViewModelFolderChangeTest {
 
     @After
     fun tearDown() {
+        // Das Zählen nach dem Wechsel läuft auf IO weiter und käme sonst ohne Main zurück, in einem fremden Test
+        runBlocking { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
         Dispatchers.resetMain()
         tmpDir.deleteRecursively()
     }

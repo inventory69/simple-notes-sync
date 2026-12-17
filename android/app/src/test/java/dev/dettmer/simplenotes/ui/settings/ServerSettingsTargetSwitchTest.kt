@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.ui.settings
 
 import android.app.Application
+import androidx.lifecycle.viewModelScope
 import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -14,7 +15,9 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -65,6 +68,8 @@ class ServerSettingsTargetSwitchTest {
     }
 
     @After fun tearDown() {
+        // Die Erreichbarkeitsprüfung läuft auf IO weiter und käme sonst ohne Main zurück, in einem fremden Test
+        runBlocking { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
         Dispatchers.resetMain()
         h.close()
     }
