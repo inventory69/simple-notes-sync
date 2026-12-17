@@ -10,6 +10,7 @@ import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.DeviceIdGenerator
+import dev.dettmer.simplenotes.utils.OpenViewModels
 import dev.dettmer.simplenotes.widget.WidgetUpdateHelper
 import io.mockk.coEvery
 import io.mockk.every
@@ -44,6 +45,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoteEditorViewModelProcessDeathTest {
     private lateinit var tmpDir: File
+    private val viewModels = OpenViewModels()
     private lateinit var app: Application
     private lateinit var storage: NotesStorage
     private var autosave = true
@@ -74,13 +76,14 @@ class NoteEditorViewModelProcessDeathTest {
 
     @After
     fun tearDown() {
+        viewModels.stop()
         Dispatchers.resetMain()
         unmockkObject(WidgetUpdateHelper, DeviceIdGenerator)
         tmpDir.deleteRecursively()
     }
 
     private suspend fun open(handle: SavedStateHandle) =
-        NoteEditorViewModel(app, handle).also { vm -> vm.uiState.first { !it.isLoading } }
+        viewModels.add(NoteEditorViewModel(app, handle)).also { vm -> vm.uiState.first { !it.isLoading } }
 
     /** Verlassen, Prozessende, Rückkehr. [intent] setzt die Activity beim Neuaufbau wieder in den Handle. */
     private suspend fun leaveAndReturn(vm: NoteEditorViewModel, handle: SavedStateHandle, intent: Map<String, Any?>): NoteEditorViewModel {
@@ -222,6 +225,7 @@ class NoteEditorViewModelProcessDeathTest {
         )
         val handle = SavedStateHandle(openStored)
         val vm = open(handle)
+        vm.checklistItems.first { it.isNotEmpty() } // kommen erst nach isLoading, hier auf einem anderen Thread
         vm.updateChecklistItemText("a", "oat milk")
 
         val back = leaveAndReturn(vm, handle, openStored)

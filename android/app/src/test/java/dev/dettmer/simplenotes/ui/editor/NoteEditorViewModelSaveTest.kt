@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.OpenViewModels
 import dev.dettmer.simplenotes.widget.WidgetUpdateHelper
 import io.mockk.coEvery
 import io.mockk.every
@@ -36,6 +37,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoteEditorViewModelSaveTest {
     private lateinit var tmpDir: File
+    private val viewModels = OpenViewModels()
 
     @Before
     fun setUp() {
@@ -49,6 +51,7 @@ class NoteEditorViewModelSaveTest {
 
     @After
     fun tearDown() {
+        viewModels.stop()
         Dispatchers.resetMain()
         unmockkObject(WidgetUpdateHelper)
         tmpDir.deleteRecursively()
@@ -65,9 +68,11 @@ class NoteEditorViewModelSaveTest {
             every { getSharedPreferences(any(), any()) } returns prefs
             every { applicationContext } returns this
         }
-        return NoteEditorViewModel(
-            app,
-            SavedStateHandle(mapOf(NoteEditorViewModel.ARG_NOTE_TYPE to NoteType.TEXT.name))
+        return viewModels.add(
+            NoteEditorViewModel(
+                app,
+                SavedStateHandle(mapOf(NoteEditorViewModel.ARG_NOTE_TYPE to NoteType.TEXT.name))
+            )
         )
     }
 

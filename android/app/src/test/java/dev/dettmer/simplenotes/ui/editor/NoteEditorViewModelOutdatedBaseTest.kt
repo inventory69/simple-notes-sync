@@ -8,6 +8,7 @@ import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.OpenViewModels
 import dev.dettmer.simplenotes.widget.WidgetUpdateHelper
 import io.mockk.coEvery
 import io.mockk.every
@@ -40,6 +41,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoteEditorViewModelOutdatedBaseTest {
     private lateinit var tmpDir: File
+    private val viewModels = OpenViewModels()
     private lateinit var app: Application
     private lateinit var storage: NotesStorage
 
@@ -66,6 +68,7 @@ class NoteEditorViewModelOutdatedBaseTest {
 
     @After
     fun tearDown() {
+        viewModels.stop()
         Dispatchers.resetMain()
         unmockkObject(WidgetUpdateHelper)
         tmpDir.deleteRecursively()
@@ -73,7 +76,7 @@ class NoteEditorViewModelOutdatedBaseTest {
 
     private suspend fun open(note: Note = opened): NoteEditorViewModel {
         storage.saveNote(note)
-        val vm = NoteEditorViewModel(app, SavedStateHandle(mapOf(NoteEditorViewModel.ARG_NOTE_ID to id)))
+        val vm = viewModels.add(NoteEditorViewModel(app, SavedStateHandle(mapOf(NoteEditorViewModel.ARG_NOTE_ID to id))))
         val deadline = System.currentTimeMillis() + 5_000
         while (vm.uiState.value.isLoading && System.currentTimeMillis() < deadline) Thread.sleep(5)
         return vm
