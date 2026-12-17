@@ -1,6 +1,6 @@
 # Features
 
-Everything Simple Notes Sync does, as of v2.26.0. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything Simple Notes Sync does, as of v2.27.0. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 
@@ -39,7 +39,7 @@ Everything Simple Notes Sync does, as of v2.26.0. What changed in which version 
 - Light, dark and AMOLED mode, seven color schemes including Dynamic Color on Android 12 and newer, and five text sizes.
 - A custom app title, an in-app changelog and a "What's new" sheet after updates.
 - In the Google Play version, new versions download inside the app and a tap restarts into them. The F-Droid, IzzyOnDroid and GitHub builds contain no Google libraries.
-- A new design as a beta, off by default (Settings, Display). The editor becomes a plain sheet: one tap on the text starts editing and the title moves into the toolbar while you type. The empty title field and the formatting bar can be hidden. The note list gets a search field and one sync button that opens the sync status.
+- The editor is a plain sheet: one tap on the text starts editing and the title moves into the toolbar while you type. The empty title field and the formatting bar can be hidden. The note list has a search field and one sync button that opens the sync status. The old design is still available (Settings, Display).
 
 ## Widgets
 

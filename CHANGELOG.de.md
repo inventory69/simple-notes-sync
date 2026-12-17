@@ -8,6 +8,50 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.27.0] - 2026-12-17
+
+### ✨ Neue Funktionen
+
+**Neues Design als Standard** ([a5a2458](https://github.com/inventory69/simple-notes-sync/commit/a5a2458))
+- Der neue Editor und die neue Notizliste sind keine Beta mehr und bei allen eingeschaltet. Hast du das neue Design selbst ausgeschaltet, bleibt es aus
+- Zurück zum alten Design geht es unter Einstellungen → Anzeige
+- Auch das Listen-Widget hat jetzt die ruhigeren Kartenfarben des neuen Designs
+
+**Neues App-Icon** ([e5d1b3d](https://github.com/inventory69/simple-notes-sync/commit/e5d1b3d))
+- Das Icon zeigt eine Notiz, deren Umriss aus den zwei Sync-Pfeilen besteht. Es ist auch klein gut zu erkennen
+
+### 🐛 Bug-Fixes
+
+**Server oder Sync-Ordner wechseln** ([262db2e](https://github.com/inventory69/simple-notes-sync/commit/262db2e), [caef7c7](https://github.com/inventory69/simple-notes-sync/commit/caef7c7))
+- Ein neuer Server oder Sync-Ordner gilt, sobald du den Wechsel bestätigst. Bis dahin nutzen Syncs im Hintergrund weiter den alten
+- Nimmst du deine Notizen mit, lädt der nächste Sync die hoch, die am neuen Ort fehlen. Bei Notizen, die dort schon liegen, bleibt die neuere Fassung. Weicht eine gerade bearbeitete Notiz dort ab, wählst du die Fassung
+- Das gilt auch, nachdem du ein Backup mit anderen Server-Einstellungen wiederhergestellt hast
+- Bilder werden mit dem ersten Sync nach dem Wechsel hochgeladen
+- Lädst du deine Notizen vom Server und ein Download schlägt fehl, holt der nächste Sync diese Notiz nach
+
+**Zurück zu einer offenen Notiz** ([7fdb349](https://github.com/inventory69/simple-notes-sync/commit/7fdb349), [301a1ec](https://github.com/inventory69/simple-notes-sync/commit/301a1ec), [be169c9](https://github.com/inventory69/simple-notes-sync/commit/be169c9), [d1d3465](https://github.com/inventory69/simple-notes-sync/commit/d1d3465))
+- Beendet Android die App im Hintergrund, machst du dort weiter, wo du warst. Ungespeicherte Änderungen sind noch da, auch wenn das automatische Speichern aus ist
+- Eine neue oder geteilte Notiz, die schon gespeichert war, wird wieder geöffnet, statt ein zweites Mal angelegt zu werden
+
+**Sehr lange Notizen** ([d1a0f97](https://github.com/inventory69/simple-notes-sync/commit/d1a0f97))
+- Verlässt du den Editor mit einer sehr langen Notiz oder einem langen geteilten Text, schließt sich die App nicht mehr
+
+**Checklisten-Einträge mit Unterpunkten verschieben** ([350ae80](https://github.com/inventory69/simple-notes-sync/commit/350ae80))
+- Ziehst du einen Eintrag mit Unterpunkten nach oben oder unten, ändern sich unterwegs keine Häkchen mehr
+
+**Verschlüsselte Backups unter Android 7** ([f9327d5](https://github.com/inventory69/simple-notes-sync/commit/f9327d5))
+- Verschlüsselte Backups lassen sich auch unter Android 7 erstellen und wiederherstellen. Die Dateien passen auch zu neueren Android-Versionen
+
+**Fehlende Server-Zugangsdaten** ([ad7fbb6](https://github.com/inventory69/simple-notes-sync/commit/ad7fbb6), [96e1c9c](https://github.com/inventory69/simple-notes-sync/commit/96e1c9c))
+- Die Einstellungs-Übersicht zeigt an, wenn die Server-Zugangsdaten fehlen, etwa nach dem Umzug auf ein neues Handy
+- Aktualisierst du direkt von v2.16.1 oder älter, fragt die App einmal neu nach deinen Server-Zugangsdaten. Deine Notizen und noch nicht synchronisierte Änderungen bleiben erhalten
+
+### 🌍 Übersetzungen
+
+- **Französisch** (76 %): Arka Khorchidian
+
+---
+
 ## [2.26.0] - 2026-12-15
 
 ### ✨ Neue Funktionen

@@ -1,0 +1,14 @@
+🦋 v2.27.0 - New design for everyone
+
+• The new editor and note list are now standard
+• Switch back under Settings → Display
+• New app icon
+• Fix: notes when changing the server or sync folder
+• Fix: unsaved text stays if Android ends the app
+• Fix: very long notes no longer close the app
+• Fix: encrypted backups on Android 7
+• Coming from v2.16.1 or older? Enter your server credentials again
+• Updated translations: French
+• And more...
+
+Thanks to Arka Khorchidian!

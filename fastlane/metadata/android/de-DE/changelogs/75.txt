@@ -1,0 +1,14 @@
+🦋 v2.27.0 - Neues Design für alle
+
+• Neuer Editor und neue Notizliste sind Standard
+• Zurück geht es unter Einstellungen → Anzeige
+• Neues App-Icon
+• Fix: Notizen beim Wechsel von Server oder Ordner
+• Fix: Text bleibt, wenn Android die App beendet
+• Fix: lange Notizen schließen die App nicht mehr
+• Fix: verschlüsselte Backups unter Android 7
+• Update von v2.16.1 oder älter: Zugangsdaten neu eingeben
+• Übersetzungsupdate: Französisch
+• Und mehr...
+
+Danke an Arka Khorchidian!

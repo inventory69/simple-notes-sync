@@ -8,6 +8,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.27.0] - 2026-12-17
+
+### ✨ New Features
+
+**New Design by Default** ([a5a2458](https://github.com/inventory69/simple-notes-sync/commit/a5a2458))
+- The new editor and the new note list are out of beta and on for everyone. If you had turned the new design off yourself, it stays off
+- You can switch back to the old design under Settings → Display
+- The list widget now has the calmer card colors of the new design as well
+
+**New App Icon** ([e5d1b3d](https://github.com/inventory69/simple-notes-sync/commit/e5d1b3d))
+- The icon shows a note whose outline is made of the two sync arrows. It is easier to recognize at small sizes
+
+### 🐛 Bug Fixes
+
+**Changing the Server or Sync Folder** ([262db2e](https://github.com/inventory69/simple-notes-sync/commit/262db2e), [caef7c7](https://github.com/inventory69/simple-notes-sync/commit/caef7c7))
+- A new server or sync folder takes effect once you confirm the change. Until then, background syncs keep using the old one
+- If you take your notes along, the next sync uploads those that are missing in the new place. For notes that are already there, the newer version stays. If a note you just edited differs there, you choose the version
+- The same applies after restoring a backup that contains other server settings
+- Images are uploaded with the first sync after the change
+- When you load your notes from the server and a download fails, the next sync fetches that note
+
+**Returning to an Open Note** ([7fdb349](https://github.com/inventory69/simple-notes-sync/commit/7fdb349), [301a1ec](https://github.com/inventory69/simple-notes-sync/commit/301a1ec), [be169c9](https://github.com/inventory69/simple-notes-sync/commit/be169c9), [d1d3465](https://github.com/inventory69/simple-notes-sync/commit/d1d3465))
+- If Android ends the app in the background, you continue where you left off. Unsaved changes are still there, also with autosave turned off
+- A new or shared note that was already saved is opened again instead of being created twice
+
+**Very Long Notes** ([d1a0f97](https://github.com/inventory69/simple-notes-sync/commit/d1a0f97))
+- Leaving the editor with a very long note or a long shared text no longer closes the app
+
+**Moving Checklist Items with Sub-Items** ([350ae80](https://github.com/inventory69/simple-notes-sync/commit/350ae80))
+- Dragging an item with sub-items up and down no longer changes check marks along the way
+
+**Encrypted Backups on Android 7** ([f9327d5](https://github.com/inventory69/simple-notes-sync/commit/f9327d5))
+- Creating and restoring encrypted backups works on Android 7 too. The files can be exchanged with newer Android versions
+
+**Missing Server Credentials** ([ad7fbb6](https://github.com/inventory69/simple-notes-sync/commit/ad7fbb6), [96e1c9c](https://github.com/inventory69/simple-notes-sync/commit/96e1c9c))
+- The settings overview shows when the server credentials are missing, for example after moving to a new phone
+- If you update directly from v2.16.1 or older, the app asks for your server credentials once more. Your notes and changes that are not synced yet are kept
+
+### 🌍 Translations
+
+- **French** (76%): Arka Khorchidian
+
+---
+
 ## [2.26.0] - 2026-12-15
 
 ### ✨ New Features

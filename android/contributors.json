@@ -9,6 +9,7 @@
     { "role": "translation", "weblate": "hamburger2048", "languages": ["zh-Hans"] },
     { "role": "translation", "github": "nothing-fr", "languages": ["fr"] },
     { "role": "translation", "name": "carotte31", "languages": ["fr"] },
+    { "role": "translation", "weblate": "ArkaKhorchidian", "name": "Arka Khorchidian", "languages": ["fr"] },
     { "role": "translation", "weblate": "Jeannot", "name": "Jean-Pierre", "languages": ["it"] },
     { "role": "translation", "name": "GVE", "languages": ["it"] },
     { "role": "translation", "github": "redenfire", "languages": ["it"] },
