@@ -2,38 +2,46 @@ Simple Notes Sync is a calm, private home for your notes and checklists. Everyth
 
 It stays out of your way: the whole app is under 6 MB, starts instantly, and works fully offline.
 
+WRITE
+• Text notes with Markdown: headings, lists, tables and code, with a formatting toolbar and a preview
+• Images in your notes
+• Checklists with sub-items, tap to check and drag to sort
+• Autosave, undo and redo
+
 ORGANIZE
-• Text notes and checklists with tap-to-check and drag & drop
-• Colored folders to sort everything your way
-• Pin important notes to the top
+• Colored folders and colored notes
+• Pin important notes, archive old ones, restore deleted ones from the trash
+• Search across all folders
 • Grid or list view, 1-5 columns
-• Sort by title, date, or type
+• Sort by title, date, type or color
 
 YOUR SERVER, YOUR RULES
 • Sync with any WebDAV server (Nextcloud, ownCloud, and more)
-• Use it across phone, tablet, and desktop
+• Use it on your phone and tablet, and on Windows and Linux with Simple Notes Desktop
 • Decide when it syncs: on save, on open, on Wi-Fi, periodically, or on boot
-• Wi-Fi-only sync, VPN support, parallel transfers, self-signed SSL
-• Live sync progress, smart conflict resolution, server-deletion detection
+• Wi-Fi-only sync, VPN support, self-signed certificates
+• Changed a note on two devices? You see both versions and choose which one stays
+• Keep single folders on this device only
 
 COMING FROM ANOTHER APP?
-• Import your Google Keep archive (notes, checklists, labels)
+• Import your Google Keep archive (notes, checklists, labels, colors)
 • Import and export Markdown for Obsidian, VS Code, Typora
-• Encrypted local backup & restore
+• Local backup & restore, encrypted if you want
 
 SHARE & EXPORT
 • Share notes as text or PDF
 • Export to your calendar
 
 BEAUTIFUL & LIGHT
-• Modern Material 3 interface built with Jetpack Compose
-• 7 color schemes including AMOLED black and Dynamic Color
-• Home-screen widgets: quick note and interactive checklist
+• Modern Material 3 interface
+• Light, dark and AMOLED black, 7 color schemes including Dynamic Color
+• Home-screen widgets: a note, an interactive checklist, your note list or a quick new note
 • Battery-friendly background sync
 
 PRIVATE BY DESIGN
 • No account, no ads, no tracking libraries
+• App lock with fingerprint, face or device PIN
 • Your data never touches our servers - because we don't have any
-• Open source (AGPL-3.0) and under 6 MB, on a modern, well-tested Kotlin codebase
+• Open source (AGPL-3.0)
 
 Source code: https://github.com/inventory69/simple-notes-sync

@@ -2,38 +2,46 @@ Simple Notes Sync ist ein ruhiger, privater Ort für deine Notizen und Checklist
 
 Die App hält sich zurück: Sie ist komplett unter 6 MB groß, startet sofort und funktioniert vollständig offline.
 
+SCHREIBEN
+• Textnotizen mit Markdown: Überschriften, Listen, Tabellen und Code, mit Formatierungsleiste und Vorschau
+• Bilder in deinen Notizen
+• Checklisten mit Unterpunkten, abhaken per Tipp und sortieren per Ziehen
+• Automatisches Speichern, Rückgängig und Wiederholen
+
 ORDNEN
-• Text-Notizen und Checklisten mit Tap-to-Check und Drag & Drop
-• Farbige Ordner, um alles nach deinem Geschmack zu sortieren
-• Wichtige Notizen oben anpinnen
+• Farbige Ordner und farbige Notizen
+• Wichtiges anpinnen, Altes archivieren, Gelöschtes aus dem Papierkorb holen
+• Suche über alle Ordner
 • Raster- oder Listenansicht, 1-5 Spalten
-• Sortieren nach Titel, Datum oder Typ
+• Sortieren nach Titel, Datum, Typ oder Farbe
 
 DEIN SERVER, DEINE REGELN
 • Sync mit jedem WebDAV-Server (Nextcloud, ownCloud u.v.m.)
-• Nutzbar auf Handy, Tablet und Desktop
+• Nutzbar auf Handy und Tablet, mit Simple Notes Desktop auch unter Windows und Linux
 • Du bestimmst wann: beim Speichern, beim Öffnen, bei WLAN, periodisch oder beim Booten
-• WLAN-only-Sync, VPN-Support, parallele Übertragungen, selbstsignierte SSL-Zertifikate
-• Live-Fortschritt, intelligente Konfliktlösung, Erkennung von Server-Löschungen
+• Sync nur im WLAN, VPN-Unterstützung, selbstsignierte Zertifikate
+• Notiz auf zwei Geräten geändert? Du siehst beide Fassungen und entscheidest, welche bleibt
+• Einzelne Ordner nur auf diesem Gerät behalten
 
 UMSTIEG VON EINER ANDEREN APP?
-• Importiere dein Google-Keep-Archiv (Notizen, Checklisten, Labels)
+• Importiere dein Google-Keep-Archiv (Notizen, Checklisten, Labels, Farben)
 • Markdown-Import und -Export für Obsidian, VS Code, Typora
-• Verschlüsseltes lokales Backup & Wiederherstellung
+• Lokales Backup & Wiederherstellung, auf Wunsch verschlüsselt
 
 TEILEN & EXPORTIEREN
 • Notizen als Text oder PDF teilen
 • In den Kalender exportieren
 
 SCHÖN & LEICHTGEWICHTIG
-• Moderne Material-3-Oberfläche mit Jetpack Compose
-• 7 Farbschemata inkl. AMOLED-Schwarz und Dynamic Color
-• Homescreen-Widgets: Schnellnotiz und interaktive Checkliste
+• Moderne Material-3-Oberfläche
+• Hell, dunkel und AMOLED-Schwarz, 7 Farbschemata inkl. Dynamic Color
+• Homescreen-Widgets: eine Notiz, eine interaktive Checkliste, deine Notizliste oder eine schnelle neue Notiz
 • Akkuschonende Hintergrund-Synchronisation
 
 PRIVAT BY DESIGN
 • Kein Account, keine Werbung, keine Tracking-Bibliotheken
+• App-Sperre mit Fingerabdruck, Gesicht oder Geräte-PIN
 • Deine Daten landen nie auf unseren Servern - weil wir keine haben
-• Open Source (AGPL-3.0) und unter 6 MB, auf einer modernen, gut getesteten Kotlin-Codebase
+• Open Source (AGPL-3.0)
 
 Quellcode: https://github.com/inventory69/simple-notes-sync

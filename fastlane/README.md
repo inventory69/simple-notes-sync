@@ -1,54 +1,15 @@
-# F-Droid Metadata
+# Store metadata
 
-Diese Verzeichnisstruktur enthält alle Metadaten für die F-Droid-Veröffentlichung.
+Texts, changelogs and images for the store listings, in English (`en-US`) and German (`de-DE`).
 
-## Struktur
+F-Droid reads this folder by itself, always from the newest release tag. A change shows up there with the next release, no merge request needed. Google Play does not read it: the deploy workflow only uploads the changelog, texts and images are uploaded separately.
 
-```
-fastlane/metadata/android/
-├── de-DE/                          # Deutsche Lokalisierung (primär)
-│   ├── title.txt                   # App-Name (max 50 Zeichen)
-│   ├── short_description.txt       # Kurzbeschreibung (max 80 Zeichen)
-│   ├── full_description.txt        # Vollständige Beschreibung (max 4000 Zeichen)
-│   ├── changelogs/
-│   │   ├── 1.txt ... 21.txt        # Changelogs pro versionCode (max 500 Zeichen!)
-│   └── images/
-│       └── phoneScreenshots/       # Screenshots (PNG/JPG, 320-3840px breit)
-│           ├── 1.png ... 5.png
-└── en-US/                          # Englische Lokalisierung
-    ├── title.txt
-    ├── short_description.txt
-    ├── full_description.txt
-    ├── changelogs/
-    │   ├── 1.txt ... 21.txt
-    └── images/
-        └── phoneScreenshots/
-```
-
-## Wichtige Limits
-
-| Feld | Max. Länge | Hinweis |
-|------|-----------|---------|
-| `title.txt` | 50 Zeichen | App-Name |
-| `short_description.txt` | 80 Zeichen | Kurzbeschreibung |
-| `full_description.txt` | 4000 Zeichen | Vollständige Beschreibung |
-| `changelogs/*.txt` | **500 Bytes** | Pro versionCode, **Bytes nicht Zeichen!** |
-
-> **Achtung:** Changelogs werden in **Bytes** gemessen! UTF-8 Umlaute (ä, ö, ü) zählen als 2 Bytes.
-
-## Screenshots erstellen
-
-Verwende ein physisches Gerät oder Emulator mit:
-- Material You Theme aktiviert
-- Deutsche/Englische Sprache je nach Locale
-- Screenshots in hoher Auflösung (1080x2400 empfohlen)
-
-## F-Droid Build-Konfiguration
-
-Die App verwendet den `fdroid` Build-Flavor ohne proprietäre Dependencies.
-Siehe `android/app/build.gradle.kts` für Details.
-
-## Aktuelle Version
-
-- **versionName:** 1.8.1
-- **versionCode:** 21
+| File | Limit |
+|---|---|
+| `title.txt` | 50 characters, 30 on Google Play |
+| `short_description.txt` | 80 characters |
+| `full_description.txt` | 4000 characters |
+| `changelogs/<versionCode>.txt` | 500 characters |
+| `images/icon.png` | 512 x 512 |
+| `images/featureGraphic.png` | 1024 x 500 |
+| `images/phoneScreenshots/` | 8 images, 1080 x 1920 |
