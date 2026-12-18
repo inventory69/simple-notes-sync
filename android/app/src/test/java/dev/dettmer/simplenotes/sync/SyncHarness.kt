@@ -103,7 +103,7 @@ internal class FakeWebDav : Dispatcher() {
 
     private val files = mutableMapOf<String, Entry>()
     private val dirs = mutableSetOf("/")
-    private val forced = mutableMapOf<String, Pair<Int, String>>()
+    private val forced = mutableMapOf<String, Triple<Int, String, String?>>()
     private var etagCounter = 0
 
     /** Vorsprung der Serveruhr für neue Änderungszeiten, ersetzt Warten im Test. */
@@ -141,9 +141,9 @@ internal class FakeWebDav : Dispatcher() {
         dirs.retainAll(setOf("/"))
     }
 
-    /** Erzwingt für [path] diese Antwort, egal welche Methode. */
-    @Synchronized fun respond(path: String, code: Int, body: String = "") {
-        forced[path] = code to body
+    /** Erzwingt für [path] diese Antwort, nur für [method] oder, ohne, für jede Methode. */
+    @Synchronized fun respond(path: String, code: Int, body: String = "", method: String? = null) {
+        forced[path] = Triple(code, body, method)
     }
 
     /** Nimmt [respond] für [path] zurück. */
@@ -155,7 +155,7 @@ internal class FakeWebDav : Dispatcher() {
         val method = request.method.orEmpty()
         val path = request.requestUrl?.encodedPath ?: "/"
         requests += "$method $path"
-        forced[path]?.let { (code, body) -> return MockResponse().setResponseCode(code).setBody(body) }
+        forcedResponse(path, method)?.let { return it }
         return when (method) {
             "GET" -> files[path]?.let { status(200).setBody(Buffer().write(it.bytes)).setHeader("ETag", it.etag) }
                 ?: status(404)
@@ -166,6 +166,11 @@ internal class FakeWebDav : Dispatcher() {
             "PROPFIND" -> propfind(path, request.getHeader("Depth") ?: "infinity")
             else -> status(405)
         }
+    }
+
+    private fun forcedResponse(path: String, method: String): MockResponse? {
+        val (code, body, only) = forced[path] ?: return null
+        return if (only == null || only == method) status(code).setBody(body) else null
     }
 
     private fun put(path: String, bytes: ByteArray, ifMatch: String?): MockResponse {

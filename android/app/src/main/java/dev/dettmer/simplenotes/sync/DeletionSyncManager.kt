@@ -16,19 +16,25 @@ internal class DeletionSyncManager(private val urlBuilder: SyncUrlBuilder) {
         urlBuilder.getNotesUrl(serverUrl).trimEnd('/') + "/" + DELETIONS_FILE_NAME
 
     /**
-     * GET deletions.json; 404 or parse error → empty tracker.
-     * Kein vorheriges `exists()` — der catch-all deckt den 404-Fall mit ab und spart einen Request.
+     * GET deletions.json; 404 oder unparsbarer Inhalt → leerer Tracker.
+     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort). Wer dann schreibt, überschreibt die
+     * Einträge der anderen Geräte.
+     * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
      */
-    fun downloadRemote(webdav: WebDavClient, url: String): DeletionTracker = try {
+    fun downloadRemote(webdav: WebDavClient, url: String): DeletionTracker? = try {
         webdav.get(url).use { input ->
             DeletionTracker.fromJson(input.reader().readText()) ?: DeletionTracker()
         }
     } catch (e: Exception) {
         // 404 ist der Normalfall, solange auf dem Server noch nie gelöscht wurde — sonst würde
         // jeder Sync eine WARN-Zeile in den Beta-Log schreiben.
-        val msg = "download deletions.json failed (non-fatal): ${e.message}"
-        if (e.isWebDavNotFound()) Logger.d(TAG, msg) else Logger.w(TAG, msg)
-        DeletionTracker()
+        if (e.isWebDavNotFound()) {
+            Logger.d(TAG, "download deletions.json: ${e.message}")
+            DeletionTracker()
+        } else {
+            Logger.w(TAG, "download deletions.json failed (non-fatal): ${e.message}")
+            null
+        }
     }
 
     /**
@@ -37,7 +43,9 @@ internal class DeletionSyncManager(private val urlBuilder: SyncUrlBuilder) {
      * ein PUT. Best-effort — loggt bei Fehlern, wirft nie.
      *
      * Gibt den gemergten Tracker zurück — auch wenn der PUT scheitert (dann ist er nur lokal
-     * korrekt, was für das nachgelagerte Seeding reicht).
+     * korrekt, was für das nachgelagerte Seeding reicht). Ist der Server-Ledger nicht lesbar,
+     * unterbleibt der PUT: die [noteIds] fehlen dann im geteilten Ledger wie nach einem
+     * gescheiterten PUT, die Einträge der anderen Geräte bleiben aber stehen.
      */
     fun appendAllAndUpload(
         webdav: WebDavClient,
@@ -45,10 +53,12 @@ internal class DeletionSyncManager(private val urlBuilder: SyncUrlBuilder) {
         noteIds: Collection<String>,
         deviceId: String
     ): DeletionTracker {
-        val tracker = downloadRemote(webdav, url)
+        val remote = downloadRemote(webdav, url)
+        val tracker = remote ?: DeletionTracker()
         val now = System.currentTimeMillis()
         noteIds.forEach { tracker.upsertIfNewer(DeletionRecord(it, now, deviceId)) }
         tracker.pruneOlderThan(Constants.TRASH_RETENTION_MS, now)
+        if (remote == null) return tracker
         try {
             webdav.put(url, tracker.toJson().toByteArray(Charsets.UTF_8), "application/json")
             Logger.d(TAG, "📝 deletions.json updated: added ${noteIds.size}, ${tracker.deletedNotes.size} entries")
