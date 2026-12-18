@@ -1,7 +1,7 @@
 package dev.dettmer.simplenotes.models
 
+import org.json.JSONObject
 import org.junit.Assert.*
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -129,27 +129,29 @@ class DeletionTrackerTest {
     // JSON Serialization/Deserialization
     // ═══════════════════════════════════════════════
 
-    @Suppress("MaxLineLength")
-    @Ignore(
-        "org.json.JSONObject is Android-stubbed: toString(2) returns null, triggering Kotlin null-safety NPE. Covered by instrumentation tests."
-    )
     @Test
     fun `toJson produces valid JSON structure`() {
         val tracker = DeletionTracker()
-        tracker.addDeletion("note-1", "device-1")
-        tracker.toJson()
+        val record = DeletionRecord("note-1", 1700000000000L, "device-1")
+        tracker.upsertIfNewer(record)
+
+        val json = JSONObject(tracker.toJson())
+        assertEquals(1, json.get("version"))
+        val notes = json.getJSONArray("deletedNotes")
+        assertEquals(1, notes.length())
+        val note = notes.getJSONObject(0)
+        assertEquals(record.id, note.getString("id"))
+        assertEquals(record.deletedAt, note.get("deletedAt"))
+        assertEquals(record.deviceId, note.getString("deviceId"))
     }
 
-    @Ignore(
-        "org.json.JSONObject is Android-stubbed: toJson() crashes with NPE. Roundtrip covered by instrumentation tests."
-    )
     @Test
     fun `fromJson roundtrip preserves data`() {
-        val original = DeletionTracker()
-        original.addDeletion("note-1", "device-1")
-        original.addDeletion("note-2", "device-2")
-        val json = original.toJson()
-        DeletionTracker.fromJson(json)
+        val original = DeletionTracker(version = 2)
+        original.upsertIfNewer(DeletionRecord("note-1", 1700000000000L, "device-1"))
+        original.upsertIfNewer(DeletionRecord("note-2", 1700000000001L, "device-2"))
+
+        assertEquals(original, DeletionTracker.fromJson(original.toJson()))
     }
 
     @Test
@@ -184,14 +186,12 @@ class DeletionTrackerTest {
         assertEquals(0, tracker!!.deletedNotes.size)
     }
 
-    @Suppress("MaxLineLength")
-    @Ignore(
-        "org.json.JSONObject is Android-stubbed: toString(2) returns null, triggering Kotlin null-safety NPE. Covered by instrumentation tests."
-    )
     @Test
-    fun `toJson empty tracker does not crash`() {
-        val tracker = DeletionTracker()
-        tracker.toJson()
+    fun `toJson empty tracker produces empty deletedNotes array`() {
+        val json = JSONObject(DeletionTracker().toJson())
+
+        assertEquals(1, json.get("version"))
+        assertEquals(0, json.getJSONArray("deletedNotes").length())
     }
 
     @Test
