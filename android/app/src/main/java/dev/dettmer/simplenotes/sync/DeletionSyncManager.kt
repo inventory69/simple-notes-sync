@@ -1,5 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
@@ -11,20 +13,23 @@ import dev.dettmer.simplenotes.utils.Logger
  * Synchronises the shared `<syncFolder>/deletions.json` ledger with the server.
  * Mirrors the FolderSyncManager pattern: all failures are non-fatal.
  */
-internal class DeletionSyncManager(private val urlBuilder: SyncUrlBuilder) {
+internal class DeletionSyncManager(
+    private val urlBuilder: SyncUrlBuilder,
+    // 🆕 v2.28.0 (E2EE-Slice 4): Ledger verschlüsselt, Kontext `deletions`
+    private val e2ee: () -> E2eeState = { E2eeState.Plain }
+) {
     fun deletionsFileUrl(serverUrl: String): String =
         urlBuilder.getNotesUrl(serverUrl).trimEnd('/') + "/" + DELETIONS_FILE_NAME
 
     /**
      * GET deletions.json; 404 oder unparsbarer Inhalt → leerer Tracker.
-     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort). Wer dann schreibt, überschreibt die
-     * Einträge der anderen Geräte.
+     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar). Wer dann schreibt, überschreibt
+     * die Einträge der anderen Geräte.
      * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
      */
     fun downloadRemote(webdav: WebDavClient, url: String): DeletionTracker? = try {
-        webdav.get(url).use { input ->
-            DeletionTracker.fromJson(input.reader().readText()) ?: DeletionTracker()
-        }
+        val bytes = e2ee().open(E2eeCrypto.DELETIONS, webdav.get(url).use { it.readBytes() })
+        DeletionTracker.fromJson(bytes.decodeToString()) ?: DeletionTracker()
     } catch (e: Exception) {
         // 404 ist der Normalfall, solange auf dem Server noch nie gelöscht wurde — sonst würde
         // jeder Sync eine WARN-Zeile in den Beta-Log schreiben.
@@ -60,7 +65,7 @@ internal class DeletionSyncManager(private val urlBuilder: SyncUrlBuilder) {
         tracker.pruneOlderThan(Constants.TRASH_RETENTION_MS, now)
         if (remote == null) return tracker
         try {
-            webdav.put(url, tracker.toJson().toByteArray(Charsets.UTF_8), "application/json")
+            webdav.put(url, e2ee().seal(E2eeCrypto.DELETIONS, tracker.toJson().toByteArray(Charsets.UTF_8)), "application/json")
             Logger.d(TAG, "📝 deletions.json updated: added ${noteIds.size}, ${tracker.deletedNotes.size} entries")
         } catch (e: Exception) {
             Logger.w(TAG, "appendAllAndUpload deletions.json failed (non-fatal): ${e.message}")

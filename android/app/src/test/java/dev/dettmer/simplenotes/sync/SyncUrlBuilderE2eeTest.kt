@@ -13,7 +13,23 @@ class SyncUrlBuilderE2eeTest {
     }
     private val builder = SyncUrlBuilder(prefs)
 
-    private fun layout(on: Boolean) = prefs.edit().putBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, on).apply()
+    /** Das Flag gilt für das Ziel, dessen Marker-URL es trägt (Slice 4). */
+    private fun layout(on: Boolean) = prefs.edit()
+        .putString(Constants.KEY_SERVER_URL, "http://s:8080/")
+        .putString(Constants.KEY_E2EE_LAYOUT_MARKER, if (on) "http://s:8080/notes-e2ee/e2ee.json" else null)
+        .apply()
+
+    @Test fun `the flat layout ends with a change of server or sync folder`() {
+        layout(true)
+        assertEquals(true, builder.e2eeLayout)
+
+        prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "work").apply()
+        assertFalse(builder.e2eeLayout)
+        assertEquals("http://s:8080/work/", builder.getNotesUrl("http://s:8080/"))
+
+        prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "notes").putString(Constants.KEY_SERVER_URL, "http://other/").apply()
+        assertFalse(builder.e2eeLayout)
+    }
 
     @Test fun `flat layout puts notes and every folder into the e2ee folder`() {
         layout(true)

@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.crypto
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.utils.CredentialKeyProvider
 import dev.dettmer.simplenotes.utils.Logger
@@ -26,8 +27,14 @@ internal const val E2EE_KEY_ALIAS = "e2ee_master_key"
  */
 internal class E2eeKeyStore(
     context: Context,
-    private val keyProvider: CredentialKeyProvider = keyStoreKeyProvider(E2EE_KEY_ALIAS)
+    private val keyProvider: CredentialKeyProvider = defaultKeyProvider
 ) {
+    companion object {
+        /** Test-Seam wie [dev.dettmer.simplenotes.utils.CredentialStore.keyProvider]: Sync-Tests haben keinen AndroidKeyStore. */
+        @VisibleForTesting
+        internal var defaultKeyProvider: CredentialKeyProvider = keyStoreKeyProvider(E2EE_KEY_ALIAS)
+    }
+
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun save(masterKey: ByteArray, serverUrl: String, syncFolder: String) {

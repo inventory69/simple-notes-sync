@@ -134,7 +134,6 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
     val lifecycleOwner = LocalLifecycleOwner.current
     val fileLoggingEnabled by viewModel.debug.fileLoggingEnabled.collectAsState()
     val syncDebugLoggingEnabled by viewModel.debug.syncDebugLoggingEnabled.collectAsState()
-    val e2eeLayout by viewModel.debug.e2eeLayout.collectAsState()
 
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showDisableAfterExportDialog by remember { mutableStateOf(false) }
@@ -232,17 +231,17 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                         )
                     }
                 ) + listOfNotNull<GroupRow>(
-                    // 🆕 v2.27.0 (E2EE-Slice 3): nur Debug-Builds, Text bewusst fest (kein Weblate), fällt mit Slice 4 weg.
+                    // 🧪 v2.28.0 (E2EE-Slice 4A): nur Debug-Builds, Text bewusst fest (kein Weblate), fällt mit 4B weg.
                     if (BuildConfig.DEBUG) {
                         { pos ->
-                            SettingsSwitchCard(
+                            SettingsActionCard(
                                 icon = Icons.Filled.Lock,
-                                title = "E2EE layout (plaintext)",
-                                subtitle = "Syncs flat into <folder>-e2ee/ without encryption and writes no marker. " +
-                                    "Other devices don't notice. Use a throwaway sync folder only.",
-                                checked = e2eeLayout,
-                                onCheckedChange = { viewModel.debug.setE2eeLayout(it) },
-                                groupPosition = pos
+                                title = "Encrypt with test passphrase",
+                                subtitle = "Writes the e2ee.json marker, keeps the key on this device and uploads all notes " +
+                                    "encrypted into <folder>-e2ee/. Other devices stop syncing. Passphrase: simple-notes-test. " +
+                                    "Throwaway sync folder only.",
+                                groupPosition = pos,
+                                onClick = { viewModel.debug.encryptWithTestPassphrase() }
                             )
                         }
                     } else {

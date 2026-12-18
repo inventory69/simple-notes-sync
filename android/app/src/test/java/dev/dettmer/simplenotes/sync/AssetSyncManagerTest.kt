@@ -2,6 +2,8 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
@@ -18,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -147,7 +150,11 @@ class AssetSyncManagerTest {
             webdav,
             "http://server/notes",
             allNotes = listOf(note),
-            serverAssets = mapOf("orphan.webp" to davResource("orphan.webp", modifiedMs = old)),
+            // Wie im Sync: Das referenzierte Bild ist vorher hochgeladen worden (sonst gilt AssetGc' Namensraum-Schutz).
+            serverAssets = mapOf(
+                "kept.webp" to davResource("kept.webp", modifiedMs = old),
+                "orphan.webp" to davResource("orphan.webp", modifiedMs = old)
+            ),
             allowRemoteSweep = true
         )
 
@@ -205,5 +212,49 @@ class AssetSyncManagerTest {
         assertNotNull(manager.listServerAssetsIfNeeded(webdav, "http://server/notes", emptySet()))
 
         verify(exactly = 1) { webdav.list(any(), any()) }
+    }
+    // ── E2EE-Slice 4: Name bleibt, Bytes verschlüsselt, Entschlüsseln vor dem Speichern ──
+
+    private companion object {
+        const val SERVER = "http://server/notes"
+    }
+
+    private fun encryptedManager(key: ByteArray = TEST_KEY) = AssetSyncManager(
+        prefs = prefs,
+        assetStore = assetStore,
+        urlBuilder = SyncUrlBuilder(prefs),
+        connectionManager = mockk(relaxed = true),
+        ioDispatcher = Dispatchers.Unconfined,
+        mimeForExtension = { "image/webp" },
+        e2ee = { E2eeState.Unlocked(key) }
+    )
+
+    @Test fun `an encrypted asset goes up under its own name and comes back as the original bytes`() = runBlocking {
+        assetStore.saveAssetAs("bild".toByteArray(), "a.webp")
+        val webdav = mockk<WebDavClient>(relaxed = true)
+        val body = slot<ByteArray>()
+        every { webdav.put(match { it.endsWith("/a.webp") }, capture(body), any()) } returns null
+
+        assertEquals(1, encryptedManager().uploadMissing(webdav, "http://server/notes", setOf("a.webp"), emptyMap()).succeeded)
+        assertEquals("SNC1", body.captured.copyOf(4).decodeToString())
+
+        assetStore.deleteAsset("a.webp")
+        every { webdav.get(any()) } answers { ByteArrayInputStream(body.captured) }
+        val got = encryptedManager().downloadMissing(webdav, SERVER, setOf("a.webp"), mapOf("a.webp" to davResource("a.webp")))
+        assertEquals(1, got.succeeded)
+        assertEquals("bild", assetStore.getAssetFile("a.webp").readText())
+    }
+
+    /** Sonst läge Ciphertext dauerhaft unter dem Namen, und kein Sync lüde das Bild je neu. */
+    @Test fun `an undecryptable asset is not saved and not retried`() = runBlocking {
+        val webdav = mockk<WebDavClient>(relaxed = true)
+        every { webdav.get(any()) } answers { ByteArrayInputStream("klartext".toByteArray()) }
+
+        val got = encryptedManager().downloadMissing(webdav, SERVER, setOf("a.webp"), mapOf("a.webp" to davResource("a.webp")))
+
+        assertEquals(1, got.failed)
+        assertTrue(got.lastError is E2eeException)
+        assertFalse(assetStore.getAssetFile("a.webp").exists())
+        verify(exactly = 1) { webdav.get(any()) }
     }
 }

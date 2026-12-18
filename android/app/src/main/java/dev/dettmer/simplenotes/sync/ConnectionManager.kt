@@ -185,7 +185,7 @@ class ConnectionManager(
             CredentialStore.getUsername(context).orEmpty(),
             // 🆕 v2.27.0 (E2EE-Slice 3): sonst gälte <sf>-e2ee/ nach dem Umschalten als schon angelegt.
             // Im Klartext-Layout fehlt das Element, der Fingerprint bleibt wie bisher.
-            "e2ee".takeIf { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) }
+            "e2ee".takeIf { SyncUrlBuilder(prefs).e2eeLayout }
         ).joinToString("|")
 
     private fun dirEnsured(key: String): Boolean =

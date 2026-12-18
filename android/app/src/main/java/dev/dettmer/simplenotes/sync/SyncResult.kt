@@ -28,6 +28,8 @@ data class SyncResult(
     // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt, kein Server-Zugriff. isSuccess = false, aber
     // kein Fehler: Aufrufer schließen mit Warnung ab, nicht mit markError/Fehler-Benachrichtigung.
     val e2eeBlocked: Boolean = false,
+    // 🆕 v2.28.0 (E2EE-Slice 4): Server-Notizen, die sich nicht entschlüsseln ließen. Hier unverändert, nicht im Papierkorb.
+    val undecryptableCount: Int = 0,
     // 🆕 v2.21.0: nur aus testConnection(), Zertifikat zum Vertrauen anbieten
     val untrustedCertificate: CertificateInfo? = null,
     val errorMessage: String? = null,
@@ -38,6 +40,6 @@ data class SyncResult(
     val hasPurgedFromServer: Boolean get() = purgedFromServerCount > 0
     val hasExportProblems: Boolean get() = markdownFailedCount + assetFailedCount > 0 || markdownImportFailed
 
-    /** 🆕 v2.19.0: Warn-Banner statt Erfolgs-Stil — Notizen synchron, aber etwas braucht Aufmerksamkeit. */
-    val isWarning: Boolean get() = hasConflicts || hasExportProblems || uploadFailedCount > 0
+    /** 🆕 v2.19.0: Warn-Banner, wenn einzelne Notizen oder Dateien Aufmerksamkeit brauchen. */
+    val isWarning: Boolean get() = hasConflicts || hasExportProblems || uploadFailedCount > 0 || undecryptableCount > 0
 }

@@ -43,6 +43,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.E2eeGate
 import dev.dettmer.simplenotes.ui.editor.ComposeNoteEditorActivity
 import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
@@ -284,6 +285,7 @@ private fun ActivityRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.title?.takeIf { it.isNotBlank() }
+                    ?: entry.id?.takeIf { entry.op == ActivityLog.Op.DECRYPT_FAIL }
                     ?: stringResource(R.string.activity_untitled_sync_entry),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
@@ -302,7 +304,10 @@ private fun ActivityRow(
                 text = opLabel(entry) + folderSuffix + triggerSuffix,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = when (entry.op) {
+                    ActivityLog.Op.SYNC_BLOCKED, ActivityLog.Op.SYNC_UNBLOCKED, ActivityLog.Op.DECRYPT_FAIL -> Int.MAX_VALUE
+                    else -> 1
+                },
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -391,8 +396,9 @@ private fun opLabel(entry: ActivityLog.Entry): String = when (entry.op) {
         "markdown_import" -> stringResource(R.string.activity_op_export_fail_import, entry.err ?: "?")
         else -> stringResource(R.string.activity_op_export_fail_markdown, entry.err ?: "?")
     }
-    ActivityLog.Op.SYNC_BLOCKED -> stringResource(R.string.sync_e2ee_blocked_short) // 🆕 v2.20.0
-    ActivityLog.Op.SYNC_UNBLOCKED -> stringResource(R.string.activity_op_sync_unblocked)
+    ActivityLog.Op.DECRYPT_FAIL -> stringResource(R.string.activity_op_decrypt_fail)
+    ActivityLog.Op.SYNC_BLOCKED -> stringResource(E2eeGate.blockedMessage(entry.why))
+    ActivityLog.Op.SYNC_UNBLOCKED -> stringResource(E2eeGate.unblockedMessage(entry.why))
 }
 
 @Composable

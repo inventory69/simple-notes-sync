@@ -1,14 +1,12 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NoteMutations
+import dev.dettmer.simplenotes.storage.TrashManager
 import dev.dettmer.simplenotes.utils.Constants
-import io.mockk.coEvery
-import io.mockk.spyk
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -22,8 +20,10 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * E2EE-Slice 3: ganze Sync-Zyklen im flachen Layout `<sf>-e2ee/`, noch im Klartext. Alter und neuer Pfad einer
- * verschobenen Notiz sind dort dieselbe Datei (Gefahr 5), der Ordner steht nur im Body.
+ * E2EE-Slice 3: ganze Sync-Zyklen im flachen Layout `<sf>-e2ee/`. Alter und neuer Pfad einer verschobenen Notiz sind
+ * dort dieselbe Datei (Gefahr 5), der Ordner steht nur im Body.
+ *
+ * Seit Slice 4 verschlüsselt: Beide Geräte haben den Schlüssel ([SyncHarness.encrypt]), der Server sieht nur `SNC1`.
  */
 class WebDavSyncServiceE2eeLayoutTest {
     private lateinit var phone: SyncHarness
@@ -33,8 +33,11 @@ class WebDavSyncServiceE2eeLayoutTest {
     private val filed = Note(title = "Abgelegt", content = "x", deviceId = "test", folderName = WORK)
 
     @Before fun setUp() {
-        phone = SyncHarness().flat()
-        tablet = SyncHarness().apply { useServerOf(phone) }.flat()
+        phone = SyncHarness().apply { encrypt() }
+        tablet = SyncHarness().apply {
+            useServerOf(phone)
+            encrypt(markerOn = null)
+        }
     }
 
     @After fun tearDown() {
@@ -42,7 +45,14 @@ class WebDavSyncServiceE2eeLayoutTest {
         phone.close()
     }
 
-    private fun SyncHarness.flat() = apply { prefs.edit().putBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, true).apply() }
+    /** Zurück ins Klartext-Layout: kein Marker, kein Schlüssel, kein Flag. */
+    private fun plain() {
+        phone.dav.deleteFile("/notes-e2ee/e2ee.json")
+        listOf(phone, tablet).forEach {
+            it.prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).apply()
+            E2eeKeyStore(it.context).clear()
+        }
+    }
 
     private suspend fun TestScope.sync(vararg devices: SyncHarness) = devices.forEach {
         assertTrue(it.service(UnconfinedTestDispatcher(testScheduler)).syncNotes(trigger = null).isSuccess)
@@ -91,8 +101,9 @@ class WebDavSyncServiceE2eeLayoutTest {
         assertEquals(listOf(WORK), folders(tablet).load())
         assertEquals(emptyList<String>(), phone.dav.requests.filter { "-md" in it || "/notes/" in it })
         assertEquals(emptyList<String>(), phone.dav.requests.filter { it.startsWith("DELETE") })
-        // Nur der Ordner selbst. Ein MKCOL je Notizordner träfe im flachen Layout wieder die Wurzel.
-        assertEquals(listOf("MKCOL /notes-e2ee/"), phone.dav.requests.filter { it.startsWith("MKCOL") })
+        // Kein MKCOL je Notizordner, der träfe im flachen Layout wieder die Wurzel. Den Ordner selbst gibt es schon, der
+        // Marker liegt darin.
+        assertEquals(emptyList<String>(), phone.dav.requests.filter { it.startsWith("MKCOL") })
     }
 
     // Die Ordner-URL wäre im flachen Layout die Wurzel `<sf>-e2ee/`. Stehen bliebe sie nur, weil dort noch etwas liegt.
@@ -141,54 +152,102 @@ class WebDavSyncServiceE2eeLayoutTest {
         sync(phone)
 
         assertEquals(SyncStatus.CONFLICT, phone.storage.loadNote(filed.id)!!.syncStatus)
-        assertTrue(phone.dav.text("/notes-e2ee/${filed.id}.json").orEmpty().contains("Tablet"))
+        assertTrue(phone.serverNote(filed.id).orEmpty().contains("Tablet"))
     }
 
-    /** Wie der Debug-Schalter. Zurück muss genauso gehen, ohne dass eine Notiz in den Papierkorb fällt. */
-    @Test fun `switching the layout moves every note into the other layout and back`() = runTest {
-        WebDavSyncService.switchE2eeLayout(phone.prefs, phone.storage, enabled = false)
+    // Slice 4: Flach ändern Verschieben und Bearbeiten dieselbe Datei. Der Text der einen Seite und der Ordner der
+    // anderen kommen zusammen, wie im Klartext-Layout seit v2.26.0, statt eines Konflikts.
+    @Test fun `moving on one device and editing on the other merges instead of a conflict`() = runTest {
+        everywhere()
+        folders(tablet).addFolder(JOB)
+        mutations(tablet).moveNotes(listOf(filed.id), JOB)
+        sync(tablet)
+        phone.storage.updateNote(filed.id) { it.copy(content = "Phone", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+
+        sync(phone, tablet)
+
+        for (device in listOf(phone, tablet)) {
+            assertFolder(device, filed, JOB)
+            assertEquals("Phone", device.storage.loadNote(filed.id)!!.content)
+        }
+        assertOnServerOnce(filed)
+    }
+
+    /** Scheitert der Abgleich einmal, bleibt der Verschiebe-Eintrag, sonst gewänne im nächsten Lauf der alte Ordner. */
+    @Test fun `a move survives a failed first reconcile`() = runTest {
+        everywhere()
+        folders(tablet).addFolder(JOB)
+        mutations(tablet).moveNotes(listOf(filed.id), JOB)
+        phone.storage.updateNote(filed.id) { it.copy(content = "Phone", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        sync(phone)
+
+        phone.dav.respond("/notes-e2ee/${filed.id}.json", 503, method = "GET")
+        sync(tablet)
+        phone.dav.respondNormally("/notes-e2ee/${filed.id}.json")
+        sync(tablet, phone)
+
+        for (device in listOf(phone, tablet)) {
+            assertFolder(device, filed, JOB)
+            assertEquals("Phone", device.storage.loadNote(filed.id)!!.content)
+        }
+    }
+
+    /** Alles, was im E2EE-Ordner liegt, ist ein Container. Der alte Klartext bleibt, wo er war. */
+    @Test fun `the server sees only encrypted notes, folders and deletions`() = runTest {
+        everywhere()
+        val trash = TrashManager(phone.storage, PendingServerDeletions(phone.context), folders(phone))
+        trash.moveToTrash(listOf(loose))
+        trash.purge(listOf(phone.storage.loadNote(loose.id)!!))
+        sync(phone)
+
+        val files = listOf("/notes-e2ee/${filed.id}.json", "/notes-e2ee/folders.json", "/notes-e2ee/deletions.json")
+        for (path in files) {
+            val bytes = phone.dav.bytes(path)!!
+            assertEquals(path, "SNC1", bytes.copyOf(4).decodeToString())
+            assertFalse(path, bytes.decodeToString().contains(WORK))
+        }
+        assertTrue(phone.serverNote(filed.id)!!.contains("Abgelegt"))
+    }
+
+    /** Klartext aus Slice-3-Tests im E2EE-Ordner ließe sich danach nie entschlüsseln. */
+    @Test fun `encrypting with the test passphrase refuses a folder with leftovers`() = runTest {
+        for (leftover in listOf("/notes-e2ee/folders.json", "/notes-e2ee-assets/a.webp")) {
+            plain()
+            phone.dav.putFile(leftover, "[]")
+
+            val result = runCatching { phone.service(UnconfinedTestDispatcher(testScheduler)).encryptForTest("test passphrase") }
+
+            assertTrue(leftover, result.exceptionOrNull() is IllegalStateException)
+            assertFalse(leftover, phone.dav.exists("/notes-e2ee/e2ee.json"))
+            assertNull(leftover, phone.prefs.getString(Constants.KEY_E2EE_LAYOUT_MARKER, null))
+            phone.dav.deleteFile(leftover)
+        }
+    }
+
+    /** Die Debug-Aktion bis zur Migration (4B): Marker zuerst, danach lädt der Sync alles verschlüsselt hoch. */
+    @Test fun `encrypting with the test passphrase uploads every note encrypted`() = runTest {
+        plain()
         folders(phone).addFolder(WORK)
         phone.storage.saveNote(loose)
         phone.storage.saveNote(filed)
         sync(phone)
         assertEquals(listOf("/notes/$WORK/"), serverFiles(filed))
 
-        assertEquals(2, WebDavSyncService.switchE2eeLayout(phone.prefs, phone.storage, enabled = true))
+        assertEquals(2, phone.service(UnconfinedTestDispatcher(testScheduler)).encryptForTest("test passphrase"))
+        assertTrue(phone.dav.text("/notes-e2ee/e2ee.json").orEmpty().contains("\"simple-notes-e2ee\""))
         phone.dav.clearRequests()
         sync(phone)
-        assertEquals(setOf("/notes/", "/notes-e2ee/"), serverFiles(loose).toSet())
-        assertEquals(setOf("/notes/$WORK/", "/notes-e2ee/"), serverFiles(filed).toSet())
-        // Je Notiz ein PUT: Der Ordner gilt nach dem Umschalten nicht als „schon angelegt“ (dirsFingerprint).
+
         listOf(loose, filed).forEach { note ->
             assertEquals(1, phone.dav.requests.count { it == "PUT /notes-e2ee/${note.id}.json" })
+            assertEquals("SNC1", phone.dav.bytes("/notes-e2ee/${note.id}.json")!!.copyOf(4).decodeToString())
+            assertFolder(phone, note, note.folderName)
         }
-
-        assertEquals(2, WebDavSyncService.switchE2eeLayout(phone.prefs, phone.storage, enabled = false))
-        sync(phone, phone)
-        assertFolder(phone, loose, null)
-        assertFolder(phone, filed, WORK)
-    }
-
-    // Verlässt man die Einstellungen mittendrin, blieben sonst Notizen SYNCED, die es im neuen Layout nicht gibt.
-    // Die nächste Löscherkennung legte sie in den Papierkorb.
-    @Test fun `switching the layout finishes even when the caller is cancelled`() = runTest {
-        everywhere()
-        var layoutBeforeReset: Boolean? = null
-        val storage = spyk(phone.storage)
-        val job = launch(start = CoroutineStart.LAZY) {
-            WebDavSyncService.switchE2eeLayout(phone.prefs, storage, enabled = false)
-        }
-        coEvery { storage.resetAllSyncStatusToPending() } coAnswers {
-            layoutBeforeReset = phone.prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false)
-            job.cancel()
-            callOriginal()
-        }
-
-        job.join()
-
-        assertEquals("erst PENDING, dann umschalten", true, layoutBeforeReset)
-        assertFalse(phone.prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false))
-        assertEquals(setOf(SyncStatus.PENDING), phone.storage.loadAllNotes(forceReload = true).map { it.syncStatus }.toSet())
+        // Ein Gerät ohne Schlüssel hält an und schreibt nichts
+        phone.dav.clearRequests()
+        val result = tablet.service(UnconfinedTestDispatcher(testScheduler)).syncNotes(trigger = null)
+        assertTrue(result.e2eeBlocked)
+        assertEquals(emptyList<String>(), phone.dav.writes())
     }
 
     @Test fun `an idle sync costs the same requests as in the plain layout`() = runTest {
@@ -334,16 +393,19 @@ class WebDavSyncServiceE2eeLayoutTest {
     }
 
     @Test fun `the plain layout treats that move the same way`() = runTest {
-        listOf(phone, tablet).forEach { it.prefs.edit().putBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false).apply() }
+        plain()
         movedIntoFolderThatIsLocalOnlyHere()
     }
 
     // Im Klartext bestimmt der Pfad den Ordner, flach der Body. Mit dem alten Ordner lüde der nächste Sync noch einmal hoch.
+    // Beide Seiten verschieben und ändern den Text, sonst führt der Sync zusammen (siehe oben).
     @Test fun `using the server version takes its folder too`() = runTest {
         everywhere()
         folders(tablet).addFolder(JOB)
         mutations(tablet).moveNotes(listOf(filed.id), JOB)
+        tablet.storage.updateNote(filed.id) { it.copy(content = "Tablet", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
         sync(tablet)
+        mutations(phone).moveNotes(listOf(filed.id), target = null)
         phone.storage.updateNote(filed.id) { it.copy(content = "Phone", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
         sync(phone)
         assertEquals(SyncStatus.CONFLICT, phone.storage.loadNote(filed.id)!!.syncStatus)

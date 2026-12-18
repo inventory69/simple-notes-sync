@@ -1,12 +1,19 @@
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
+import dev.dettmer.simplenotes.crypto.E2EE_KEY_ALIAS
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeKeyStore
+import dev.dettmer.simplenotes.crypto.E2eeMarker
+import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.CredentialKeyProvider
 import dev.dettmer.simplenotes.utils.CredentialStore
 import dev.dettmer.simplenotes.utils.FakeSharedPreferences
 import dev.dettmer.simplenotes.utils.NotificationHelper
+import dev.dettmer.simplenotes.utils.keyStoreKeyProvider
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -18,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineDispatcher
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -62,7 +70,7 @@ internal class SyncHarness {
         every { CredentialStore.getPassword(any()) } returns "pw"
         every { CredentialStore.hasCredentials(any()) } returns true
         mockkObject(NotificationHelper)
-        justRun { NotificationHelper.showE2eeBlockedNotification(any()) }
+        justRun { NotificationHelper.showE2eeBlockedNotification(any(), any()) }
         justRun { NotificationHelper.dismissNotification(any(), any()) }
         ActivityLog.init(context)
         prefs.edit()
@@ -80,7 +88,25 @@ internal class SyncHarness {
 
     fun activityLog(): List<ActivityLog.Entry> = ActivityLog.readTail(context, maxLines = 100)
 
+    /**
+     * E2EE wie nach der Migration (Slice 4): [TEST_MARKER] auf [markerOn], [TEST_KEY] hier gespeichert, Layout-Flag an.
+     * Ohne Schlüsselableitung pro Test. Für ein zweites Gerät am selben Server `markerOn = null`.
+     */
+    fun encrypt(markerOn: FakeWebDav? = dav, key: ByteArray = TEST_KEY) {
+        E2eeKeyStore.defaultKeyProvider = CredentialKeyProvider { TEST_KEYSTORE_KEY }
+        val urls = SyncUrlBuilder(prefs)
+        val serverUrl = urls.getServerUrl()!!
+        markerOn?.putFile("/notes-e2ee/e2ee.json", TEST_MARKER)
+        E2eeKeyStore(context).save(key, serverUrl, urls.folderName())
+        prefs.edit().putString(Constants.KEY_E2EE_LAYOUT_MARKER, urls.getE2eeMarkerUrl(serverUrl)).apply()
+    }
+
+    /** Klartext einer Notiz im E2EE-Ordner, `null` wenn sie fehlt. Wirft, wenn sie nicht mit [TEST_KEY] verschlüsselt ist. */
+    fun serverNote(id: String, server: FakeWebDav = dav): String? =
+        server.bytes("/notes-e2ee/$id.json")?.let { E2eeCrypto.open(TEST_KEY, E2eeCrypto.noteContext(id), it).decodeToString() }
+
     fun close() {
+        E2eeKeyStore.defaultKeyProvider = keyStoreKeyProvider(E2EE_KEY_ALIAS)
         unmockkAll()
         SyncStateManager.reset()
         ConnectionManager.clearSharedAuthCacheForTest()
@@ -88,6 +114,11 @@ internal class SyncHarness {
         dir.deleteRecursively()
     }
 }
+
+/** Masterkey und Marker für [SyncHarness.encrypt]. Der Marker kostet einmal pro JVM zwei Schlüsselableitungen. */
+internal val TEST_KEY = ByteArray(E2eeCrypto.KEY_BYTES) { (it * 7).toByte() }
+internal val TEST_MARKER: String by lazy { E2eeMarker.create(TEST_KEY, "test passphrase", RecoveryCode.generate()) }
+private val TEST_KEYSTORE_KEY = SecretKeySpec(ByteArray(E2eeCrypto.KEY_BYTES) { it.toByte() }, "AES")
 
 /**
  * WebDAV im Speicher: GET/PUT/DELETE/MKCOL/HEAD/PROPFIND (Depth 0, 1, infinity), 404 für
@@ -121,13 +152,17 @@ internal class FakeWebDav : Dispatcher() {
 
     @Synchronized fun text(path: String): String? = files[path]?.bytes?.decodeToString()
 
+    @Synchronized fun bytes(path: String): ByteArray? = files[path]?.bytes
+
     @Synchronized fun exists(path: String): Boolean = path in files || dirKey(path) in dirs
 
     /** Legt eine Datei samt fehlender Elternordner an, ohne Request. */
-    @Synchronized fun putFile(path: String, body: String) {
+    fun putFile(path: String, body: String) = putFile(path, body.toByteArray())
+
+    @Synchronized fun putFile(path: String, body: ByteArray) {
         var parent = parentOf(path)
         while (dirs.add(parent)) parent = parentOf(parent)
-        files[path] = Entry(body.toByteArray(), nextEtag(), System.currentTimeMillis() + clockAheadMs)
+        files[path] = Entry(body, nextEtag(), System.currentTimeMillis() + clockAheadMs)
     }
 
     /** Auf einem anderen Gerät gelöscht, ohne Request. */

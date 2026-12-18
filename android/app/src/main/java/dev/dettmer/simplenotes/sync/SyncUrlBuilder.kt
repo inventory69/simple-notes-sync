@@ -54,14 +54,17 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
 
     /**
      * 🆕 v2.27.0 (E2EE-Slice 3): Flaches Layout in `<sf>-e2ee/`. Ordner stehen nur im Notiz-Body, nicht im Pfad.
-     * Bis Slice 4 nur über den Debug-Schalter und im Klartext, damit Layout-Fehler von Krypto-Fehlern getrennt
-     * bleiben. Plan: `project-docs/simple-notes-sync/e2ee/slice-3.md`.
+     * Plan: `project-docs/simple-notes-sync/e2ee/slice-3.md`.
      *
-     * ponytail: bei jedem Aufruf frisch aus den Prefs wie der Ordnername. Der Schalter setzt um, während kein
-     * Sync läuft ([WebDavSyncService.switchE2eeLayout]).
+     * 🆕 v2.28.0 (Slice 4): An, solange dieses Gerät das aktuelle Ziel verschlüsselt, also die gemerkte Marker-URL
+     * die des Ziels ist. Nach einem Wechsel von Server oder Ordner gilt das Klartext-Layout. Ob der Schlüssel da ist,
+     * entscheidet [dev.dettmer.simplenotes.crypto.E2eeState], nicht das Layout.
+     *
+     * Bei jedem Aufruf frisch aus den Prefs wie der Ordnername. Gesetzt wird es unter dem Sync-Lock.
      */
     val e2eeLayout: Boolean
-        get() = prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false)
+        get() = prefs.getString(Constants.KEY_E2EE_LAYOUT_MARKER, null)
+            ?.let { it == getServerUrl()?.let(::getE2eeMarkerUrl) } == true
 
     /** Markdown-Spiegel: im E2EE-Layout hart aus, sonst läge jede Notiz daneben lesbar in `<sf>-md/`. */
     val markdownExportEnabled: Boolean
@@ -152,7 +155,7 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         plainNotesUrl(baseUrl).trimEnd('/') + suffix + "/"
 
     /** Leerer Ordnername (z. B. aus einem alten Backup) fiele sonst auf `<base>-md/` zurück. */
-    private fun folderName(): String =
+    fun folderName(): String =
         prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME)
             ?.takeIf { it.isNotEmpty() }
             ?: Constants.DEFAULT_SYNC_FOLDER_NAME

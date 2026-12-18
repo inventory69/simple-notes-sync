@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.sync.E2eeGate.Probe
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
@@ -15,6 +16,7 @@ import io.mockk.unmockkObject
 import java.net.SocketTimeoutException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,24 +56,26 @@ class E2eeGateTest {
     @Test fun `vector 15 - no response rethrows`() {
         val webdav = mockk<WebDavClient>()
         every { webdav.get(any()) } throws SocketTimeoutException("timeout")
-        assertThrows(SocketTimeoutException::class.java) { E2eeGate.isActive(webdav, "http://s/notes-e2ee/e2ee.json") }
+        assertThrows(SocketTimeoutException::class.java) { E2eeGate.fetchMarker(webdav, "http://s/notes-e2ee/e2ee.json") }
     }
 
-    @Test fun `isActive maps the status of a failed GET`() {
+    @Test fun `fetchMarker maps the status of a failed GET`() {
         fun failingWith(code: Int) = mockk<WebDavClient>().also {
             every { it.get(any()) } throws WebDavException("GET failed: $code", code)
         }
-        assertFalse(E2eeGate.isActive(failingWith(404), "u"))
-        assertFalse(E2eeGate.isActive(failingWith(403), "u"))
+        assertNull(E2eeGate.fetchMarker(failingWith(404), "u"))
+        assertNull(E2eeGate.fetchMarker(failingWith(403), "u"))
         // FEHLER: die Original-Exception, damit 401 als Auth-Fehler gemeldet wird
-        val e = assertThrows(WebDavException::class.java) { E2eeGate.isActive(failingWith(401), "u") }
+        val e = assertThrows(WebDavException::class.java) { E2eeGate.fetchMarker(failingWith(401), "u") }
         assertEquals(401, e.statusCode)
     }
 
-    @Test fun `isActive reads the body of a successful GET`() {
+    @Test fun `fetchMarker returns the body of a marker, nothing for anything else`() {
         val webdav = mockk<WebDavClient>()
         every { webdav.get(any()) } answers { """{"format":"simple-notes-e2ee"}""".byteInputStream() }
-        assertTrue(E2eeGate.isActive(webdav, "u"))
+        assertEquals("""{"format":"simple-notes-e2ee"}""", E2eeGate.fetchMarker(webdav, "u"))
+        every { webdav.get(any()) } answers { """{"format":"simple-notes"}""".byteInputStream() }
+        assertNull(E2eeGate.fetchMarker(webdav, "u"))
     }
 
     @Test fun `isBlocked only for the marker url of the current config`() {
@@ -81,8 +85,8 @@ class E2eeGateTest {
         assertFalse(E2eeGate.isBlocked(prefs, urls))
 
         mockkObject(NotificationHelper)
-        justRun { NotificationHelper.showE2eeBlockedNotification(any()) }
-        E2eeGate.record(mockk<Context>(), prefs, "http://s/notes-e2ee/e2ee.json", active = true)
+        justRun { NotificationHelper.showE2eeBlockedNotification(any(), any()) }
+        E2eeGate.record(mockk<Context>(), prefs, "http://s/notes-e2ee/e2ee.json", E2eeState.Locked)
         unmockkObject(NotificationHelper)
         assertTrue(E2eeGate.isBlocked(prefs, urls))
 

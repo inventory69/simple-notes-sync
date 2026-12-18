@@ -59,16 +59,21 @@ class DebugSettings(private val ctx: SettingsContext) {
         }
     }
 
-    // 🆕 v2.27.0 (E2EE-Slice 3): Klartext ins E2EE-Layout, Schalter nur in Debug-Builds. Fällt mit Slice 4 weg.
-    private val _e2eeLayout = MutableStateFlow(prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false))
-    val e2eeLayout: StateFlow<Boolean> = _e2eeLayout.asStateFlow()
-
-    fun setE2eeLayout(enabled: Boolean) {
-        _e2eeLayout.value = enabled
+    /**
+     * 🧪 v2.28.0 (E2EE-Slice 4A): verschlüsselt das aktuelle Ziel mit [E2EE_TEST_PASSPHRASE], nur Debug-Builds. Fällt
+     * mit der Migration (4B) weg. Der Text bleibt englisch wie der ganze Debug-Bereich ohne Weblate.
+     */
+    fun encryptWithTestPassphrase() {
         ctx.scope.launch {
-            val count = withContext(Dispatchers.IO) { WebDavSyncService.switchE2eeLayout(prefs, NotesStorage(ctx.app), enabled) }
-            Logger.w(TAG, "🧪 [DEBUG] E2EE layout ${if (enabled) "on" else "off"}, $count notes queued for upload")
-            ctx.toast("E2EE layout ${if (enabled) "on" else "off"}: $count notes queued for upload")
+            val message = try {
+                val count = WebDavSyncService(ctx.app).encryptForTest(E2EE_TEST_PASSPHRASE)
+                Logger.w(TAG, "🧪 [DEBUG] Sync folder encrypted, $count notes queued for upload")
+                "Encrypted: $count notes queued for upload"
+            } catch (e: Exception) {
+                Logger.e(TAG, "🧪 [DEBUG] Encrypting failed: ${e.message}")
+                "Not encrypted: ${e.message}"
+            }
+            ctx.toast(message)
         }
     }
 
@@ -154,5 +159,8 @@ class DebugSettings(private val ctx: SettingsContext) {
 
     private companion object {
         const val TAG = "DebugSettings"
+
+        /** Fest, damit ein zweites Gerät später (Slice 4C/5) mit derselben Passphrase beitreten kann. */
+        const val E2EE_TEST_PASSPHRASE = "simple-notes-test"
     }
 }

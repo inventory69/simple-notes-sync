@@ -2,6 +2,9 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -53,7 +56,9 @@ internal data class DownloadResult(
     // 🆕 Issue #128: Notizen, deren falsches DELETED_ON_SERVER zurückgenommen wurde.
     val healedCount: Int = 0,
     /** Kopien von Notizen, die auch woanders liegen, und von hier gelöschten. Für [RelocatedNotes.tidy]. */
-    val leftovers: List<ServerCopy> = emptyList()
+    val leftovers: List<ServerCopy> = emptyList(),
+    /** 🆕 v2.28.0 (E2EE-Slice 4): Notizen, die sich nicht entschlüsseln ließen. Nicht geschrieben, nicht gelöscht. */
+    val undecryptableCount: Int = 0
 )
 
 /**
@@ -74,7 +79,8 @@ internal class NoteDownloader(
     private val connectionManager: ConnectionManager,
     private val markdownSyncManager: MarkdownSyncManager,
     private val ioDispatcher: CoroutineDispatcher,
-    private val folderStore: FolderStore // 🆕 v2.7.0 (Folders)
+    private val folderStore: FolderStore, // 🆕 v2.7.0 (Folders)
+    private val e2ee: () -> E2eeState = { E2eeState.Plain } // 🆕 v2.28.0 (E2EE-Slice 4)
 ) {
     companion object {
         private const val TAG = "NoteDownloader"
@@ -119,6 +125,8 @@ internal class NoteDownloader(
         var folderReconciledCount = 0
         var trashedDownloadedCount = 0
         var healedCount = 0 // 🆕 Issue #128: zurückgenommene Falsch-Trashungen
+        val previousFailures = E2eeGate.undecryptableIds(prefs, urlBuilder)
+        val undecryptableIds = mutableSetOf<String>()
         // 🆕 Issue #128: Nur ein nachweislich vollständiges Listing darf Löschungen auslösen.
         // Fällt ein einziger Unterordner aus dem Scan, fehlen dessen Notizen in serverNoteIds —
         // ohne dieses Flag landen sie im Papierkorb, obwohl sie auf dem Server unangetastet sind.
@@ -348,7 +356,9 @@ internal class NoteDownloader(
 
                     // SECONDARY: Timestamp fallback — nur wenn kein E-Tag vorhanden
                     // (Erster Sync oder Server liefert keine E-Tags)
+                    // Nach einem Entschlüsselungsfehler belegt der Zeitstempel keinen erfolgreichen Download.
                     val noETagAndTimestampUnchanged = !forceOverwrite &&
+                        noteId !in previousFailures &&
                         fileExistsLocally &&
                         serverETag == null &&
                         lastSyncTime > 0 &&
@@ -413,9 +423,12 @@ internal class NoteDownloader(
                         Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
                     )
 
+                    // 🆕 v2.28.0 (E2EE-Slice 4): Nicht entschlüsselbar wird zur Failure unten, die ID bleibt in serverNoteIds.
+                    val state = e2ee()
                     val downloader = ParallelDownloader(
                         webdav = webdav,
-                        maxParallelDownloads = maxParallel
+                        maxParallelDownloads = maxParallel,
+                        decode = { id, bytes -> state.open(E2eeCrypto.noteContext(id), bytes).decodeToString() }
                     )
 
                     downloader.onProgress = { completed, total, currentFile ->
@@ -664,6 +677,10 @@ internal class NoteDownloader(
                             }
                             is DownloadTaskResult.Failure -> {
                                 Logger.e(TAG, "   ❌ Download failed: ${result.noteId} - ${result.error.message}")
+                                // Auch ein Netzfehler beim erneuten Versuch hebt die Warnung nicht auf.
+                                if (result.error is E2eeException || result.noteId in previousFailures) {
+                                    undecryptableIds.add(result.noteId)
+                                }
                                 // Fehlerhafte Downloads nicht als verarbeitet markieren
                                 // → werden beim nächsten Sync erneut versucht
                             }
@@ -848,6 +865,14 @@ internal class NoteDownloader(
             listingComplete = false
         }
 
+        if (!listingComplete) undecryptableIds.addAll(previousFailures)
+        if (undecryptableIds != previousFailures) {
+            for (id in undecryptableIds - previousFailures) {
+                ActivityLog.log(ActivityLog.Op.DECRYPT_FAIL, ActivityLog.Src.REMOTE, id = id, title = storage.loadNote(id)?.title)
+            }
+            prefs.edit { putStringSet(Constants.KEY_E2EE_UNDECRYPTABLE_IDS, undecryptableIds) }
+        }
+
         // Save deletion tracker if modified
         if (trackerModified) {
             storage.saveDeletionTracker(deletionTracker)
@@ -880,7 +905,8 @@ internal class NoteDownloader(
             newFoldersDiscovered = newFoldersDiscovered,
             deletionDetectionSkipped = !listingComplete,
             healedCount = healedCount,
-            leftovers = leftovers
+            leftovers = leftovers,
+            undecryptableCount = undecryptableIds.size
         )
     }
 

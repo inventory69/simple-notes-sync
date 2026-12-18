@@ -5,6 +5,8 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.reflect.TypeToken
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.sanitized
@@ -22,7 +24,9 @@ import dev.dettmer.simplenotes.utils.Logger
 class FolderSyncManager(
     private val urlBuilder: SyncUrlBuilder,
     private val folderStore: FolderStore,
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
+    // 🆕 v2.28.0 (E2EE-Slice 4): folders.json verschlüsselt, Kontext `folders`
+    private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
     private val gson = Gson()
 
@@ -70,7 +74,7 @@ class FolderSyncManager(
             val uploadList = buildUploadList(merged, remote, localOnlyLower, removalLower)
             val uploaded = dirty || uploadList.toSet() != remote.toSet()
             if (uploaded) {
-                webdav.put(url, gson.toJson(uploadList).toByteArray(Charsets.UTF_8), "application/json")
+                webdav.put(url, e2ee().seal(E2eeCrypto.FOLDERS, gson.toJson(uploadList).toByteArray(Charsets.UTF_8)), "application/json")
             }
             prefs.edit {
                 putBoolean(Constants.KEY_FOLDERS_DIRTY, false)
@@ -116,13 +120,13 @@ class FolderSyncManager(
 
     /**
      * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
-     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort): dann nichts schreiben, sonst überschreibt
+     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar): dann nichts schreiben, sonst überschreibt
      * der leere Stand die Ordner, Farben und Tombstones der anderen Geräte. Vollständig gelesener,
      * aber kaputter Inhalt zählt als leer und wird neu geschrieben (wie auf dem Desktop).
      */
     private fun downloadRemote(webdav: WebDavClient, url: String): List<FolderMeta>? {
         val text = try {
-            webdav.get(url).use { it.reader().readText() }
+            e2ee().open(E2eeCrypto.FOLDERS, webdav.get(url).use { it.readBytes() }).decodeToString()
         } catch (e: Exception) {
             // 404 = folders.json noch nie geschrieben. Normalfall, kein Warnfall.
             if (e.isWebDavNotFound()) {

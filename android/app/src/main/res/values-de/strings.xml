@@ -331,6 +331,19 @@
     <string name="sync_e2ee_blocked_short">Sync pausiert: Der Ordner wurde auf einem anderen Gerät verschlüsselt</string>
     <string name="restore_e2ee_blocked">Dieser Sync-Ordner wurde auf einem anderen Gerät Ende-zu-Ende verschlüsselt. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb wurde nichts wiederhergestellt. Deine lokalen Notizen wurden nicht verändert.</string>
     <string name="sync_e2ee_blocked_long">Ein anderes Gerät hat die Ende-zu-Ende-Verschlüsselung für diesen Sync-Ordner eingeschaltet. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt. Aktualisiere die App oder schalte die Verschlüsselung auf dem anderen Gerät aus.</string>
+    <string name="sync_e2ee_newer_version_short">Der Sync pausiert, weil dieser Ordner ein neueres Verschlüsselungsformat verwendet</string>
+    <string name="sync_e2ee_newer_version_long">Aktualisiere die App, um diesen Ordner zu lesen. Bis dahin bleiben deine Änderungen auf diesem Gerät und die App verändert keine Dateien auf dem Server.</string>
+    <string name="activity_op_sync_marker_restored">Der Sync läuft wieder. Die Verschlüsselungsdatei e2ee.json ist wieder auf dem Server.</string>
+    <string name="activity_op_sync_version_supported">Der Sync läuft wieder. Das Verschlüsselungsformat blockiert den Sync nicht mehr.</string>
+    <string name="activity_op_sync_access_restored">Der Sync läuft wieder. Dieses Gerät kann den Ordner wieder lesen.</string>
+    <string name="activity_op_decrypt_fail">Die Notiz vom Server ließ sich nicht entschlüsseln</string>
+    <plurals name="sync_e2ee_undecryptable_count">
+        <item quantity="one">%1$d Notiz ließ sich nicht entschlüsseln</item>
+        <item quantity="other">%1$d Notizen ließen sich nicht entschlüsseln</item>
+    </plurals>
+    <string name="sync_e2ee_undecryptable_hint">Die App hat die betroffenen Dateien auf dem Server übersprungen. Lokale Kopien bleiben unverändert. Details findest du im Aktivitätsprotokoll.</string>
+    <string name="sync_e2ee_marker_gone_short">Sync pausiert: Die Verschlüsselungsdatei e2ee.json dieses Ordners fehlt</string>
+    <string name="sync_e2ee_marker_gone_long">Dieses Gerät verschlüsselt diesen Sync-Ordner, aber seine Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Damit deine Notizen nicht unverschlüsselt hochgeladen werden, ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt.</string>
     <string name="sync_status_paused">Sync pausiert</string>
     <!-- ============================= -->
     <!-- URL VALIDATION ERRORS         -->
@@ -874,6 +887,7 @@
     <string name="test_connection_success_md_exists">Server erreichbar. Ordner /%1$s/ gefunden (/%1$s-md/ existiert bereits und wird verwendet).</string>
     <string name="test_connection_success_first_sync">Server erreichbar. Ordner /%1$s/ und /%1$s-md/ werden beim ersten Sync erstellt.</string>
     <string name="test_connection_e2ee_blocked">Server erreichbar, aber /%1$s/ wurde auf einem anderen Gerät verschlüsselt. Der Sync ist pausiert.</string>
+    <string name="test_connection_e2ee_marker_gone">Server erreichbar, aber in /%1$s/ fehlt die Verschlüsselungsdatei e2ee.json. Der Sync ist pausiert.</string>
     <string name="cert_dialog_title">Diesem Zertifikat vertrauen?</string>
     <string name="cert_dialog_message">Der Server nutzt ein Zertifikat, dem dieses Gerät nicht vertraut, zum Beispiel ein selbstsigniertes. Nur vertrauen, wenn der Fingerabdruck des Zertifikats mit dem auf deinem Server übereinstimmt.</string>
     <string name="cert_dialog_changed">Das ist nicht mehr das Zertifikat, dem du zuletzt vertraut hast. Wenn du es auf dem Server nicht ausgetauscht hast, nicht fortfahren.</string>

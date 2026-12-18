@@ -3,6 +3,8 @@ package dev.dettmer.simplenotes.sync
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -107,13 +109,15 @@ class SyncConflictResolver(
         val remote = try {
             // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt → die Klartext-Datei ist veraltet und
             // darf die lokale Änderung nicht ersetzen. Fail-closed, „Meine behalten" bleibt.
-            if (E2eeGate.isLocked(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))) {
-                Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted")
+            // 🆕 v2.28.0 (Slice 4): Mit passendem Schlüssel wird die Server-Fassung entschlüsselt.
+            val state = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
+            if (!state.canSync) {
+                Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted ($state)")
                 null
             } else {
-                val here = readNote(webdav, serverUrl, local.folderName, noteId)
+                val here = readNote(webdav, serverUrl, local.folderName, noteId, state)
                 inPlace = here != null
-                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId) }
+                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId, state) }
             }
         } catch (e: java.io.IOException) {
             Logger.e(TAG, "❌ Failed to fetch server version of $noteId: ${e.message}")
@@ -127,9 +131,10 @@ class SyncConflictResolver(
         }
     }
 
-    /** `null` bei 404. */
-    private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String): Note? = try {
-        Note.fromJson(webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.bufferedReader().readText() })
+    /** `null` bei 404. Nicht entschlüsselbar: [dev.dettmer.simplenotes.crypto.E2eeException], wie ein Lesefehler. */
+    private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String, e2ee: E2eeState): Note? = try {
+        val bytes = webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.readBytes() }
+        Note.fromJson(e2ee.open(E2eeCrypto.noteContext(noteId), bytes).decodeToString())
     } catch (e: java.io.IOException) {
         if (!e.isWebDavNotFound()) throw e
         null

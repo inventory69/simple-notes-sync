@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.dettmer.simplenotes.R
@@ -341,14 +342,14 @@ object NotificationHelper {
      * 🆕 v2.20.0 (E2EE-Slice 1): Sync pausiert, weil ein anderes Gerät den Ordner verschlüsselt hat.
      * Nur beim Übergang (E2eeGate.record), auch im Vordergrund. Ohne Berechtigung bleiben Karte und Badge.
      */
-    fun showE2eeBlockedNotification(context: Context) {
+    fun showE2eeBlockedNotification(context: Context, @StringRes text: Int = R.string.sync_e2ee_blocked_long) {
         if (!areNotificationsEnabled(context)) return
 
         val notification = NotificationCompat.Builder(context, WARNINGS_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(context.getString(R.string.sync_status_paused))
-            .setContentText(context.getString(R.string.sync_e2ee_blocked_long))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.sync_e2ee_blocked_long)))
+            .setContentText(context.getString(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(text)))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(syncStatusPendingIntent(context))

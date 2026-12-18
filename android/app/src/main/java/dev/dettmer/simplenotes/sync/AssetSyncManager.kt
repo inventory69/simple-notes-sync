@@ -2,6 +2,9 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
 import android.webkit.MimeTypeMap
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
@@ -28,6 +31,7 @@ import kotlinx.coroutines.sync.withPermit
  * (siehe [SyncUrlBuilder.getAssetsUrl]). Assets sind content-addressed und immutable — es gibt
  * keine Konflikte, kein Deletion-Tracking, nur Mark-and-Sweep-GC (siehe [AssetGc]).
  */
+@Suppress("LongParameterList") // zwei davon sind Test-Seams mit Default (MIME, E2EE-Zustand)
 internal class AssetSyncManager(
     private val prefs: SharedPreferences,
     private val assetStore: AssetStore,
@@ -35,7 +39,9 @@ internal class AssetSyncManager(
     private val connectionManager: ConnectionManager,
     private val ioDispatcher: CoroutineDispatcher,
     // ponytail: injectable so tests avoid the Android MimeTypeMap stub (returns null under plain unit tests)
-    private val mimeForExtension: (String) -> String? = { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    private val mimeForExtension: (String) -> String? = { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) },
+    // 🆕 v2.28.0 (E2EE-Slice 4): Name bleibt content-adressiert, nur die Bytes werden verschlüsselt
+    private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
     companion object {
         private const val TAG = "AssetSyncManager"
@@ -202,7 +208,7 @@ internal class AssetSyncManager(
 
         repeat(RETRY_COUNT + 1) { attempt ->
             try {
-                webdav.put(url, file.readBytes(), mime)
+                webdav.put(url, e2ee().seal(E2eeCrypto.assetContext(name), file.readBytes()), mime)
                 Logger.d(TAG, "📤 Uploaded asset: $name")
                 return null
             } catch (e: CancellationException) {
@@ -218,19 +224,24 @@ internal class AssetSyncManager(
     }
 
     /** Binärer Download-Zwilling zu [dev.dettmer.simplenotes.sync.parallel.ParallelDownloader] —
-     * dessen `readText()` würde Bilddaten korrumpieren. */
+     * dessen `readText()` würde Bilddaten korrumpieren.
+     * 🆕 v2.28.0: Entschlüsselt **vor** dem Speichern. Sonst läge Ciphertext dauerhaft unter dem Namen im lokalen
+     * Store, und kein Sync lüde das Bild je neu. Nicht entschlüsselbar: nichts speichern, kein Retry. */
     private suspend fun getWithRetry(webdav: WebDavClient, serverUrl: String, name: String): Exception? {
         val url = urlBuilder.getAssetUrl(serverUrl, name)
         var lastError: Exception? = null
 
         repeat(RETRY_COUNT + 1) { attempt ->
             try {
-                val bytes = webdav.get(url).use { it.readBytes() }
+                val bytes = e2ee().open(E2eeCrypto.assetContext(name), webdav.get(url).use { it.readBytes() })
                 assetStore.saveAssetAs(bytes, name)
                 Logger.d(TAG, "📥 Downloaded asset: $name")
                 return null
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: E2eeException) {
+                Logger.e(TAG, "❌ Asset not decryptable, not saved: $name")
+                return e
             } catch (e: Exception) {
                 lastError = e
                 Logger.w(TAG, "⚠️ Asset download failed $name (attempt ${attempt + 1}): ${e.message}")

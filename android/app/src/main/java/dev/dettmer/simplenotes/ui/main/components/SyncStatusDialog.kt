@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.E2eeGate
 import dev.dettmer.simplenotes.sync.ExportProblems
 import dev.dettmer.simplenotes.sync.NoteRef
 import dev.dettmer.simplenotes.sync.SyncStatusSummary
@@ -93,10 +94,11 @@ fun SyncStatusDialog(
     }
     val lastSyncLine = stringResource(R.string.sync_status_last_sync, lastSync)
     val body: @Composable ColumnScope.() -> Unit = {
-        if (summary.state == SyncStatusSummary.State.BLOCKED) BlockedCard()
+        summary.blockedWhy?.let { BlockedCard(it) }
+        if (summary.undecryptableCount > 0) DecryptionCard(summary.undecryptableCount)
         summary.lastError?.let { ErrorCard(it, stale = summary.state == SyncStatusSummary.State.STALE) }
         if (summary.conflicts.isNotEmpty()) ConflictCard(summary.conflicts, onOpenNote)
-        summary.exportProblems?.let { ExportCard(it, summary.markdownNotes, onOpenNote) }
+        summary.exportProblems?.let { ExportCard(it, summary, onOpenNote) }
         Actions(summary, isSyncing, onRetry, onOpenSettings)
         // 🆕 v2.20.0: Gesperrt erklären die Notiz-Symbole nichts, die Karte sagt alles.
         if (summary.state != SyncStatusSummary.State.BLOCKED) {
@@ -256,15 +258,25 @@ private fun ErrorCard(error: String, stale: Boolean) {
     }
 }
 
-/** 🆕 v2.20.0 (E2EE-Slice 1): Ordner auf einem anderen Gerät verschlüsselt, der Sync fasst den Server nicht an. */
 @Composable
-private fun BlockedCard() {
+private fun BlockedCard(why: String) {
     ProblemCard(
         icon = Icons.Outlined.Lock,
         iconTint = MaterialTheme.colorScheme.tertiary,
-        title = stringResource(R.string.sync_e2ee_blocked_short)
+        title = stringResource(E2eeGate.blockedMessage(why))
     ) {
-        CardLine(stringResource(R.string.sync_e2ee_blocked_long))
+        CardLine(stringResource(E2eeGate.blockedMessage(why, long = true)))
+    }
+}
+
+@Composable
+private fun DecryptionCard(count: Int) {
+    ProblemCard(
+        icon = Icons.Outlined.WarningAmber,
+        iconTint = MaterialTheme.colorScheme.tertiary,
+        title = pluralStringResource(R.plurals.sync_e2ee_undecryptable_count, count, count)
+    ) {
+        CardLine(stringResource(R.string.sync_e2ee_undecryptable_hint))
     }
 }
 
@@ -281,7 +293,7 @@ private fun ConflictCard(conflicts: List<NoteRef>, onOpenNote: (String) -> Unit)
 
 /** Notizen sind synchron, aber MD-Kopien oder Bilder fehlen auf dem Server. */
 @Composable
-private fun ExportCard(problems: ExportProblems, markdownNotes: List<NoteRef>, onOpenNote: (String) -> Unit) {
+private fun ExportCard(problems: ExportProblems, summary: SyncStatusSummary, onOpenNote: (String) -> Unit) {
     ProblemCard(
         icon = Icons.Outlined.WarningAmber,
         iconTint = MaterialTheme.colorScheme.tertiary,
@@ -289,7 +301,7 @@ private fun ExportCard(problems: ExportProblems, markdownNotes: List<NoteRef>, o
     ) {
         val mdCount = problems.markdownFailedIds.size
         if (mdCount > 0) CardLine(pluralStringResource(R.plurals.sync_markdown_failed_count, mdCount, mdCount))
-        markdownNotes.forEach { NoteLinkRow(it, onOpenNote) }
+        summary.markdownNotes.forEach { NoteLinkRow(it, onOpenNote) }
         if (problems.markdownImportFailed) CardLine(stringResource(R.string.sync_markdown_import_failed))
         val assets = problems.assetsFailed
         if (assets > 0) CardLine(pluralStringResource(R.plurals.sync_assets_failed_count, assets, assets))
@@ -297,11 +309,13 @@ private fun ExportCard(problems: ExportProblems, markdownNotes: List<NoteRef>, o
         listOfNotNull(problems.markdownReason, problems.assetsReason).distinct().forEach {
             CardLine(stringResource(R.string.sync_status_reason, it))
         }
-        Text(
-            text = stringResource(R.string.sync_status_notes_in_sync),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = Dimensions.SpacingSmall)
-        )
+        if (summary.undecryptableCount == 0) {
+            Text(
+                text = stringResource(R.string.sync_status_notes_in_sync),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = Dimensions.SpacingSmall)
+            )
+        }
     }
 }
 
@@ -315,7 +329,8 @@ private fun Actions(
 ) {
     val export = summary.exportProblems
     // BLOCKED: „Erneut versuchen" prüft den Marker neu, die Sperre zählt als ungesyncte Änderung.
-    val canRetry = summary.lastError != null || export != null || summary.state == SyncStatusSummary.State.BLOCKED
+    val showActivity = export != null || summary.undecryptableCount > 0
+    val canRetry = summary.lastError != null || showActivity || summary.blockedWhy != null
     // UI-Beta: die Wolke ersetzt den Sync-Knopf der Leiste, das Sheet bietet den Sync deshalb immer an.
     val offerSync = canRetry || LocalNewDesign.current
     if (!offerSync) return
@@ -332,7 +347,7 @@ private fun Actions(
                 onOpenSettings(SettingsRoute.Sync.route)
             }
         }
-        if (export != null) {
+        if (showActivity) {
             ActionButton(Icons.Outlined.History, stringResource(R.string.activity_log_title)) {
                 onOpenSettings(SettingsRoute.ActivityLog.route)
             }

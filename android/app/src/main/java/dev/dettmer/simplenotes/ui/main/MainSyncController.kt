@@ -88,6 +88,7 @@ class MainSyncController(
 
     fun refreshSyncStatus() {
         scope.launch(ioDispatcher) {
+            val urls = SyncUrlBuilder(prefs)
             _syncStatusSummary.value = SyncStatusSummary.from(
                 // Ungefiltert wie unresolvedConflictCount: Ein Ordner- oder Suchfilter darf nichts verstecken.
                 notes = storage.loadAllNotes(),
@@ -97,7 +98,8 @@ class MainSyncController(
                 lastError = prefs.getString(Constants.KEY_LAST_SYNC_ERROR, null),
                 lastErrorAt = prefs.getLong(Constants.KEY_LAST_SYNC_ERROR_AT, 0L),
                 now = System.currentTimeMillis(),
-                e2eeBlocked = E2eeGate.isBlocked(prefs, SyncUrlBuilder(prefs))
+                blockedWhy = E2eeGate.blockedWhy(prefs, urls),
+                undecryptableCount = E2eeGate.undecryptableIds(prefs, urls).size
             )
         }
     }
