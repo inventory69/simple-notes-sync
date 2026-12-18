@@ -1078,4 +1078,9 @@
     <string name="notification_sync_warning_certificate_detail">Nulla è stato sincronizzato da %d ore perché il certificato del server non è attendibile (es. dopo un rinnovo). Verifica la connessione nelle impostazioni del server.</string>
     <string name="checklist_indent">Più rientro</string>
     <string name="checklist_outdent">Meno rientro</string>
+    <string name="about_donate_title">Dona</string>
+    <string name="about_donate_subtitle">Supporta lo sviluppo su Liberapay</string>
+    <string name="contributors_role_ideas">Idee &amp; rapporti</string>
+    <string name="keep_import_error_unreadable">Il file non può essere letto</string>
+    <string name="markdown_code_copy_cd">Copia codice</string>
 </resources>
