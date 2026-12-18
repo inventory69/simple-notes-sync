@@ -51,7 +51,7 @@ class DeletionSyncManagerTest {
 
         val tracker = manager.downloadRemote(webdav, url())
 
-        assertTrue(tracker.isDeleted("n1"))
+        assertTrue(tracker!!.isDeleted("n1"))
         assertEquals(1, server.requestCount)
         assertEquals("GET", server.takeRequest().method)
     }
@@ -59,7 +59,7 @@ class DeletionSyncManagerTest {
     @Test fun `downloadRemote returns an empty tracker on 404`() {
         server.enqueue(MockResponse().setResponseCode(404))
 
-        assertTrue(manager.downloadRemote(webdav, url()).deletedNotes.isEmpty())
+        assertTrue(manager.downloadRemote(webdav, url())!!.deletedNotes.isEmpty())
         assertEquals(1, server.requestCount)
     }
 

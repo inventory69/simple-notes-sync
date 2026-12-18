@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.sync
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import com.google.gson.reflect.TypeToken
 import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -59,7 +60,7 @@ class FolderSyncManager(
                 return false
             }
 
-            val remote = downloadRemote(webdav, url)
+            val remote = downloadRemote(webdav, url) ?: return false
             val local = folderStore.loadMeta()
 
             val remoteVisible = remote.filterNot { it.name.lowercase() in excludedLower }
@@ -113,17 +114,31 @@ class FolderSyncManager(
         return merged.filterNot { it.name.lowercase() in excludedLower } + passThrough
     }
 
-    /** Kein vorheriges `exists()` — der catch-all deckt den 404-Fall mit ab und spart einen Request. */
-    private fun downloadRemote(webdav: WebDavClient, url: String): List<FolderMeta> = try {
-        webdav.get(url).use { input ->
-            val type = object : TypeToken<List<FolderMeta>>() {}.type
-            (gson.fromJson<List<FolderMeta>>(input.reader(), type) ?: emptyList()).sanitized()
+    /**
+     * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
+     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort): dann nichts schreiben, sonst überschreibt
+     * der leere Stand die Ordner, Farben und Tombstones der anderen Geräte. Vollständig gelesener,
+     * aber kaputter Inhalt zählt als leer und wird neu geschrieben (wie auf dem Desktop).
+     */
+    private fun downloadRemote(webdav: WebDavClient, url: String): List<FolderMeta>? {
+        val text = try {
+            webdav.get(url).use { it.reader().readText() }
+        } catch (e: Exception) {
+            // 404 = folders.json noch nie geschrieben. Normalfall, kein Warnfall.
+            if (e.isWebDavNotFound()) {
+                Logger.d(TAG, "download folders.json: ${e.message}")
+                return emptyList()
+            }
+            Logger.w(TAG, "download folders.json failed, skipping folder sync: ${e.message}")
+            return null
         }
-    } catch (e: Exception) {
-        // 404 = folders.json noch nie geschrieben. Normalfall, kein Warnfall.
-        val msg = "download folders.json: ${e.message}"
-        if (e.isWebDavNotFound()) Logger.d(TAG, msg) else Logger.w(TAG, msg)
-        emptyList()
+        return try {
+            val type = object : TypeToken<List<FolderMeta>>() {}.type
+            (gson.fromJson<List<FolderMeta>>(text, type) ?: emptyList()).sanitized()
+        } catch (e: JsonParseException) {
+            Logger.w(TAG, "folders.json not parseable, treating as empty: ${e.message}")
+            emptyList()
+        }
     }
 
     /** Per-Name-Merge (case-insensitiv): höchstes updatedAt gewinnt. Bei Gleichstand bleibt der erste (lokal). */

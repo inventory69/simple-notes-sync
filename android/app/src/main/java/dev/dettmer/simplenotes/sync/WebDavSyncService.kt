@@ -1311,7 +1311,7 @@ class WebDavSyncService(
     ) {
         try {
             val url = deletionSyncManager.deletionsFileUrl(serverUrl)
-            val remoteLedger = prefetched ?: deletionSyncManager.downloadRemote(webdav, url)
+            val remoteLedger = prefetched ?: deletionSyncManager.downloadRemote(webdav, url) ?: return
             if (remoteLedger.deletedNotes.isEmpty()) return
             val localTracker = storage.loadDeletionTracker()
             val now = System.currentTimeMillis()
