@@ -36,7 +36,7 @@ With the Docker server from this repo, this usually means that it cannot write t
 
 ## "Sync paused"
 
-Another device turned on end-to-end encryption for this sync folder, and this version of the app cannot read encrypted notes. Nothing on the server is changed while the app is paused, and your notes and edits stay on the device. Update the app, or turn encryption off on the other device, then tap **Try again** in the sync status dialog. Details in [SYNC.md](SYNC.md#sync-paused).
+Another device turned on end-to-end encryption for this sync folder, and this device has not joined it. Nothing on the server is changed while the app is paused, and your notes and edits stay on the device. Enter the passphrase or the recovery code under **Settings → Security** (update the app first if it has no such section), or turn encryption off on the other device. The sync status dialog shows the exact reason. Details in [SYNC.md](SYNC.md#sync-paused).
 
 ## A note shows a warning icon
 
