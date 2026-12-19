@@ -307,12 +307,12 @@ private fun NoteCardMeta(
 }
 
 /**
- * Kartenoptionen aus der Übersicht: Erstellungs- statt Bearbeitungsdatum, wenn nach „Erstellt“
- * sortiert wird. Als Local statt als Parameter, damit sie nicht durch NotesPane, NotesList und
- * NotesStaggeredGrid gereicht werden müssen.
+ * Kartenoptionen aus der Übersicht: Links in der Vorschau antippbar (Einstellung) und Erstellungs-
+ * statt Bearbeitungsdatum, wenn nach „Erstellt“ sortiert wird. Als Local statt als Parameter, damit
+ * sie nicht durch NotesPane, NotesList und NotesStaggeredGrid gereicht werden müssen.
  */
 @Immutable
-internal data class CardOptions(val showCreatedAt: Boolean = false)
+internal data class CardOptions(val linksClickable: Boolean = true, val showCreatedAt: Boolean = false)
 
 internal val LocalCardOptions = staticCompositionLocalOf { CardOptions() }
 
@@ -437,7 +437,7 @@ private fun NoteCardPreviewContent(
     }
     if (note.noteType == NoteType.TEXT) {
         TrailingIconText(
-            text = noteCardMarkdownPreview(note.content),
+            text = noteCardMarkdownPreview(note.content, LocalCardOptions.current.linksClickable),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = maxLines,
@@ -469,7 +469,7 @@ private fun NoteCardPreviewContent(
 @Composable
 private fun notePreviewFullText(note: Note, hideChecked: Boolean): AnnotatedString {
     return if (note.noteType == NoteType.TEXT) {
-        noteCardMarkdownPreview(note.content)
+        noteCardMarkdownPreview(note.content, LocalCardOptions.current.linksClickable)
     } else {
         val items = note.checklistItems.orEmpty()
         val checkedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = CHECKED_ITEM_ALPHA)

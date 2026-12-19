@@ -325,6 +325,10 @@ object Constants {
     const val KEY_HIDE_CHECKED_IN_PREVIEW = "hide_checked_in_preview"
     const val DEFAULT_HIDE_CHECKED_IN_PREVIEW = false
 
+    // Links in Kartenvorschauen antippbar; aus = nur eingefärbt, ein Tipp öffnet die Notiz (Play-Rezension)
+    const val KEY_CARD_LINKS_CLICKABLE = "card_links_clickable"
+    const val DEFAULT_CARD_LINKS_CLICKABLE = true
+
     // 🆕 v2.12.0: Persistierte Kalender-Parsing-Strategie (Debug-Settings-Experiment).
     const val KEY_CALENDAR_PARSING_STRATEGY = "calendar_parsing_strategy"
 

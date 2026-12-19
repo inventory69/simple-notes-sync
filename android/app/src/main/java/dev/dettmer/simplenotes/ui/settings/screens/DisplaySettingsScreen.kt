@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
@@ -303,13 +304,28 @@ private fun NoteListSection(viewModel: SettingsViewModel) {
                     groupPosition = pos
                 )
             }
+            add { pos -> CardLinksCard(viewModel, pos) }
         },
         advancedSummary = listOfNotNull(
             if (isGrid) stringResource(R.string.grid_manual_columns_title) else null,
             stringResource(R.string.note_card_show_timestamp_toggle),
             stringResource(R.string.note_card_show_icon_toggle),
-            stringResource(R.string.note_card_hide_checked_toggle)
+            stringResource(R.string.note_card_hide_checked_toggle),
+            stringResource(R.string.note_card_links_clickable_toggle)
         ).joinToString()
+    )
+}
+
+@Composable
+private fun CardLinksCard(viewModel: SettingsViewModel, position: GroupPosition) {
+    val cardLinksClickable by viewModel.appearance.cardLinksClickable.collectAsState()
+    SettingsSwitchCard(
+        icon = Icons.Default.Link,
+        title = stringResource(R.string.note_card_links_clickable_toggle),
+        subtitle = stringResource(R.string.note_card_links_clickable_description),
+        checked = cardLinksClickable,
+        onCheckedChange = { viewModel.appearance.setCardLinksClickable(it) },
+        groupPosition = position
     )
 }
 

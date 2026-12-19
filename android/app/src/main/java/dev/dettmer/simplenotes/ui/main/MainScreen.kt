@@ -159,7 +159,8 @@ fun MainScreen(
     // 🆕 v1.9.0 (F11): Filter row visibility toggle (default: hidden)
     var showFilterRow by remember { mutableStateOf(false) }
     val sortOption by viewModel.query.sortOption.collectAsState()
-    val cardOptions = CardOptions(showCreatedAt = sortOption == SortOption.CREATED_AT)
+    val cardLinksClickable by viewModel.display.cardLinksClickable.collectAsState()
+    val cardOptions = CardOptions(linksClickable = cardLinksClickable, showCreatedAt = sortOption == SortOption.CREATED_AT)
     val sortDirection by viewModel.query.sortDirection.collectAsState()
     // 🆕 v1.9.0 (F06): Note filter state
     val noteFilter by viewModel.query.noteFilter.collectAsState()
