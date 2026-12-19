@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Folder
@@ -69,6 +67,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import dev.dettmer.simplenotes.ui.settings.components.withoutLeadingEmoji
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
 
@@ -156,7 +155,7 @@ fun ServerSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScrollWithBar()
                 .padding(vertical = 8.dp)
         ) {
             val fieldsEnabled = !offlineMode

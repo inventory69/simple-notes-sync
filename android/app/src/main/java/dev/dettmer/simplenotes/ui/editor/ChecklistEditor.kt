@@ -56,6 +56,7 @@ import dev.dettmer.simplenotes.models.ChecklistSortOption
 import dev.dettmer.simplenotes.ui.editor.components.CheckedItemsSeparator
 import dev.dettmer.simplenotes.ui.editor.components.ChecklistItemRow
 import dev.dettmer.simplenotes.ui.theme.LocalNewDesign
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
 import kotlin.math.roundToInt
@@ -679,7 +680,7 @@ internal fun ChecklistEditor(
         Box(modifier = Modifier.weight(1f)) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
                 // Unten Platz für den FAB (56 dp + 16 dp Rand + Luft), damit die letzte Zeile samt ✕ frei liegt.
                 contentPadding = PaddingValues(top = 8.dp, bottom = if (addFab) 88.dp else 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

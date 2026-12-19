@@ -41,6 +41,7 @@ import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.ui.theme.LocalNewDesign
 import dev.dettmer.simplenotes.ui.theme.NotePreviewLength
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 
 /**
  * Notes list - v1.5.0 with Multi-Select Support
@@ -110,7 +111,7 @@ fun NotesList(
     val newDesign = LocalNewDesign.current
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().verticalScrollbar(listState),
         contentPadding = PaddingValues(
             top = 8.dp,
             // Liste läuft hinter der Gestenleiste weiter, die letzte Karte bleibt erreichbar.

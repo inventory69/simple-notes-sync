@@ -59,6 +59,7 @@ import dev.dettmer.simplenotes.markdown.TapAnchor
 import dev.dettmer.simplenotes.markdown.toDisplayOffset
 import dev.dettmer.simplenotes.markdown.toSourceOffset
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import kotlin.math.roundToInt
 
 // UI-Beta: Bausteine für den Editor als Blatt (E1, E5, E7, E9). Der alte Editor nutzt sie nicht.
@@ -297,7 +298,7 @@ internal fun FramelessContentField(
 ) {
     val placeholder = stringResource(R.string.content)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(modifier = modifier.verticalScroll(scrollState), propagateMinConstraints = true) {
+    Box(modifier = modifier.verticalScrollbar(scrollState).verticalScroll(scrollState), propagateMinConstraints = true) {
         BasicTextField(
             state = textFieldState,
             modifier = fieldModifier,

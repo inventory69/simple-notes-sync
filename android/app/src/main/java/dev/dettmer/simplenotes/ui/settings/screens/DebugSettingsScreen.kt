@@ -8,8 +8,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.BugReport
@@ -52,6 +50,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.Logger
 import java.io.File
 import kotlinx.coroutines.launch
@@ -162,7 +161,7 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScrollWithBar()
                 .padding(vertical = 8.dp)
         ) {
             SettingsGroup(
@@ -234,12 +233,16 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                 ) + if (BuildConfig.DEBUG) {
                     // 🧪 v2.28.0 (E2EE-Slice 4): nur Debug-Builds, Text bewusst fest (kein Weblate), bis Slice 5.
                     listOf(
-                        E2eeDebugAction.ENCRYPT to ("Encrypt or join (test passphrase)" to
-                            "Starts or resumes the migration into <folder>-e2ee/, or joins one another device finished. " +
-                            "Passphrase: simple-notes-test, the recovery code goes to the log."),
+                        E2eeDebugAction.ENCRYPT to (
+                            "Encrypt or join (test passphrase)" to
+                                "Starts or resumes the migration into <folder>-e2ee/, or joins one another device finished. " +
+                                "Passphrase: simple-notes-test, the recovery code goes to the log."
+                            ),
                         E2eeDebugAction.ABORT to ("Abort the migration" to "Only before the layout switch."),
-                        E2eeDebugAction.DISABLE to ("Turn encryption off" to
-                            "Writes the current notes back as plaintext and deletes <folder>-e2ee/. Sync first.")
+                        E2eeDebugAction.DISABLE to (
+                            "Turn encryption off" to
+                                "Writes the current notes back as plaintext and deletes <folder>-e2ee/. Sync first."
+                            )
                     ).map { (action, text) ->
                         { pos ->
                             SettingsActionCard(

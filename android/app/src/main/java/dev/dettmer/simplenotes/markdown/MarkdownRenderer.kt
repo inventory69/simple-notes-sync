@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.BrokenImage
@@ -83,6 +82,7 @@ import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.ui.main.components.PREVIEW_INDENT
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.truncate
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -166,7 +166,7 @@ fun MarkdownPreview(
         Modifier
     }
     SelectionContainerWithCodeCopy(modifier.then(selectionTracker).then(tapModifier), hasSelection::get, onCodeCopied) {
-        val scrollModifier = if (scrollEnabled) Modifier.verticalScroll(scrollState) else Modifier
+        val scrollModifier = if (scrollEnabled) Modifier.verticalScrollWithBar(scrollState) else Modifier
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BugReport
@@ -40,6 +41,7 @@ import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 
 /**
  * Main Settings overview screen with clickable group cards
@@ -96,10 +98,13 @@ fun SettingsMainScreen(
         title = stringResource(R.string.settings_title),
         onBack = onBack
     ) { paddingValues ->
+        val listState = rememberLazyListState()
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .verticalScrollbar(listState),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item { GroupHeader(stringResource(R.string.settings_group_app)) }

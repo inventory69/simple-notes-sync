@@ -50,6 +50,7 @@ import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import dev.dettmer.simplenotes.utils.ActivityLog
 import java.util.Calendar
 import kotlinx.coroutines.launch
@@ -152,7 +153,7 @@ private fun ActivityLogList(
 
     LazyColumn(
         state = listState,
-        modifier = modifier,
+        modifier = modifier.verticalScrollbar(listState),
         contentPadding = PaddingValues(vertical = Dimensions.SpacingMedium)
     ) {
         // Key enthält den Listenindex: Zeitstempel + Op + ID sind NICHT eindeutig (zwei Ordner in
