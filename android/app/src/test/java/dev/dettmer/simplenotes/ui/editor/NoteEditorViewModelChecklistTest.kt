@@ -173,4 +173,43 @@ class NoteEditorViewModelChecklistTest {
             assertEquals(NoteEditorViewModel.ChecklistScrollAction.NoScroll, awaitItem())
         }
     }
+
+    @Test
+    fun `Issue 184 bietet abgehakte Eintraege an und hakt sie in einem Undo-Schritt wieder auf`() = runTest {
+        val vm = viewModel(scrollTopOnUncheck = false)
+        val ids = vm.seedItems(4)
+        val (milk, milk2, eggs) = ids
+        val row = ids[3]
+        vm.updateChecklistItemText(milk, "Milk")
+        vm.updateChecklistItemText(milk2, "milk ")
+        vm.updateChecklistItemText(eggs, "Eggs")
+        vm.updateChecklistItemChecked(milk, true)
+        vm.updateChecklistItemChecked(milk2, true)
+        vm.updateChecklistItemText(row, "m")
+        fun suggestionsFor(text: String): List<String> {
+            vm.updateChecklistItemText(row, text)
+            val items = vm.checklistItems.value
+            return checkedSuggestions(items, items.single { it.id == row }).map { it.id }
+        }
+
+        assertEquals(emptyList<String>(), suggestionsFor("m")) // erst ab zwei Zeichen
+        assertEquals(listOf(milk), suggestionsFor(" MI")) // Anfang, Groß/Klein egal, gleicher Text nur einmal
+        assertEquals(emptyList<String>(), suggestionsFor("Eg")) // offene Einträge nicht
+
+        vm.updateChecklistItemText(row, "mi")
+        vm.reopenCheckedItem(row, milk)
+        val after = vm.checklistItems.value
+        assertEquals(false, after.single { it.id == milk }.isChecked)
+        assertEquals("", after.single { it.id == row }.text)
+
+        // Direkt weitertippen (noch im Tipp-Fenster von "mi") ist ein eigener Undo-Schritt
+        vm.updateChecklistItemText(row, "Br")
+        vm.undo()
+        assertEquals(after, vm.checklistItems.value)
+
+        vm.undo()
+        val undone = vm.checklistItems.value
+        assertTrue(undone.single { it.id == milk }.isChecked)
+        assertEquals("mi", undone.single { it.id == row }.text)
+    }
 }

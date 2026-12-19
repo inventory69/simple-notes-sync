@@ -897,6 +897,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                             onMove = { from, to -> viewModel.moveChecklistItem(from, to) },
                             onIndent = { id -> viewModel.indentChecklistItem(id) },
                             onOutdent = { id -> viewModel.outdentChecklistItem(id) },
+                            onReopenChecked = { rowId, checkedId -> viewModel.reopenCheckedItem(rowId, checkedId) },
                             onDragStarted = { id -> viewModel.startChecklistDrag(id) },
                             onDragFinished = { viewModel.onChecklistDragFinished() },
                             onFocusHandled = { focusNewItemId = null },

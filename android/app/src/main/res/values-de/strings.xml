@@ -1203,6 +1203,8 @@
     <string name="checklist_duplicate_item">Eintrag duplizieren</string>
     <string name="checklist_indent">Einrücken</string>
     <string name="checklist_outdent">Ausrücken</string>
+    <!-- Issue #184: checked entry offered while typing; read by TalkBack before its text -->
+    <string name="checklist_suggestion_checked">Abgehakt, antippen zum Aufhaken</string>
     <string name="checklist_copy_to_checklist">In andere Checkliste kopieren</string>
     <string name="checklist_copy_to_checklist_title">In Checkliste kopieren</string>
     <string name="checklist_copy_to_checklist_empty">Keine anderen Checklisten vorhanden. Erstelle zuerst eine weitere Checkliste.</string>

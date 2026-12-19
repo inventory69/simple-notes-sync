@@ -760,6 +760,18 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     }
 
     /**
+     * Issue #184: Vorschlag angenommen. [checkedId] wird wie über seine Checkbox aufgehakt (Gruppenregeln,
+     * gemerkte Position), die getippte Zeile [rowId] geleert, damit man direkt weitertippt.
+     * Ein Undo-Schritt: der Snapshot in [updateChecklistItemChecked] enthält noch den getippten Text.
+     * Das Tipp-Fenster endet hier, sonst fiele direktes Weitertippen in denselben Undo-Schritt.
+     */
+    fun reopenCheckedItem(rowId: String, checkedId: String) {
+        updateChecklistItemChecked(checkedId, false)
+        _checklistItems.update { items -> items.map { if (it.id == rowId) it.copy(text = "") else it } }
+        snapshotDebounceJob?.cancel()
+    }
+
+    /**
      * 🆕 v1.8.1 (IMPL_15): Fügt ein neues Item nach dem angegebenen Item ein.
      *
      * Guard: Bei MANUAL/UNCHECKED_FIRST wird sichergestellt, dass das neue (unchecked)

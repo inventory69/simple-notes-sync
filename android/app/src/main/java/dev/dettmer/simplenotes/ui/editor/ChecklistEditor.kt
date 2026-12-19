@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 
 // Checklisten-Editor (LazyColumn mit DnD und Placement-Animation), aus NoteEditorScreen.kt ausgelagert,
 // unverändert. DnD-Regeln: Skill dnd-protection, Animationen: Skill checklist-animations.
@@ -97,6 +98,8 @@ internal fun LazyItemScope.DraggableChecklistItem(
     canIndent: Boolean,
     onIndent: (String) -> Unit,
     onOutdent: (String) -> Unit,
+    suggestions: List<ChecklistItemState>, // Issue #184: abgehakte Einträge passend zum Getippten
+    onSuggestionPick: (checkedId: String) -> Unit,
     scrollsAfterUncheck: (String) -> Boolean, // 🆕 Issue #112: true → Commit ohne Settle + ohne Expand (Scroll übernimmt)
     onUncheckCommit: (id: String, scroll: Boolean) -> Unit, // 🔧 v2.13.0: Commit nach abgeschlossenem Collapse
     topHighlightId: String?, // 🔧 Issue #112: Highlight-Pop nach Scroll-Ankunft
@@ -274,6 +277,8 @@ internal fun LazyItemScope.DraggableChecklistItem(
         canIndent = canIndent,
         onIndent = { onIndent(item.id) },
         onOutdent = { onOutdent(item.id) },
+        suggestions = suggestions,
+        onSuggestionPick = onSuggestionPick,
         isCheckAnimating = isCheckAnimating, // 🆕 v2.5.0
         onCheckboxTap = { isCheckAnimating = true }, // 🆕 v2.5.0
         // 🔧 v2.13.0: Solange der Uncheck aufgeschoben ist, zeigt die Checkbox optimistisch
@@ -394,6 +399,7 @@ internal fun ChecklistEditor(
     readOnly: Boolean = false, // 🆕 Issue #156: Lesemodus, nur Abhaken
     onIndent: (String) -> Unit = {}, // Unterpunkte
     onOutdent: (String) -> Unit = {},
+    onReopenChecked: (rowId: String, checkedId: String) -> Unit = { _, _ -> }, // Issue #184
     onDragStarted: (draggedId: String) -> Unit = {},
     onDragFinished: () -> Unit = {}
 ) {
@@ -466,6 +472,9 @@ internal fun ChecklistEditor(
     // Eintrag bekommt über isCheckAnimating den erhöhten zIndex; ohne ihn kreuzten seine Unterpunkte die
     // nach oben rückenden Nachbarn sichtbar (Text über Text). Für die Dauer der Animation angehoben.
     var liftedGroupIds by remember { mutableStateOf(emptySet<String>()) }
+
+    // Issue #184: Ein angenommener Vorschlag springt ohne Placement-Feder an sein Ziel (siehe onSuggestionPick).
+    var jumpingIds by remember { mutableStateOf(emptySet<String>()) }
 
     // Unterpunkte: Zahl der Mitläufer, die gerade am Ziel aufwachsen (siehe DraggableChecklistItem).
     var expandingFollowers by remember { mutableIntStateOf(0) }
@@ -773,7 +782,7 @@ internal fun ChecklistEditor(
                             onAddToCalendar = onAddToCalendar,
                             onFocusHandled = onFocusHandled,
                             onHeightChanged = { scrollToItemIndex = visualIndex },
-                            placementAnimationsEnabled = placementAnimationsEnabled,
+                            placementAnimationsEnabled = placementAnimationsEnabled && item.id !in jumpingIds,
                             isPendingUncheck = item.id == pendingUncheckId,
                             followsPendingUncheck = item.id != pendingUncheckId && item.id in pendingGroupIds,
                             liftedWithGroup = item.id in liftedGroupIds,
@@ -783,6 +792,27 @@ internal fun ChecklistEditor(
                             canIndent = ChecklistNesting.canIndent(items, dataIndex),
                             onIndent = onIndent,
                             onOutdent = onOutdent,
+                            suggestions = if (readOnly) emptyList() else checkedSuggestions(items, item),
+                            onSuggestionPick = { checkedId ->
+                                // Das Ziel liegt oft außerhalb des Bildes (gemerkte Position weit oben). Mit Placement-Feder
+                                // parkte der Animator die Zeile dort am Rand (Geist). Also die Feder der wandernden Gruppe
+                                // (ein Unterpunkt hakt seinen Oberpunkt mit auf) erst abschalten und erst danach committen:
+                                // im selben Frame übernähme der Animator die Zeile noch und parkte sie, bis die Feder wieder
+                                // an ist (gemessen per checkTrace). Die Zeile kommt per Glow an (Flip-Detektor), wie nach Undo.
+                                val index = items.indexOfFirst { it.id == checkedId }
+                                val group = if (index < 0) {
+                                    emptySet()
+                                } else {
+                                    ChecklistNesting.groupRange(items, index).map { items[it].id }.toSet()
+                                }
+                                scope.launch {
+                                    jumpingIds = group
+                                    repeat(PLACEMENT_SUPPRESS_FRAMES) { withFrameNanos { } }
+                                    onReopenChecked(item.id, checkedId)
+                                    repeat(PLACEMENT_SUPPRESS_FRAMES) { withFrameNanos { } }
+                                    jumpingIds = emptySet()
+                                }
+                            },
                             scrollsAfterUncheck = { id ->
                                 // Ziel oberhalb des Viewports (oder an der ersten sichtbaren Zeile: ein
                                 // Einfügen vor dem ersten sichtbaren Key landet oberhalb) → Scroll.
