@@ -1,80 +1,64 @@
 package dev.dettmer.simplenotes.sync
 
+import com.google.gson.JsonElement
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
-import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
+import kotlinx.coroutines.CancellationException
 
-/**
- * Synchronises the shared `<syncFolder>/deletions.json` ledger with the server.
- * Mirrors the FolderSyncManager pattern: all failures are non-fatal.
- */
 internal class DeletionSyncManager(
     private val urlBuilder: SyncUrlBuilder,
-    // 🆕 v2.28.0 (E2EE-Slice 4): Ledger verschlüsselt, Kontext `deletions`
     private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
-    fun deletionsFileUrl(serverUrl: String): String =
-        urlBuilder.getNotesUrl(serverUrl).trimEnd('/') + "/" + DELETIONS_FILE_NAME
+    class Upload(val tracker: DeletionTracker, val confirmed: Boolean)
 
-    /**
-     * GET deletions.json; 404 oder unparsbarer Inhalt → leerer Tracker.
-     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar). Wer dann schreibt, überschreibt
-     * die Einträge der anderen Geräte.
-     * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
-     */
-    fun downloadRemote(webdav: WebDavClient, url: String): DeletionTracker? = try {
-        val bytes = e2ee().open(E2eeCrypto.DELETIONS, webdav.get(url).use { it.readBytes() })
-        DeletionTracker.fromJson(bytes.decodeToString()) ?: DeletionTracker()
-    } catch (e: Exception) {
-        // 404 ist der Normalfall, solange auf dem Server noch nie gelöscht wurde — sonst würde
-        // jeder Sync eine WARN-Zeile in den Beta-Log schreiben.
-        if (e.isWebDavNotFound()) {
-            Logger.d(TAG, "download deletions.json: ${e.message}")
-            DeletionTracker()
-        } else {
-            Logger.w(TAG, "download deletions.json failed (non-fatal): ${e.message}")
-            null
-        }
-    }
+    fun deletionsFileUrl(serverUrl: String): String = urlBuilder.getNotesUrl(serverUrl) + DELETIONS_FILE_NAME
 
-    /**
-     * Read-modify-write für alle [noteIds] auf einmal: ein GET, alle upserten (dedupe by id,
-     * neuestes deletedAt gewinnt), Einträge älter als [Constants.TRASH_RETENTION_MS] prunen,
-     * ein PUT. Best-effort — loggt bei Fehlern, wirft nie.
-     *
-     * Gibt den gemergten Tracker zurück — auch wenn der PUT scheitert (dann ist er nur lokal
-     * korrekt, was für das nachgelagerte Seeding reicht). Ist der Server-Ledger nicht lesbar,
-     * unterbleibt der PUT: die [noteIds] fehlen dann im geteilten Ledger wie nach einem
-     * gescheiterten PUT, die Einträge der anderen Geräte bleiben aber stehen.
-     */
-    fun appendAllAndUpload(
-        webdav: WebDavClient,
-        url: String,
-        noteIds: Collection<String>,
-        deviceId: String
-    ): DeletionTracker {
-        val remote = downloadRemote(webdav, url)
-        val tracker = remote ?: DeletionTracker()
-        val now = System.currentTimeMillis()
-        noteIds.forEach { tracker.upsertIfNewer(DeletionRecord(it, now, deviceId)) }
-        tracker.pruneOlderThan(Constants.TRASH_RETENTION_MS, now)
-        if (remote == null) return tracker
-        try {
-            webdav.put(url, e2ee().seal(E2eeCrypto.DELETIONS, tracker.toJson().toByteArray(Charsets.UTF_8)), "application/json")
-            Logger.d(TAG, "📝 deletions.json updated: added ${noteIds.size}, ${tracker.deletedNotes.size} entries")
+    /** null nur bei 404. Ein Parse- oder Lesefehler darf keinen PUT mit leerer Basis auslösen. */
+    fun downloadRemote(webdav: WebDavClient, url: String): DeletionTracker? =
+        webdav.readMetadata(url, e2ee(), E2eeCrypto.DELETIONS)?.let(::parseLedger)
+
+    /** Nur ein bestätigter PUT quittiert die Queue. Bei Fehler bleibt der lokale Löschschutz erhalten. */
+    fun appendAllAndUpload(webdav: WebDavClient, url: String, records: Collection<DeletionRecord>): Upload {
+        var tracker = DeletionTracker()
+        return try {
+            tracker = downloadRemote(webdav, url) ?: tracker
+            merge(tracker, records)
+            webdav.put(url, e2ee().seal(E2eeCrypto.DELETIONS, tracker.toJson().toByteArray()), "application/json")
+            Upload(tracker, true)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Logger.w(TAG, "appendAllAndUpload deletions.json failed (non-fatal): ${e.message}")
+            Logger.w(TAG, "Ledger update failed (${e.javaClass.simpleName})")
+            Upload(merge(tracker, records), false)
         }
-        return tracker
     }
 
     companion object {
         private const val TAG = "DeletionSyncManager"
         const val DELETIONS_FILE_NAME = "deletions.json"
+
+        fun parseLedger(json: JsonElement): DeletionTracker {
+            val obj = json.asJsonObject
+            check(obj.timestamp("version") == 1L)
+            val tracker = DeletionTracker()
+            for (entry in obj["deletedNotes"].asJsonArray) {
+                val record = entry.asJsonObject
+                tracker.upsertIfNewer(
+                    DeletionRecord(record.requiredString("id"), record.timestamp("deletedAt"), record.requiredString("deviceId"))
+                )
+            }
+            return tracker
+        }
+
+        fun merge(tracker: DeletionTracker, records: Collection<DeletionRecord>): DeletionTracker {
+            records.forEach(tracker::upsertIfNewer)
+            tracker.pruneOlderThan(Constants.TRASH_RETENTION_MS)
+            return tracker
+        }
     }
 }

@@ -55,7 +55,11 @@ class SyncConflictResolver(
      * bewusst über die des Servers. Der Content-Hash muss mit, sonst hält der Uploader die
      * Notiz für unverändert und überspringt sie ([NoteUploader] Skip-Logik).
      */
-    suspend fun keepLocal(noteId: String): Boolean = withContext(ioDispatcher) {
+    suspend fun keepLocal(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
+        !E2eeGate.migrating(context) && keepLocalPaused(noteId)
+    }
+
+    private suspend fun keepLocalPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         if (storage.loadNote(noteId) == null) return@withContext false
         eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
         prefs.edit { remove("content_hash_$noteId") }
@@ -89,7 +93,9 @@ class SyncConflictResolver(
      *
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
      */
-    suspend fun fetchServerVersion(noteId: String): Note? = fetchWithPlace(noteId)?.first
+    suspend fun fetchServerVersion(noteId: String): Note? = WebDavSyncService.withSyncPaused {
+        if (E2eeGate.migrating(context)) null else fetchWithPlace(noteId)?.first
+    }
 
     /** Dazu, ob sie am Platz der lokalen Notiz liegt. */
     private suspend fun fetchWithPlace(noteId: String): Pair<Note, Boolean>? = withContext(ioDispatcher) {
@@ -144,7 +150,11 @@ class SyncConflictResolver(
      * "Server nehmen": Die Server-Fassung gewinnt. Liegt sie noch am alten Platz der Notiz, muss sie
      * an den neuen hoch (PENDING), bevor der Sync den alten aufräumt.
      */
-    suspend fun useServer(noteId: String): Boolean = withContext(ioDispatcher) {
+    suspend fun useServer(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
+        !E2eeGate.migrating(context) && useServerPaused(noteId)
+    }
+
+    private suspend fun useServerPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         val (remote, inPlace) = fetchWithPlace(noteId) ?: return@withContext false
 
         storage.saveNote(remote.copy(syncStatus = if (inPlace) SyncStatus.SYNCED else SyncStatus.PENDING))

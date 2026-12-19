@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -188,5 +189,25 @@ class PendingServerDeletionsTest {
 
         store.remove(store.getForCurrentTarget())
         assertEquals(listOf("https://dav.example/notes/"), store.getAll().map { it.target })
+    }
+
+    // Liste, Papierkorb und Verschieben rufen die Queue ohne Fehlerbehandlung auf. Streng liest nur die Migration.
+    @Test fun `unsafe paths and broken files never fail the caller`() = runBlocking {
+        store.add(listOf(PendingServerDeletions.PendingDeletion("a/b"), PendingServerDeletions.PendingDeletion("note.v2", "Ordner")))
+        assertEquals(listOf("note.v2"), store.getAll().map { it.id })
+
+        val file = File(tmpDir, PendingServerDeletions.FILENAME)
+        file.writeText("""[{"id":"../x"},{"id":"ok"}]""")
+        val context = mockk<Context> {
+            every { filesDir } returns tmpDir
+            every { getSharedPreferences(any(), any()) } returns prefs
+        }
+        assertTrue(runCatching { PendingServerDeletions(context, strict = true).getAll() }.isFailure)
+        assertEquals(listOf("ok"), store.getForCurrentTarget().map { it.id })
+
+        file.writeText("{")
+        assertTrue(store.getAll().isEmpty())
+        store.add(listOf(PendingServerDeletions.PendingDeletion("next")))
+        assertEquals(listOf("next"), store.getAll().map { it.id })
     }
 }

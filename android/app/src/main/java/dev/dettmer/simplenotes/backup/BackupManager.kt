@@ -16,6 +16,7 @@ import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.E2eeGate
 import dev.dettmer.simplenotes.sync.PendingServerDeletions
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.AssetReferences
@@ -333,75 +334,78 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
         mode: RestoreMode,
         password: String? = null,
         restoreServerSettings: Boolean = false
-    ): RestoreResult = withContext(ioDispatcher) {
-        return@withContext try {
-            Logger.d(TAG, "📥 Restoring backup from: $uri (mode: $mode)")
+    ): RestoreResult = WebDavSyncService.withSyncPaused {
+        if (E2eeGate.migrating(context)) {
+            return@withSyncPaused RestoreResult(success = false, error = context.getString(R.string.restore_e2ee_blocked))
+        }
+        withContext(ioDispatcher) {
+            return@withContext try {
+                Logger.d(TAG, "📥 Restoring backup from: $uri (mode: $mode)")
 
-            // 1. Backup in einem Durchlauf lesen: Bilder gehen einzeln direkt in den AssetStore,
-            // der Rest wird BackupData. Bricht der Restore danach ab, bleiben die Bilder verwaist.
-            // Das ist harmlos (inhaltsadressiert), AssetSyncManager.garbageCollect räumt sie weg.
-            val encrypted = isBackupEncrypted(uri)
-            if (encrypted && password == null) {
-                return@withContext RestoreResult(
-                    success = false,
-                    error = context.getString(R.string.error_backup_encrypted_password_required)
-                )
-            }
-            var restoredAssets = 0
-            val backupData = try {
-                context.contentResolver.openInputStream(uri)?.use { raw ->
-                    val input = if (encrypted && password != null) encryptionManager.decryptingStream(raw, password) else raw
-                    BackupStream.read(input, gson) { asset -> if (restoreAsset(asset)) restoredAssets++ }
-                } ?: return@withContext RestoreResult(
-                    success = false,
-                    error = context.getString(R.string.error_backup_unreadable)
-                )
-            } catch (e: EncryptionException) {
-                return@withContext RestoreResult(
-                    success = false,
-                    error = context.getString(R.string.error_backup_decryption_failed, e.message.orEmpty())
-                )
-            } catch (e: Exception) {
-                Logger.w(TAG, "⚠️ Backup unreadable: ${e.message}")
-                return@withContext RestoreResult(
-                    success = false,
-                    error = context.getString(R.string.error_backup_corrupt, e.message.orEmpty())
-                )
-            }
-            if (restoredAssets > 0) Logger.d(TAG, "🖼️ Restored $restoredAssets asset(s) from backup")
+                // 1. Backup in einem Durchlauf lesen: Bilder gehen einzeln direkt in den AssetStore,
+                // der Rest wird BackupData. Bricht der Restore danach ab, bleiben die Bilder verwaist.
+                // Das ist harmlos (inhaltsadressiert), AssetSyncManager.garbageCollect räumt sie weg.
+                val encrypted = isBackupEncrypted(uri)
+                if (encrypted && password == null) {
+                    return@withContext RestoreResult(
+                        success = false,
+                        error = context.getString(R.string.error_backup_encrypted_password_required)
+                    )
+                }
+                var restoredAssets = 0
+                val backupData = try {
+                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                        val input = if (encrypted && password != null) encryptionManager.decryptingStream(raw, password) else raw
+                        BackupStream.read(input, gson) { asset -> if (restoreAsset(asset)) restoredAssets++ }
+                    } ?: return@withContext RestoreResult(
+                        success = false,
+                        error = context.getString(R.string.error_backup_unreadable)
+                    )
+                } catch (e: EncryptionException) {
+                    return@withContext RestoreResult(
+                        success = false,
+                        error = context.getString(R.string.error_backup_decryption_failed, e.message.orEmpty())
+                    )
+                } catch (e: Exception) {
+                    Logger.w(TAG, "⚠️ Backup unreadable: ${e.message}")
+                    return@withContext RestoreResult(
+                        success = false,
+                        error = context.getString(R.string.error_backup_corrupt, e.message.orEmpty())
+                    )
+                }
+                if (restoredAssets > 0) Logger.d(TAG, "🖼️ Restored $restoredAssets asset(s) from backup")
 
-            // 2. Backup validieren
-            val validationResult = validateBackup(backupData)
-            if (!validationResult.isValid) {
-                Logger.w(TAG, "⚠️ Backup rejected: ${validationResult.errorMessage}")
-                return@withContext RestoreResult(
-                    success = false,
-                    error = validationResult.errorMessage ?: context.getString(R.string.error_invalid_backup_file)
-                )
-            }
-            Logger.d(TAG, "   Backup valid: ${backupData.notesCount} notes, version ${backupData.backupVersion}")
+                // 2. Backup validieren
+                val validationResult = validateBackup(backupData)
+                if (!validationResult.isValid) {
+                    Logger.w(TAG, "⚠️ Backup rejected: ${validationResult.errorMessage}")
+                    return@withContext RestoreResult(
+                        success = false,
+                        error = validationResult.errorMessage ?: context.getString(R.string.error_invalid_backup_file)
+                    )
+                }
+                Logger.d(TAG, "   Backup valid: ${backupData.notesCount} notes, version ${backupData.backupVersion}")
 
-            // 3. Lesbare Notizen bestimmen — VOR dem Settings-Restore. Bricht der Restore hier ab,
-            // dürfen Server-URL, Credentials und App-Einstellungen nicht bereits überschrieben
-            // sein: der User sieht „Restore failed" und hätte sonst trotzdem eine veränderte
-            // Konfiguration. Bis v2.17.1 lag die Prüfung in validateBackup() und damit vor
-            // diesem Block.
-            val notes = usableNotes(backupData.notes)
-            val unusable = backupData.notes.size - notes.size
-            if (unusable > 0) {
-                Logger.w(TAG, "⚠️ Skipping $unusable unreadable note(s) of ${backupData.notes.size}")
-            }
-            if (notes.isEmpty()) {
-                return@withContext RestoreResult(
-                    success = false,
-                    error = context.getString(R.string.error_backup_invalid_notes, backupData.notes.size)
-                )
-            }
+                // 3. Lesbare Notizen vor dem Settings-Restore bestimmen. Bricht der Restore hier ab,
+                // dürfen Server-URL, Credentials und App-Einstellungen nicht bereits überschrieben
+                // sein: der User sieht „Restore failed" und hätte sonst trotzdem eine veränderte
+                // Konfiguration. Bis v2.17.1 lag die Prüfung in validateBackup() und damit vor
+                // diesem Block.
+                val notes = usableNotes(backupData.notes)
+                val unusable = backupData.notes.size - notes.size
+                if (unusable > 0) {
+                    Logger.w(TAG, "⚠️ Skipping $unusable unreadable note(s) of ${backupData.notes.size}")
+                }
+                if (notes.isEmpty()) {
+                    return@withContext RestoreResult(
+                        success = false,
+                        error = context.getString(R.string.error_backup_invalid_notes, backupData.notes.size)
+                    )
+                }
 
-            // v1.9.0: Optionally restore all app settings if present
-            if (restoreServerSettings && backupData.appSettings != null) {
-                val s = backupData.appSettings
-                WebDavSyncService.withSyncPaused {
+                // v1.9.0: Optionally restore all app settings if present
+                if (restoreServerSettings && backupData.appSettings != null) {
+                    val s = backupData.appSettings
                     val targetBefore = syncTarget()
                     prefs.edit {
                         // Server connection
@@ -450,55 +454,55 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
                         s.gridManualColumns?.let { putInt(Constants.KEY_GRID_MANUAL_COLUMNS, it) }
                     }
                     Logger.d(TAG, "✅ App settings restored from backup")
-                    // Anderes Ziel als bisher: ETags, Hashes, Sync-Zeit und Löschtracker gehören zum alten. Stehen
-                    // gelassen übersprang der Upload Notizen per Hash, Löschungen des alten Ziels liefen gegen das
-                    // neue, und ohne ETags hielt die alte Sync-Zeit Server-Fassungen für längst bekannt.
+                    // Anderes Ziel als bisher: ETags, Hashes und Sync-Zeit gehören zum alten. Stehen gelassen übersprang
+                    // der Upload Notizen per Hash, und ohne ETags hielt die alte Sync-Zeit Server-Fassungen für längst
+                    // bekannt. Die lokale Löschhistorie bleibt, Löschaufträge sind an ihr Ziel gebunden.
                     if (syncTarget() != targetBefore) {
-                        WebDavSyncService.clearServerCaches(prefs, storage)
+                        WebDavSyncService.clearServerCaches(prefs)
                         Logger.d(TAG, "🧹 Sync target changed by restore, server caches cleared")
                     }
                 }
-            }
 
-            // 4. Auto-Backup erstellen (Sicherheitsnetz)
-            val autoBackupUri = createAutoBackup()
-            if (autoBackupUri == null) {
-                Logger.w(TAG, "⚠️ Auto-backup failed, but continuing with restore")
-            }
+                // 4. Auto-Backup erstellen (Sicherheitsnetz)
+                val autoBackupUri = createAutoBackup()
+                if (autoBackupUri == null) {
+                    Logger.w(TAG, "⚠️ Auto-backup failed, but continuing with restore")
+                }
 
-            // 🆕 Ordner wiederherstellen (oder aus Notizen ableiten bei Alt-Backups). Vor den Notizen:
-            // ob ihr Ordner nur lokal ist, bestimmt den Status zurückgeholter Notizen.
-            restoreFolders(backupData, mode)
+                // 🆕 Ordner wiederherstellen (oder aus Notizen ableiten bei Alt-Backups). Vor den Notizen:
+                // ob ihr Ordner nur lokal ist, bestimmt den Status zurückgeholter Notizen.
+                restoreFolders(backupData, mode)
 
-            // 5. Restore durchführen (je nach Modus) — nur die lesbaren Notizen. Gelöschte vorher
-            // bestimmen: "Ersetzen" leert den Speicher, danach steht jede Notiz im Löschtracker.
-            val restorable = reviveDeleted(notes, mode)
-            val result = when (mode) {
-                RestoreMode.MERGE -> restoreMerge(restorable)
-                RestoreMode.REPLACE -> restoreReplace(restorable)
-                RestoreMode.OVERWRITE_DUPLICATES -> restoreOverwriteDuplicates(restorable)
-            }
+                // 5. Nur die lesbaren Notizen wiederherstellen (je nach Modus). Gelöschte vorher
+                // bestimmen: "Ersetzen" leert den Speicher, danach steht jede Notiz im Löschtracker.
+                val restorable = reviveDeleted(notes, mode)
+                val result = when (mode) {
+                    RestoreMode.MERGE -> restoreMerge(restorable)
+                    RestoreMode.REPLACE -> restoreReplace(restorable)
+                    RestoreMode.OVERWRITE_DUPLICATES -> restoreOverwriteDuplicates(restorable)
+                }
 
-            Logger.d(TAG, "✅ Restore completed: ${result.importedNotes} imported, ${result.skippedNotes} skipped")
-            if (unusable > 0) {
-                val skipped = context.resources.getQuantityString(
-                    R.plurals.restore_partial_notes_skipped,
-                    unusable,
-                    unusable
+                Logger.d(TAG, "✅ Restore completed: ${result.importedNotes} imported, ${result.skippedNotes} skipped")
+                if (unusable > 0) {
+                    val skipped = context.resources.getQuantityString(
+                        R.plurals.restore_partial_notes_skipped,
+                        unusable,
+                        unusable
+                    )
+                    result.copy(message = listOfNotNull(result.message, skipped).joinToString("\n"))
+                } else {
+                    result
+                }
+            } catch (e: OutOfMemoryError) {
+                Logger.e(TAG, "Out of memory while restoring backup", e)
+                RestoreResult(success = false, error = context.getString(R.string.error_backup_out_of_memory))
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to restore backup", e)
+                RestoreResult(
+                    success = false,
+                    error = context.getString(R.string.error_restore_failed, e.message.orEmpty())
                 )
-                result.copy(message = listOfNotNull(result.message, skipped).joinToString("\n"))
-            } else {
-                result
             }
-        } catch (e: OutOfMemoryError) {
-            Logger.e(TAG, "Out of memory while restoring backup", e)
-            RestoreResult(success = false, error = context.getString(R.string.error_backup_out_of_memory))
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to restore backup", e)
-            RestoreResult(
-                success = false,
-                error = context.getString(R.string.error_restore_failed, e.message.orEmpty())
-            )
         }
     }
 

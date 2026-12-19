@@ -296,7 +296,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     contentUpdatedAt = fields.contentUpdatedAt ?: fields.updatedAt
                 )
             } catch (e: Exception) {
-                Logger.w(TAG, "Failed to parse JSON: ${e.message}")
+                Logger.w(TAG, "Failed to parse JSON: ${e.javaClass.simpleName}")
                 null
             }
         }
@@ -306,7 +306,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
             return try {
                 NoteType.valueOf(noteTypeRaw)
             } catch (e: Exception) {
-                Logger.w(TAG, "Unknown noteType, defaulting to TEXT: ${e.message}")
+                Logger.w(TAG, "Unknown noteType, defaulting to TEXT: ${e.javaClass.simpleName}")
                 NoteType.TEXT
             }
         }
@@ -344,8 +344,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 .toMutableList()
             Logger.w(
                 TAG,
-                "⚠️ CORRUPTION FIX (JSON): '$title' → '$cleanTitle', " +
-                    "rescued ${rescuedItems.size} item(s)"
+                "Checklist title repaired, rescued ${rescuedItems.size} item(s)"
             )
             return cleanTitle to mergedItems
         }
@@ -485,7 +484,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 checklistPatternInTitle.find(title)?.let { splitMatch ->
                     rescuedItemLine = title.substring(splitMatch.range.first).trim()
                     title = title.substring(0, splitMatch.range.first).trim()
-                    Logger.w(TAG, "⚠️ CORRUPTION FIX: Checklist pattern in title → cleaned to '$title', rescued: '$rescuedItemLine'")
+                    Logger.w(TAG, "Checklist title repaired (markdown), rescued one item")
                 }
 
                 // v1.4.0: Prüfe ob type: checklist im Frontmatter

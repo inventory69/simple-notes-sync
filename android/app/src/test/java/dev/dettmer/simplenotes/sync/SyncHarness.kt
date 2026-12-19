@@ -31,6 +31,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 
 /**
@@ -77,6 +78,11 @@ internal class SyncHarness {
             .putString(Constants.KEY_SERVER_URL, server.url("/").toString())
             .putString(Constants.KEY_SYNC_FOLDER_NAME, "notes")
             .apply()
+    }
+
+    fun enableMigration() {
+        E2eeKeyStore.defaultKeyProvider = CredentialKeyProvider { TEST_KEYSTORE_KEY }
+        prefs.edit().putBoolean(Constants.KEY_OFFLINE_MODE, false).putBoolean(Constants.KEY_WIFI_ONLY_SYNC, false).apply()
     }
 
     /** In `runTest` mit `UnconfinedTestDispatcher(testScheduler)` bauen, sonst zwei Scheduler. */
@@ -135,6 +141,8 @@ internal class FakeWebDav : Dispatcher() {
     private val files = mutableMapOf<String, Entry>()
     private val dirs = mutableSetOf("/")
     private val forced = mutableMapOf<String, Triple<Int, String, String?>>()
+    var loseResponse: String? = null
+    var afterWrite: ((String) -> Unit)? = null
     private var etagCounter = 0
 
     /** Vorsprung der Serveruhr für neue Änderungszeiten, ersetzt Warten im Test. */
@@ -142,6 +150,9 @@ internal class FakeWebDav : Dispatcher() {
 
     /** Wie Apache mit `DavDepthInfinity off`. */
     @Volatile var refuseDepthInfinity = false
+
+    /** Schreibweise der `href` im PROPFIND, etwa absolut oder mit doppelten Schrägstrichen wie bei manchen Servern. */
+    @Volatile var hrefOf: (String) -> String = { it }
 
     /** Jeder Request als `"METHOD /pfad"`, in Eingangsreihenfolge. */
     val requests: MutableList<String> = mutableListOf()
@@ -153,6 +164,8 @@ internal class FakeWebDav : Dispatcher() {
     @Synchronized fun text(path: String): String? = files[path]?.bytes?.decodeToString()
 
     @Synchronized fun bytes(path: String): ByteArray? = files[path]?.bytes
+
+    @Synchronized fun etag(path: String): String? = files[path]?.etag
 
     @Synchronized fun exists(path: String): Boolean = path in files || dirKey(path) in dirs
 
@@ -191,7 +204,16 @@ internal class FakeWebDav : Dispatcher() {
         val path = request.requestUrl?.encodedPath ?: "/"
         requests += "$method $path"
         forcedResponse(path, method)?.let { return it }
-        return when (method) {
+        return response(request, method, path).also { response ->
+            if (method in WRITE_METHODS) afterWrite?.invoke("$method $path")
+            if ("$method $path" == loseResponse) {
+                response.setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+            }
+        }
+    }
+
+    private fun response(request: RecordedRequest, method: String, path: String): MockResponse =
+        when (method) {
             "GET" -> files[path]?.let { status(200).setBody(Buffer().write(it.bytes)).setHeader("ETag", it.etag) }
                 ?: status(404)
             "HEAD" -> status(if (exists(path)) 200 else 404)
@@ -201,7 +223,6 @@ internal class FakeWebDav : Dispatcher() {
             "PROPFIND" -> propfind(path, request.getHeader("Depth") ?: "infinity")
             else -> status(405)
         }
-    }
 
     private fun forcedResponse(path: String, method: String): MockResponse? {
         val (code, body, only) = forced[path] ?: return null
@@ -260,7 +281,7 @@ internal class FakeWebDav : Dispatcher() {
                 "<d:getetag>${file.etag}</d:getetag>" +
                 "<d:getlastmodified>${httpDate.format(Date(file.modified))}</d:getlastmodified>"
         }
-        return "<d:response><d:href>$path</d:href><d:propstat><d:prop>$props</d:prop>" +
+        return "<d:response><d:href>${hrefOf(path)}</d:href><d:propstat><d:prop>$props</d:prop>" +
             "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
     }
 

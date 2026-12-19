@@ -22,6 +22,7 @@ import dev.dettmer.simplenotes.sync.buildSyncResultBanner
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -298,27 +299,37 @@ class MainSyncController(
      */
     suspend fun removeFromServer(deletions: List<PendingServerDeletions.PendingDeletion>, folderNames: Set<String>) {
         val webdavService = WebDavSyncService(app)
-        queueReason(webdavService)?.let { reason ->
+        // Auch online kann zwischen DELETE und Ledger-PUT der Prozess enden.
+        val target = WebDavSyncService.withSyncPaused {
             pendingServerDeletions.add(deletions)
+            val urls = SyncUrlBuilder(prefs)
+            urls.getServerUrl()?.let(urls::getNotesUrl)
+        }
+        queueReason(webdavService)?.let { reason ->
             SyncStateManager.showInfo(app.getString(reason))
             return
         }
         val total = deletions.size
-        var successCount = 0
-        var failCount = 0
         if (total > 1) {
             SyncStateManager.updateProgress(phase = SyncPhase.DELETING, current = 0, total = total, currentFileName = null)
         }
-        for (deletion in deletions) {
-            if (total > 1) SyncStateManager.incrementProgress(currentFileName = null)
-            try {
-                val ok = withContext(ioDispatcher) { webdavService.deleteNoteFromServer(deletion.id, deletion.folderName) }
-                if (ok) successCount++ else failCount++
-            } catch (e: Exception) {
-                Logger.w(TAG, "Failed to delete ${deletion.id} from server: ${e.message}")
-                failCount++
+        val successCount = try {
+            if (target == null) {
+                0
+            } else {
+                withContext(ioDispatcher) {
+                    webdavService.deleteQueuedFromServer(deletions, target) {
+                        if (total > 1) SyncStateManager.incrementProgress(currentFileName = null)
+                    }
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "Failed to delete notes from server: ${e.message}")
+            0
         }
+        val failCount = total - successCount
         val message = when {
             failCount == 0 -> app.resources.getQuantityString(
                 R.plurals.snackbar_notes_deleted_from_server,
@@ -355,6 +366,7 @@ class MainSyncController(
 
     /** Warum Server-Löschungen jetzt nicht gehen (Hinweistext), oder null, wenn sie gehen. */
     private suspend fun queueReason(service: WebDavSyncService): Int? = withContext(ioDispatcher) {
+        if (E2eeGate.migrating(app)) return@withContext R.string.snackbar_delete_queued_e2ee
         val isReachable = try {
             service.isServerReachable()
         } catch (e: Exception) {

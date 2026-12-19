@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -397,5 +398,40 @@ class WebDavClientTest {
 
         assertTrue("expected a timeout, got $e", e is SocketTimeoutException)
         shortTimeout.close()
+    }
+
+    // ═══════════════════════════════════════════════
+    // Strenges Listing der Migration: Schreibweise der hrefs
+    // ═══════════════════════════════════════════════
+
+    private fun entry(href: String, dir: Boolean = false) =
+        "<d:response><d:href>$href</d:href><d:propstat><d:prop>" +
+            (if (dir) "<d:resourcetype><d:collection/></d:resourcetype>" else "<d:resourcetype/>") +
+            "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+
+    private fun strictList(path: String, vararg entries: String): List<WebDavResource> {
+        server.enqueue(multistatus("""<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${entries.joinToString("")}</d:multistatus>"""))
+        return client.forMigration().list(url(path))
+    }
+
+    @Test fun `strict listing accepts other spellings of the same paths`() {
+        val base = server.url("/").toString().trimEnd('/')
+        // Absolut, doppelte Schrägstriche, ohne abschließenden Schrägstrich, kleine Hex-Ziffern, Umlaut zerlegt (NFD).
+        val listed = strictList(
+            "/dav/j%C3%BCrgen/notes/",
+            entry("$base/dav//ju%cc%88rgen/notes", dir = true),
+            entry("/dav/ju%CC%88rgen//notes/a.json"),
+            entry("/dav/j%c3%bcrgen/notes/work/", dir = true)
+        )
+        assertEquals(listOf("notes", "a.json", "work"), listed.map { it.name })
+    }
+
+    @Test fun `strict listing still rejects foreign paths and another case`() {
+        for (foreign in listOf("/dav/other/a.json", "/dav/notesX/a.json", "/dav/Notes/a.json", "/dav/a.json")) {
+            assertThrows(IllegalStateException::class.java) {
+                strictList("/dav/notes/", entry("/dav/notes/", dir = true), entry(foreign))
+            }
+        }
+        assertThrows(IllegalStateException::class.java) { strictList("/dav/notes/", entry("/dav/Notes/", dir = true)) }
     }
 }

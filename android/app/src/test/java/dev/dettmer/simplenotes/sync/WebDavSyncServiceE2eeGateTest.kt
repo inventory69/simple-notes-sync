@@ -46,6 +46,27 @@ class WebDavSyncServiceE2eeGateTest {
 
     private fun TestScope.service() = h.service(UnconfinedTestDispatcher(testScheduler))
 
+    @Test fun activeMigrationBlocksDirectAccessEvenWithoutMarker() = runTest {
+        h.enableMigration()
+        val service = service()
+        val status = service.startMigration("test", dev.dettmer.simplenotes.crypto.RecoveryCode.generate())
+        assertEquals(MigrationPhase.SOURCE, status.phase)
+        h.dav.deleteFile(MARKER)
+        h.dav.clearRequests()
+        assertTrue(service.isServerLocked())
+        assertTrue(service.testConnection().e2eeBlocked)
+        assertFalse(service.restoreFromServer(RestoreMode.REPLACE).isSuccess)
+        assertTrue(runCatching { service.manualMarkdownSync() }.exceptionOrNull() is SyncException)
+        assertEquals(0, service.deleteQueuedFromServer(listOf(PendingServerDeletions.PendingDeletion(gone.id)), "any"))
+        assertFalse(service.deleteServerFolderIfEmpty("old"))
+        val resolver = SyncConflictResolver(h.context, h.storage, UnconfinedTestDispatcher(testScheduler))
+        assertNull(resolver.fetchServerVersion(note.id))
+        assertFalse(resolver.useServer(note.id))
+        assertFalse(resolver.keepLocal(note.id))
+        assertTrue(runCatching { service.encryptForTest("test") }.isFailure)
+        assertTrue(h.dav.requests.isEmpty())
+    }
+
     private fun ops() = h.activityLog().map { it.op }
 
     private fun storedMarker() = h.prefs.getString(Constants.KEY_E2EE_BLOCKED_MARKER, null)

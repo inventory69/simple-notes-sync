@@ -75,11 +75,14 @@ internal object E2eeGate {
         return body.takeIf { probe == Probe.ACTIVE }
     }
 
+    fun migrating(context: Context) = E2eeKeyStore(context).migrating
+
     /**
      * 🆕 v2.28.0 (E2EE-Slice 4): Zustand des Ziels aus Marker, gespeichertem Schlüssel und Layout-Flag. Ein GET, keine
      * Schlüsselableitung. Prüffehler werfen wie bei [fetchMarker].
      */
     fun state(context: Context, webdav: WebDavClient, urlBuilder: SyncUrlBuilder, serverUrl: String): E2eeState {
+        if (migrating(context)) return E2eeState.Locked
         val marker = fetchMarker(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))
         // Ohne gespeichertes Ziel kein KeyStore-Zugriff, nur ein Prefs-Lesen. Ziel immer kanonisch, wie beim Speichern.
         val key = E2eeKeyStore(context).load(urlBuilder.getServerUrl() ?: serverUrl, urlBuilder.folderName())

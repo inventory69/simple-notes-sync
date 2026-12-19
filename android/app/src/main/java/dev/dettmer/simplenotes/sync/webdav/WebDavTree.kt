@@ -51,11 +51,14 @@ fun WebDavClient.listTreeOrNull(baseUrl: String, onRefused: () -> Unit): Map<Str
     }
     val grouped = resources.groupByFolder(baseUrl)
     val subFolders = grouped.keys.filterNotNull()
+    val base = comparablePath(URI(baseUrl).path.orEmpty())
     val unusable = when {
         // Ein PROPFIND auf eine existierende Collection enthält immer mindestens deren
         // Self-Eintrag. Eine leere Antwort ist also nicht verwertbar — klassisch listen statt
         // „Server ist leer" anzunehmen (sonst sähe der Sync alle Notizen als serverseitig gelöscht).
-        resources.isEmpty() -> "no resources at all"
+        // Dasselbe gilt, wenn die hrefs unter einem anderen Pfad stehen (etwa hinter einem Proxy):
+        // [groupByFolder] verwirft dann jeden Eintrag.
+        resources.none { comparablePath(it.path) == base } -> "no self entry"
         // sabre/dav klemmt `Depth: infinity` bei ausgeschaltetem enablePropfindDepthInfinity still
         // auf Depth: 1 und antwortet 207. Die Antwort sieht dann aus wie ein Depth-1-Listing: alle
         // Unterordner da, keiner mit Inhalt. Von „alle Unterordner sind wirklich leer" ist das nicht
@@ -79,12 +82,12 @@ fun WebDavClient.listTreeOrNull(baseUrl: String, onRefused: () -> Unit): Map<Str
  * Tiefer verschachtelte Einträge fallen raus — die App legt keine Unter-Unterordner an.
  */
 internal fun List<WebDavResource>.groupByFolder(baseUrl: String): Map<String?, List<WebDavResource>> {
-    val basePath = URI(baseUrl).path.orEmpty().trimEnd('/')
+    val base = comparablePath(URI(baseUrl).path.orEmpty())
     val grouped = linkedMapOf<String?, MutableList<WebDavResource>>(null to mutableListOf())
-    for (resource in this) {
-        val relative = resource.path.removeSuffix("/").removePrefix(basePath).trim('/')
-        if (relative.isEmpty()) continue // die Basis selbst
-        val segments = relative.split('/')
+    // Basis normalisiert vergleichen, die Ordnernamen bleiben in der Schreibweise des Servers (wie resource.name).
+    for (resource in filter { comparablePath(it.path).take(base.size) == base }) {
+        // Leer für die Basis selbst, die fällt durch beide Zweige.
+        val segments = resource.path.split('/').filter { it.isNotEmpty() }.drop(base.size)
         when {
             // Direktes Kind: kommt in die Basis-Gruppe; Verzeichnisse zusätzlich als eigener Key.
             segments.size == 1 -> {

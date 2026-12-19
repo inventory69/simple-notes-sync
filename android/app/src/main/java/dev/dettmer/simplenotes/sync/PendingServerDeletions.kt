@@ -2,14 +2,15 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.Context
 import com.google.gson.Gson
-import com.google.gson.JsonArray
-import com.google.gson.JsonParser
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
-import com.google.gson.reflect.TypeToken
+import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
 import dev.dettmer.simplenotes.utils.writeTextAtomic
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,6 +30,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class PendingServerDeletions(
     private val context: Context,
+    // Nur die Migration bricht bei einer fehlerhaften Datei ab. Sonst fallen ungültige Einträge weg, statt Aufrufer abstürzen zu lassen.
+    private val strict: Boolean = false,
     private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val file = File(context.filesDir, FILENAME)
@@ -42,22 +45,31 @@ class PendingServerDeletions(
         @SerializedName("isMove") val isMove: Boolean = false,
         // 🔧 v2.22.0: setzt [add] selbst, die Aufrufer lassen beides leer
         @SerializedName("target") val target: String? = null,
-        @SerializedName("queuedAt") val queuedAt: Long? = null
-    )
+        @SerializedName("queuedAt") val queuedAt: Long? = null,
+        @SerializedName("deviceId") val deviceId: String? = null,
+        @SerializedName("confirmed") val confirmed: Boolean = false
+    ) {
+        fun record() = DeletionRecord(id, checkNotNull(queuedAt), checkNotNull(deviceId))
+    }
 
     suspend fun add(deletions: List<PendingDeletion>) = mutex.withLock {
         val current = loadInternal()
         val target = currentTarget()
         val now = nowMs()
-        val tagged = deletions.map { it.copy(target = target, queuedAt = now) }
+        // Die ID landet unkodiert in der URL. Ein unsicherer Pfad wird nie gelöscht, die Aufrufer laufen weiter.
+        val (usable, unsafe) = deletions.partition { validPath(it.id, it.folderName) }
+        if (unsafe.isNotEmpty()) Logger.w(TAG, "Skipping ${unsafe.size} deletion(s) with an unsafe server path")
+        val tagged = usable.map { it.copy(target = target, queuedAt = now, deviceId = null, confirmed = false) }
         // Ein Eintrag je Server-Pfad: Verschoben und dann endgültig gelöscht liegt die Kopie noch am
         // alten Platz. Die Art gilt für die ganze Notiz, eine echte Löschung gewinnt: Bloße Moves
         // blieben sonst liegen, wenn die Notiz nie wieder hochgeht.
         val merged = (current + tagged)
             .groupBy { it.id to it.target }
             .flatMap { (_, group) ->
-                val isMove = group.all { it.isMove }
-                group.distinctBy { it.folderName }.map { it.copy(isMove = isMove) }
+                val real = group.firstOrNull { !it.isMove }
+                group.distinctBy { it.folderName }.map {
+                    if (it.isMove && real != null) real.copy(folderName = it.folderName, confirmed = false) else it
+                }
             }
         saveInternal(merged)
         Logger.d(TAG, "📋 Pending server deletions: +${deletions.size} → ${merged.size} total")
@@ -69,6 +81,26 @@ class PendingServerDeletions(
     suspend fun getForCurrentTarget(): List<PendingDeletion> = mutex.withLock {
         val target = currentTarget()
         loadInternal().filter { it.target == target }
+    }
+
+    /** Gerätekennung und ursprüngliche Zeit vor dem ersten DELETE auf die Platte bringen. */
+    internal suspend fun prepare(target: String, device: String): List<PendingDeletion> = mutex.withLock {
+        check(target == currentTarget() && device.isNotBlank())
+        val raw = loadInternal()
+        val tagged = raw.map {
+            if (it.target == target && !it.isMove && it.deviceId == null) it.copy(deviceId = device) else it
+        }
+        if (tagged != raw) saveInternal(tagged)
+        tagged.filter { it.target == target }
+    }
+
+    /** Bei einem weiteren Versuch nur noch das Ledger schreiben, keine neue Fassung löschen. */
+    internal suspend fun confirm(entry: PendingDeletion): PendingDeletion? = mutex.withLock {
+        val current = loadInternal()
+        if (entry !in current || entry.target != currentTarget()) return@withLock null
+        val confirmed = entry.copy(confirmed = true)
+        if (!entry.confirmed) saveInternal(current.map { if (it == entry) confirmed else it })
+        confirmed
     }
 
     /** Erledigte Einträge aus [getForCurrentTarget]. Inzwischen geänderte bleiben für den nächsten Sync. */
@@ -86,7 +118,7 @@ class PendingServerDeletions(
     suspend fun keepNotes(noteIds: Collection<String>) = mutex.withLock {
         val idSet = noteIds.toSet()
         val current = loadInternal()
-        val updated = current.map { if (it.id in idSet) it.copy(isMove = true) else it }
+        val updated = current.map { if (it.id in idSet) it.copy(isMove = true, deviceId = null, confirmed = false) else it }
         if (updated != current) saveInternal(updated)
     }
 
@@ -121,33 +153,64 @@ class PendingServerDeletions(
 
     private fun loadRaw(): List<PendingDeletion> {
         if (!file.exists()) return emptyList()
-        return try {
-            val json = file.readText()
-            if (json.isBlank()) return emptyList()
-            val root = JsonParser.parseString(json)
-            val arr: JsonArray = if (root.isJsonArray) root.asJsonArray else return emptyList()
-            // Altes Format: ["id1","id2",...]  →  {id, folderName=null}
-            if (arr.size() > 0 && arr[0].isJsonPrimitive) {
-                arr.map { PendingDeletion(it.asString, null) }
-            } else {
-                val type = object : TypeToken<List<PendingDeletion>>() {}.type
-                gson.fromJson<List<PendingDeletion>>(json, type) ?: emptyList()
-            }
+        val values = try {
+            strictJson.fromJson(file.readText(), JsonElement::class.java).asJsonArray.toList()
         } catch (e: Exception) {
-            Logger.e(TAG, "Failed to load pending deletions: ${e.message}")
-            emptyList()
+            if (strict) throw e
+            Logger.e(TAG, "Pending deletions unreadable (${e.javaClass.simpleName})")
+            return emptyList()
+        }
+        return values.mapNotNull { value ->
+            try {
+                parse(value)
+            } catch (e: Exception) {
+                if (strict) throw e
+                Logger.w(TAG, "Dropping an invalid pending deletion (${e.javaClass.simpleName})")
+                null
+            }
         }
     }
 
+    private fun parse(value: JsonElement): PendingDeletion {
+        val entry = if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
+            PendingDeletion(value.asString)
+        } else {
+            val obj = value.asJsonObject
+            obj.requiredString("id")
+            for (field in listOf("target", "deviceId", "folderName")) {
+                if (obj.has(field)) obj.requiredString(field)
+            }
+            for (field in listOf("isMove", "confirmed")) {
+                if (obj.has(field)) check(obj[field].asJsonPrimitive.isBoolean)
+            }
+            if (obj.has("queuedAt")) obj.timestamp("queuedAt")
+            gson.fromJson(obj, PendingDeletion::class.java)
+        }
+        check(validPath(entry.id, entry.folderName))
+        check(entry.target == null || entry.queuedAt != null)
+        check(!entry.confirmed || !entry.isMove && entry.deviceId != null && entry.target != null)
+        return entry
+    }
+
+    /** Ohne [strict] wie bis v2.27: Ein Schreibfehler verliert den Auftrag, ein direktes DELETE findet ihn dann nicht. */
     private fun saveInternal(deletions: List<PendingDeletion>) {
         try {
             file.writeTextAtomic(gson.toJson(deletions))
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to save pending deletions: ${e.message}")
+        } catch (e: IOException) {
+            if (strict) throw e
+            Logger.e(TAG, "Failed to save pending deletions (${e.javaClass.simpleName})")
         }
     }
 
     companion object {
+        // Punkte sind harmlos: Das Segment ist immer "<id>.json", nie "..".
+        private val safeId = Regex("[a-zA-Z0-9._-]+")
+
+        internal fun validPath(id: String, folder: String?) =
+            safeId.matches(id) &&
+                id !in setOf("folders", "deletions", "e2ee") &&
+                (folder == null || FolderNameValidator.isValid(folder))
+
         private const val TAG = "PendingServerDeletions"
 
         // Prozessweit: Liste, Papierkorb und Sync-Worker legen je eine eigene Instanz an.

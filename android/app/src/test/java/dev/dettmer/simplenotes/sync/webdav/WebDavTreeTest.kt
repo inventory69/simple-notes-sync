@@ -67,6 +67,21 @@ class WebDavTreeTest {
         assertFalse(grouped.getValue("Work").any { it.name == "c.json" })
     }
 
+    /** Sonst fielen alle Einträge still aus dem Baum, und die Migration sähe eine leere Quelle. */
+    @Test fun `another spelling of the base keeps every entry and the server's folder name`() {
+        val grouped = listOf(
+            res("https://other/dav//ju%CC%88rgen/notes", isDirectory = true),
+            res("/dav/ju%CC%88rgen//notes/a.json"),
+            res("/dav/ju%CC%88rgen/notes/Mu%CC%88ll/", isDirectory = true),
+            res("/dav/ju%CC%88rgen/notes/Mu%CC%88ll/b.json"),
+            res("/dav/other/notes/c.json")
+        ).groupByFolder("https://host/dav/j%C3%BCrgen/notes/")
+
+        assertEquals(listOf("a.json", "Mu\u0308ll"), grouped.getValue(null).map { it.name })
+        assertEquals(listOf("b.json"), grouped.getValue("Mu\u0308ll").map { it.name })
+        assertEquals(setOf(null, "Mu\u0308ll"), grouped.keys)
+    }
+
     @Test fun `a refused depth reports back and yields null`() {
         var refused = false
         val webdav = mockk<WebDavClient> {

@@ -1,6 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
-import dev.dettmer.simplenotes.models.DeletionTracker
+import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import io.mockk.every
 import io.mockk.mockk
@@ -10,6 +10,8 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -56,10 +58,10 @@ class DeletionSyncManagerTest {
         assertEquals("GET", server.takeRequest().method)
     }
 
-    @Test fun `downloadRemote returns an empty tracker on 404`() {
+    @Test fun `downloadRemote distinguishes a missing file on 404`() {
         server.enqueue(MockResponse().setResponseCode(404))
 
-        assertTrue(manager.downloadRemote(webdav, url())!!.deletedNotes.isEmpty())
+        assertNull(manager.downloadRemote(webdav, url()))
         assertEquals(1, server.requestCount)
     }
 
@@ -67,7 +69,10 @@ class DeletionSyncManagerTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson("existing")))
         server.enqueue(MockResponse().setResponseCode(204))
 
-        val tracker = manager.appendAllAndUpload(webdav, url(), listOf("a", "b", "c"), "dev-1")
+        val records = listOf("a", "b", "c").map { DeletionRecord(it, System.currentTimeMillis(), "dev-1") }
+        val upload = manager.appendAllAndUpload(webdav, url(), records)
+        assertTrue(upload.confirmed)
+        val tracker = upload.tracker
 
         assertEquals(2, server.requestCount)
         assertEquals("GET", server.takeRequest().method)
@@ -85,7 +90,10 @@ class DeletionSyncManagerTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson()))
         server.enqueue(MockResponse().setResponseCode(507))
 
-        val tracker = manager.appendAllAndUpload(webdav, url(), listOf("a"), "dev-1")
+        val records = listOf(DeletionRecord("a", System.currentTimeMillis(), "dev-1"))
+        val upload = manager.appendAllAndUpload(webdav, url(), records)
+        assertFalse(upload.confirmed)
+        val tracker = upload.tracker
 
         assertTrue(tracker.isDeleted("a"))
     }

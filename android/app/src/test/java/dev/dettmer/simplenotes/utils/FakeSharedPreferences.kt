@@ -10,6 +10,16 @@ import android.content.SharedPreferences
 internal class FakeSharedPreferences : SharedPreferences {
     private val map = mutableMapOf<String, Any?>()
 
+    private var persisted = emptyMap<String, Any?>()
+    private var commits = 0
+    var failCommitFrom: Int? = null
+
+    /** Verwirft den flüchtigen Stand nach einem fehlgeschlagenen commit(). */
+    fun restart() {
+        map.clear()
+        map.putAll(persisted)
+    }
+
     override fun getAll(): MutableMap<String, *> = map
 
     override fun getString(key: String, defValue: String?): String? = map[key] as? String ?: defValue
@@ -60,11 +70,19 @@ internal class FakeSharedPreferences : SharedPreferences {
         override fun clear() = apply { clearAll = true }
 
         override fun commit(): Boolean {
-            apply()
+            updateMemory()
+            commits++
+            if (commits >= (failCommitFrom ?: Int.MAX_VALUE)) return false
+            persisted = map.toMap()
             return true
         }
 
         override fun apply() {
+            updateMemory()
+            persisted = map.toMap()
+        }
+
+        private fun updateMemory() {
             if (clearAll) map.clear()
             removals.forEach { map.remove(it) }
             map.putAll(pending)

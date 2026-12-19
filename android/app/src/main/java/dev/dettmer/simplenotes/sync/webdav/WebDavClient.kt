@@ -9,6 +9,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+private const val HTTP_OK = 200
+private const val HTTP_CREATED = 201
+private const val HTTP_NO_CONTENT = 204
+private const val HTTP_MULTI_STATUS = 207
 private const val HTTP_METHOD_NOT_ALLOWED = 405
 private const val HTTP_NOT_FOUND = 404
 private const val HTTP_FORBIDDEN = 403
@@ -51,7 +55,15 @@ private val PROPFIND_BODY = """
  * Einzige Ausnahme: [get] gibt den Stream heraus — der Aufrufer **muss** ihn
  * über `.use { }` schließen.
  */
-class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
+class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: Boolean = false) : Closeable {
+    /** Keine automatische Wiederholung eines MKCOL oder PUT mit ungewissem Ausgang. */
+    internal fun forMigration() = WebDavClient(
+        okHttpClient.newBuilder().retryOnConnectionFailure(false).followRedirects(false).build(),
+        strict = true
+    )
+
+    internal fun cancelRequests() = okHttpClient.dispatcher.cancelAll()
+
     companion object {
         private const val TAG = "WebDavClient"
     }
@@ -87,7 +99,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
             .build()
 
         return okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
+            if (!response.isSuccessful || strict && response.code != HTTP_MULTI_STATUS) {
                 throw WebDavException(
                     "PROPFIND failed: ${response.code} ${response.message} for $url",
                     response.code
@@ -95,7 +107,13 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
             }
             val body = response.body
                 ?: throw WebDavException("PROPFIND returned an empty body for $url", response.code)
-            PropfindParser.parse(body.byteStream())
+            PropfindParser.parse(body.byteStream(), strict).also { entries ->
+                if (strict) {
+                    val root = comparablePath(request.url.toUri().path)
+                    check(entries.count { it.isDirectory && comparablePath(it.path) == root } == 1)
+                    check(entries.all { comparablePath(it.path).take(root.size) == root })
+                }
+            }
         }
     }
 
@@ -169,7 +187,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
         val request = Request.Builder().url(url).get().build()
         val response = okHttpClient.newCall(request).execute()
         val body = response.body
-        if (!response.isSuccessful || body == null) {
+        if (!response.isSuccessful || body == null || strict && response.code != HTTP_OK) {
             response.close()
             throw WebDavException("GET failed: ${response.code} ${response.message} for $url", response.code)
         }
@@ -191,14 +209,18 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
      *   Server-Fassung inzwischen eine andere, antwortet der Server mit `412` statt die
      *   fremde Änderung zu überschreiben. Wert über [toIfMatchValue] normalisieren.
      */
-    fun put(url: String, data: ByteArray, contentType: String?, ifMatch: String? = null): String? {
+    fun put(url: String, data: ByteArray, contentType: String?, ifMatch: String? = null, createOnly: Boolean = false): String? {
         val body = data.toRequestBody(contentType?.toMediaTypeOrNull())
         val request = Request.Builder().url(url).put(body)
-            .apply { ifMatch?.let { header("If-Match", it) } }
+            .apply {
+                ifMatch?.let { header("If-Match", it) }
+                if (createOnly) header("If-None-Match", "*")
+            }
             .build()
 
         return okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
+            // 202 und 207 allein bestätigen den Schreibvorgang nicht.
+            if (response.code != HTTP_OK && response.code != HTTP_CREATED && response.code != HTTP_NO_CONTENT) {
                 throw WebDavException("PUT failed: ${response.code} ${response.message}", response.code)
             }
             Logger.d(TAG, "put($url) → ${response.code}")
@@ -206,11 +228,13 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
         }
     }
 
-    fun delete(url: String) {
-        val request = Request.Builder().url(url).delete().build()
+    fun delete(url: String, ifMatch: String? = null) {
+        val request = Request.Builder().url(url).delete()
+            .apply { ifMatch?.let { header("If-Match", it.toIfMatchValue()) } }
+            .build()
 
         okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
+            if (response.code != HTTP_OK && response.code != HTTP_NO_CONTENT) {
                 throw WebDavException("DELETE failed: ${response.code} ${response.message}", response.code)
             }
             Logger.d(TAG, "delete($url) → ${response.code}")
@@ -227,6 +251,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient) : Closeable {
 
         okHttpClient.newCall(request).execute().use { response ->
             Logger.d(TAG, "createDirectory($url) → ${response.code}")
+            if (strict) return response.code == HTTP_CREATED
             if (!response.isSuccessful && response.code != HTTP_METHOD_NOT_ALLOWED) {
                 handleMkcolFailure(url, response.code, response.message)
             }

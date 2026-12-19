@@ -304,7 +304,17 @@ class ServerSettingsTargetSwitchTest {
         assertNotesKept()
     }
 
-    // deleteAllNotes() trägt die Notiz in den Löschtracker ein, der nächste Sync übersprang sie damit für immer.
+    @Test fun `replacing the local collection preserves only real deletions`() {
+        runBlocking { h.storage.trackDeletionSafe("earlier", "test") }
+        val before = h.storage.loadDeletionTracker()
+
+        switchTo("archive")
+
+        assertNull(load(note))
+        assertTrue(h.storage.isNoteDeleted("earlier"))
+        assertTrue(before == h.storage.loadDeletionTracker())
+    }
+
     @Test fun `a note whose download failed while switching arrives with the next sync`() {
         h.dav.putFile("/archive/${note.id}.json", note.copy(syncStatus = SyncStatus.SYNCED).toJson())
         h.dav.respond("/archive/${note.id}.json", 500)

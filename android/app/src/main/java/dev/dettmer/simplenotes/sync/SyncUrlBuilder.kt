@@ -77,7 +77,7 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
     fun serverFolder(folderName: String?): String? = folderName.takeUnless { e2eeLayout }
 
     /** `<sf>/` ohne Layout. Darauf setzen alle Geschwister auf, sonst wanderten Marker und Bilder mit. */
-    private fun plainNotesUrl(baseUrl: String): String {
+    internal fun plainNotesUrl(baseUrl: String): String {
         val folderName = folderName()
         val normalized = baseUrl.trimEnd('/')
         return if (normalized.endsWith("/$folderName")) {
@@ -105,10 +105,12 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
      * Das Pfadsegment wird URL-enkodiert (Leerzeichen → %20 usw.). Im E2EE-Layout immer getNotesUrl.
      */
     fun getNotesFolderUrl(baseUrl: String, folderName: String?): String {
-        val base = getNotesUrl(baseUrl)
-        val folder = serverFolder(folderName)
-        if (folder.isNullOrEmpty()) return base
-        return base + encodeSegment(folder) + "/"
+        return if (e2eeLayout) encryptedNotesUrl(baseUrl) else plainFolderUrl(baseUrl, folderName)
+    }
+
+    internal fun plainFolderUrl(baseUrl: String, folder: String?): String {
+        val base = plainNotesUrl(baseUrl)
+        return if (folder.isNullOrEmpty()) base else base + encodeSegment(folder) + "/"
     }
 
     /**
@@ -131,7 +133,11 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         siblingUrl(baseUrl, if (e2eeLayout) E2EE_SUFFIX + ASSETS_SUFFIX else ASSETS_SUFFIX)
 
     /** 🆕 v2.20.0 (E2EE-Slice 1): Markierungsdatei eines verschlüsselten Sync-Ordners, siehe [E2eeGate]. */
-    fun getE2eeMarkerUrl(baseUrl: String): String = siblingUrl(baseUrl, E2EE_SUFFIX) + "e2ee.json"
+    fun getE2eeMarkerUrl(baseUrl: String): String = encryptedNotesUrl(baseUrl) + "e2ee.json"
+
+    internal fun encryptedNotesUrl(baseUrl: String) = siblingUrl(baseUrl, E2EE_SUFFIX)
+
+    internal fun encryptedAssetsUrl(baseUrl: String) = siblingUrl(baseUrl, E2EE_SUFFIX + ASSETS_SUFFIX)
 
     /** URL einer einzelnen Asset-Datei im Geschwister-Ordner (flach, keine Unterordner). */
     fun getAssetUrl(baseUrl: String, assetName: String): String =

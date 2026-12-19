@@ -13,6 +13,7 @@ import dev.dettmer.simplenotes.utils.keyStoreKeyProvider
 private const val TAG = "E2eeKeyStore"
 private const val PREFS_NAME = "e2ee"
 private const val KEY_MASTER = "master_key"
+private const val KEY_MIGRATION = "migration"
 private const val KEY_TARGET = "target"
 internal const val E2EE_KEY_ALIAS = "e2ee_master_key"
 
@@ -37,7 +38,40 @@ internal class E2eeKeyStore(
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    val migrating: Boolean get() = prefs.contains(KEY_MIGRATION)
+
+    /** Auftrag und gewrappter Schlüssel gehören in denselben dauerhaften Schreibvorgang. */
+    fun prepare(masterKey: ByteArray, serverUrl: String, syncFolder: String, job: String) {
+        check(!migrating)
+        val key = checkNotNull(keyProvider.secretKey(create = true))
+        check(
+            prefs.edit()
+                .putString(KEY_MASTER, encryptCredential(key, masterKey.toHexString()))
+                .putString(KEY_TARGET, target(serverUrl, syncFolder))
+                .putString(KEY_MIGRATION, encryptCredential(key, job))
+                .commit()
+        )
+    }
+
+    fun readMigration(): String {
+        val key = checkNotNull(keyProvider.secretKey(create = false))
+        return decryptCredential(key, checkNotNull(prefs.getString(KEY_MIGRATION, null)))
+    }
+
+    fun checkpoint(job: String) {
+        check(migrating)
+        val key = checkNotNull(keyProvider.secretKey(create = false))
+        check(prefs.edit().putString(KEY_MIGRATION, encryptCredential(key, job)).commit())
+    }
+
+    /** Abbruch vor dem Layoutwechsel: Auftrag und der nur dafür erzeugte Schlüssel in einem Schreibvorgang. */
+    fun discardMigration() {
+        check(migrating)
+        check(prefs.edit().remove(KEY_MIGRATION).remove(KEY_MASTER).remove(KEY_TARGET).commit())
+    }
+
     fun save(masterKey: ByteArray, serverUrl: String, syncFolder: String) {
+        check(!migrating)
         val key = checkNotNull(keyProvider.secretKey(create = true)) { "No keystore key" }
         prefs.edit {
             putString(KEY_MASTER, encryptCredential(key, masterKey.toHexString()))
@@ -51,7 +85,7 @@ internal class E2eeKeyStore(
      * nie ein harter Fehler.
      */
     fun load(serverUrl: String, syncFolder: String): ByteArray? {
-        if (prefs.getString(KEY_TARGET, null) != target(serverUrl, syncFolder)) return null
+        if (!hasTarget(serverUrl, syncFolder)) return null
         val stored = prefs.getString(KEY_MASTER, null) ?: return null
         return try {
             val key = keyProvider.secretKey(create = false) ?: return null
@@ -62,7 +96,10 @@ internal class E2eeKeyStore(
         }
     }
 
+    fun hasTarget(serverUrl: String, syncFolder: String) = prefs.getString(KEY_TARGET, null) == target(serverUrl, syncFolder)
+
     fun clear() {
+        check(!migrating)
         prefs.edit {
             remove(KEY_MASTER)
             remove(KEY_TARGET)

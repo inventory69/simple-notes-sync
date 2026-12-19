@@ -15,6 +15,7 @@ import dev.dettmer.simplenotes.sync.webdav.etagsMatch
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
+import kotlinx.coroutines.CancellationException
 
 /**
  * 🆕 v2.7.0 (Folders): Synchronisiert die zentrale `<syncFolder>/folders.json` mit dem Server.
@@ -28,10 +29,12 @@ class FolderSyncManager(
     // 🆕 v2.28.0 (E2EE-Slice 4): folders.json verschlüsselt, Kontext `folders`
     private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
+    enum class Outcome { CHANGED, UNCHANGED, FAILED }
+
     private val gson = Gson()
 
     /** Lädt Server-folders.json, merged per-Ordner-LWW mit lokal, schreibt beide Seiten zurück.
-     *  Gibt `true` zurück, wenn das Merge-Ergebnis vom lokalen Stand abweicht (Farbe/Name/Tombstone).
+     *  Gibt CHANGED zurück, wenn das Merge-Ergebnis vom lokalen Stand abweicht (Farbe/Name/Tombstone).
      *
      *  🆕 v2.8.0 (Local-Only Folders): Local-only-Ordner sind für beide Richtungen unsichtbar —
      *  Remote-Einträge gleichen Namens werden beim Merge ignoriert (sonst würde z. B. ein
@@ -44,7 +47,7 @@ class FolderSyncManager(
         serverUrl: String,
         remoteEtag: String? = null,
         allowSkip: Boolean = false
-    ): Boolean {
+    ): Outcome {
         return try {
             val url = foldersFileUrl(serverUrl)
             val localOnlyLower = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
@@ -61,10 +64,10 @@ class FolderSyncManager(
                 etagsMatch(remoteEtag, prefs.getString(Constants.KEY_FOLDERS_JSON_ETAG, null))
             ) {
                 Logger.d(TAG, "⏭️ folders.json unchanged (E-Tag match) — skipping round-trip")
-                return false
+                return Outcome.UNCHANGED
             }
 
-            val remote = downloadRemote(webdav, url) ?: return false
+            val remote = downloadRemote(webdav, url) ?: return Outcome.FAILED
             val local = folderStore.loadMeta()
 
             val remoteVisible = remote.filterNot { it.name.lowercase() in excludedLower }
@@ -87,16 +90,18 @@ class FolderSyncManager(
                 folderStore.setServerRemovalQueue(folderStore.getServerRemovalQueue() - removalQueue)
             }
             Logger.d(TAG, "📁 folders.json synced: ${merged.count { !it.deleted }} active, ${merged.count { it.deleted }} tombstones")
-            merged.toSet() != local.toSet()
+            if (merged.toSet() != local.toSet()) Outcome.CHANGED else Outcome.UNCHANGED
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Logger.w(TAG, "folders.json sync failed (non-fatal): ${e.message}")
-            false
+            Logger.w(TAG, "folders.json sync failed (non-fatal): ${e.javaClass.simpleName}")
+            Outcome.FAILED
         }
     }
 
     /** Upload-Sicht: merged ohne local-only-Einträge; für ausgeblendete Namen den Remote-Stand
      *  durchreichen (keep-on-server) oder tombstonen (Removal-Queue). */
-    private fun buildUploadList(
+    internal fun buildUploadList(
         merged: List<FolderMeta>,
         remote: List<FolderMeta>,
         localOnlyLower: Set<String>,
@@ -118,8 +123,12 @@ class FolderSyncManager(
         return merged.filterNot { it.name.lowercase() in excludedLower } + passThrough
     }
 
+    /** Migration: Nur bei 404 fehlt die optionale Quelle. Ungültige Antworten brechen den Abgleich ab. */
+    internal fun downloadStrict(webdav: WebDavClient, url: String): List<FolderMeta>? =
+        webdav.readMetadata(url, e2ee(), E2eeCrypto.FOLDERS)?.folderEntries()
+
     /**
-     * Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
+     * Normaler Sync. Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
      * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar): dann nichts schreiben, sonst überschreibt
      * der leere Stand die Ordner, Farben und Tombstones der anderen Geräte. Vollständig gelesener,
      * aber kaputter Inhalt zählt als leer und wird neu geschrieben (wie auf dem Desktop).
@@ -140,7 +149,7 @@ class FolderSyncManager(
             val type = object : TypeToken<List<FolderMeta>>() {}.type
             (gson.fromJson<List<FolderMeta>>(text, type) ?: emptyList()).sanitized()
         } catch (e: JsonParseException) {
-            Logger.w(TAG, "folders.json not parseable, treating as empty: ${e.message}")
+            Logger.w(TAG, "folders.json not parseable, treating as empty: ${e.javaClass.simpleName}")
             emptyList()
         }
     }

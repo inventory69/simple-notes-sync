@@ -34,8 +34,8 @@ object PropfindParser {
      * @param input XML-Stream der Server-Antwort. Wird **nicht** geschlossen —
      *              das übernimmt der Aufrufer via `response.use { }`.
      */
-    fun parse(input: InputStream): List<WebDavResource> {
-        val handler = MultistatusHandler()
+    fun parse(input: InputStream, strict: Boolean = false): List<WebDavResource> {
+        val handler = MultistatusHandler(strict)
         val reader = SAXParserFactory.newInstance().apply {
             isNamespaceAware = false
             // XXE-Schutz: die Antwort kommt von einem fremden Server.
@@ -162,7 +162,8 @@ private val DATE_PATTERNS = listOf(
     "EEE MMM d HH:mm:ss yyyy"
 )
 
-private class MultistatusHandler : DefaultHandler() {
+private class MultistatusHandler(private val strict: Boolean) : DefaultHandler() {
+    private var hasProperties = false
     val resources = mutableListOf<WebDavResource>()
 
     private val formats = DATE_PATTERNS.map {
@@ -221,6 +222,7 @@ private class MultistatusHandler : DefaultHandler() {
         qName.orEmpty().substringAfterLast(':').lowercase(Locale.US)
 
     private fun resetResponse() {
+        hasProperties = false
         href = null
         modified = null
         contentLength = NO_CONTENT_LENGTH
@@ -241,6 +243,7 @@ private class MultistatusHandler : DefaultHandler() {
 
     private fun commitBlock() {
         if (blockOk) {
+            hasProperties = true
             blockModified?.let { modified = it }
             if (blockLength != NO_CONTENT_LENGTH) contentLength = blockLength
             if (blockIsDirectory) isDirectory = true
@@ -250,12 +253,14 @@ private class MultistatusHandler : DefaultHandler() {
     }
 
     private fun emitResource() {
+        if (strict) check(hasProperties && !href.isNullOrBlank())
         val rawHref = href ?: return
         // Server mit nicht-URI-konformen hrefs (unkodierte Leerzeichen o. ä.):
         // 🆕 Issue #128: erst mit escapten Leerzeichen erneut versuchen — ein verworfener
         // Ordner-Eintrag ließ dessen Notizen früher als „auf dem Server gelöscht" erscheinen.
         // Erst wenn auch das scheitert, Eintrag überspringen statt die ganze Liste zu verlieren.
         val uri = parseHref(rawHref) ?: parseHref(rawHref.replace(" ", "%20")) ?: run {
+            check(!strict)
             Logger.w(TAG, "Dropping resource with unparsable href: $rawHref")
             return
         }

@@ -168,7 +168,7 @@ class BackupRestorePurgedNoteTest {
         // Alter Pfad vor dem Sync weg statt per Queue: Nur so ist danach der ETag der Papierkorb-Kopie
         // gecacht wie am Emulator (das Abarbeiten der Queue leert ihn).
         if (syncBeforeRestore) {
-            h.service(io).deleteNoteFromServer(filed.id, "Ordner")
+            h.service(io).noteDownloader.deleteFromServer(filed.id, "Ordner")
         } else {
             trash().queueOldPathDeletions(before, setOf("Ordner"))
         }
