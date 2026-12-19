@@ -1,0 +1,12 @@
+🦔 v2.28.0 - Verschlüsselung (Beta)
+
+• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, Desktop folgt
+• Erledigte Einträge beim Tippen angeboten
+• Sortierung: Unerledigte zuerst, A → Z
+• Karten zeigen bei Sortierung danach das Erstelldatum
+• Option: Link in Karte öffnet die Notiz
+• Scrollbalken in langen Notizen, Listen, Einstellungen
+• Fix: geteilte Ordner bleiben nach Lesefehler
+• Fix: Umlaute beim Grundbuchstaben
+
+Danke an SilentCoderHere und Sythelux!

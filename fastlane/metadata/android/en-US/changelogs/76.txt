@@ -1,0 +1,12 @@
+🦔 v2.28.0 - Encryption beta
+
+• Beta: end-to-end encryption (Settings → Security). Back up first, desktop follows later
+• Checked entries are offered again while typing
+• Checklist sort: unchecked first, A → Z
+• Cards show the creation date when sorted by it
+• Option: a tap on a card link opens the note
+• Scrollbar in long notes, lists and settings
+• Fix: shared folders kept after a read error
+• Fix: accented letters sort under their base letter
+
+Thanks to SilentCoderHere and Sythelux!

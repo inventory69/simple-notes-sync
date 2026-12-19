@@ -11,6 +11,7 @@ import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.CertificateInfo
+import dev.dettmer.simplenotes.sync.E2eeGate
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
@@ -50,6 +51,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val debug = DebugSettings(ctx)
     val appearance = AppearanceSettings(ctx)
     val editor = EditorSettings(ctx)
+    internal val e2ee = E2eeSettings(ctx) // 🆕 v2.28.0 (E2EE-Slice 5)
 
     // v2.10.0: App lock
     private val _appLockEnabled = MutableStateFlow(AppLock.isEnabled(application))
@@ -85,7 +87,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // ─── 🆕 Issue #21: Notes Import Wizard ─────────────────────────────────
 
     /** Scannt den Basis-Ordner des Servers (NICHT /notes/) nach importierbaren Dateien. */
-    suspend fun scanWebDavForImport(): List<NotesImportWizard.ImportCandidate> = withContext(Dispatchers.IO) {
+    suspend fun scanWebDavForImport(): List<NotesImportWizard.ImportCandidate> = WebDavSyncService.withSyncPaused {
+        if (E2eeGate.migrating(getApplication())) emptyList() else scanWebDavPaused()
+    }
+
+    private suspend fun scanWebDavPaused(): List<NotesImportWizard.ImportCandidate> = withContext(Dispatchers.IO) {
         try {
             val syncService = WebDavSyncService(getApplication())
             val webdav = syncService.getOrCreateWebDavClient() ?: return@withContext emptyList()
@@ -101,7 +107,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         candidates: List<NotesImportWizard.ImportCandidate>,
         strategy: ConflictStrategy = ConflictStrategy.SKIP
     ): NotesImportWizard.ImportSummary = withContext(Dispatchers.IO) {
-        NotesImportWizard(notesStorage, getApplication()).importFiles(candidates, strategy)
+        WebDavSyncService.withSyncPaused {
+            if (E2eeGate.migrating(getApplication()) && candidates.any { it.source is NotesImportWizard.ImportSource.WebDav }) {
+                NotesImportWizard.ImportSummary(candidates.size, 0, 0, candidates.size, emptyList())
+            } else {
+                NotesImportWizard(notesStorage, getApplication()).importFiles(candidates, strategy)
+            }
+        }
     }
 
     /** Importiert lokale Dateien via Android Content-URI. */

@@ -34,7 +34,10 @@ object AssetGc {
             .filterValues { now - it > graceMs }
             .keys
 
-        val remoteToDelete = if (!allowRemoteSweep) {
+        // 🆕 v2.28.0 (E2EE-Slice 4): Kein referenziertes Bild liegt auf dem Server, aber andere schon: anderer
+        // Namensraum (anderer Ordner, anderes Namensschema). Dort ist jedes Bild „unreferenziert“, gelöscht wird nichts.
+        val foreignNamespace = referenced.isNotEmpty() && serverMtimes.isNotEmpty() && serverMtimes.keys.none { it in referenced }
+        val remoteToDelete = if (!allowRemoteSweep || foreignNamespace) {
             emptySet()
         } else {
             serverMtimes

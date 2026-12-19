@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -24,6 +25,7 @@ import dev.dettmer.simplenotes.utils.DeviceIdGenerator
 import dev.dettmer.simplenotes.utils.Logger
 import dev.dettmer.simplenotes.utils.SyncException
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -71,7 +73,7 @@ class WebDavSyncService(
     private val context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     // 🆕 v2.27.0: Ziel aus den Server-Einstellungen, das noch nicht bestätigt ist (Verbindungstest, Wechsel)
-    draft: SyncTargetDraft? = null
+    private val draft: SyncTargetDraft? = null
 ) {
     /**
      * 🆕 v2.16.0: Wie viele **Notizen** auf eine Konfliktentscheidung warten.
@@ -95,6 +97,7 @@ class WebDavSyncService(
 
     companion object {
         private const val TAG = "WebDavSyncService"
+        private const val LEGACY_DEBUG_E2EE_LAYOUT = "debug_e2ee_layout"
         private const val HTTP_UNAUTHORIZED = 401
 
         // � v1.3.1: Mutex um parallele Syncs zu verhindern
@@ -106,26 +109,6 @@ class WebDavSyncService(
          * alten Ordner, und die Löscherkennung listet schon den neuen.
          */
         internal suspend fun <T> withSyncPaused(block: suspend () -> T): T = syncMutex.withLock { block() }
-
-        /**
-         * 🆕 v2.27.0 (E2EE-Slice 3, Debug-Schalter): E2EE-Layout umschalten wie einen Ordnerwechsel mit „Notizen
-         * mitnehmen“. Caches leeren und alles PENDING, sonst hielte die Löscherkennung jede Notiz, die im anderen
-         * Layout fehlt, für gelöscht. Wartet einen laufenden Sync ab, ein neuer steigt solange aus (tryLock).
-         *
-         * Einmal begonnen läuft es zu Ende, auch wenn die Einstellungen geschlossen werden. Das Layout wechselt
-         * zuletzt: Nach einem Prozessende dazwischen gilt noch das alte, dort ist PENDING harmlos.
-         *
-         * @return Zahl der Notizen, die der nächste Sync hochlädt.
-         */
-        internal suspend fun switchE2eeLayout(prefs: SharedPreferences, storage: NotesStorage, enabled: Boolean): Int =
-            syncMutex.withLock {
-                withContext(NonCancellable) {
-                    val count = storage.resetAllSyncStatusToPending()
-                    clearServerCaches(prefs, storage)
-                    prefs.edit { putBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, enabled) }
-                    count
-                }
-            }
 
         /**
          * Darf [url] gelöscht werden? Nur wenn das PROPFIND das Verzeichnis geliefert hat und es
@@ -156,21 +139,24 @@ class WebDavSyncService(
          * - etag_md_*      (Markdown-Datei E-Tags, inkl. etag_md_path_*)
          * - content_hash_* (JSON- und Markdown-Content-Hashes)
          * - lastSyncTimestamp + lastSuccessfulSync (damit hasUnsyncedChanges() korrekt funktioniert)
-         * - DeletionTracker (alte Lösch-Historie ist für den neuen Server irrelevant)
+         * Die lokale Löschhistorie bleibt auch beim Layoutwechsel erhalten.
          *
          * @param keepBaseOf 🆕 v2.27.0: Notizen, die ETag und Textstand behalten, siehe [adoptNewTarget].
          */
-        fun clearServerCaches(prefs: SharedPreferences, storage: NotesStorage, keepBaseOf: Set<String> = emptySet()) {
+        fun clearServerCaches(prefs: SharedPreferences, keepBaseOf: Set<String> = emptySet()) {
+            prefs.edit { removeServerCaches(prefs, keepBaseOf) }
+            Logger.d(TAG, "🧹 Cleared server caches (E-Tags, content hashes, sync timestamps)")
+        }
+
+        /** 🆕 v2.28.0: Für die Migration, die im selben Schreibvorgang das Ziel umstellt. */
+        internal fun SharedPreferences.Editor.removeServerCaches(prefs: SharedPreferences, keepBaseOf: Set<String> = emptySet()) {
             val keep = keepBaseOf.flatMapTo(mutableSetOf()) { listOf(ETagCache.jsonETagKey(it), ETagCache.baseHashKey(it)) }
-            prefs.edit {
-                (prefs.all.keys - keep).filter {
-                    it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
-                }.forEach { key -> remove(key) }
-                remove(Constants.KEY_LAST_SYNC)
-                remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
-            }
-            storage.clearDeletionTracker()
-            Logger.d(TAG, "🧹 Cleared server caches (E-Tags, content hashes, sync timestamps, deletion tracker)")
+            (prefs.all.keys - keep).filter {
+                it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
+            }.forEach { key -> remove(key) }
+            remove(Constants.KEY_LAST_SYNC)
+            remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
+            remove(Constants.KEY_E2EE_UNDECRYPTABLE_IDS)
         }
     }
 
@@ -186,6 +172,14 @@ class WebDavSyncService(
 
     /** 🆕 v1.9.0: Configured sync folder name (loaded at sync start). */
     private var activeSyncFolderName: String = Constants.DEFAULT_SYNC_FOLDER_NAME
+
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 4): Zustand des laufenden Syncs, gesetzt nach der Marker-Prüfung. Außerhalb eines Laufs
+     * im E2EE-Layout [E2eeState.Locked]: Wer dann noch liest oder schreibt, bekommt eine [E2eeException] statt
+     * Klartext im verschlüsselten Ordner.
+     */
+    @Volatile private var runState: E2eeState? = null
+    private val e2ee: () -> E2eeState = { runState ?: if (urlBuilder.e2eeLayout) E2eeState.Locked else E2eeState.Plain }
 
     init {
         if (BuildConfig.DEBUG) {
@@ -238,7 +232,8 @@ class WebDavSyncService(
         connectionManager = connectionManager,
         pendingDeletions = PendingServerDeletions(context),
         markdownSyncManager = markdownSyncManager,
-        markdownEnabled = ::markdownFeaturesEnabled
+        markdownEnabled = ::markdownFeaturesEnabled,
+        e2ee = e2ee
     )
 
     private val noteUploader = NoteUploader(
@@ -258,10 +253,12 @@ class WebDavSyncService(
         // 🆕 v2.14.0 Self-Heal: PUT-404/409 → das persistierte notes/-Flag ist stale.
         onMissingServerDir = { connectionManager.notesDirEnsured = false },
         connectionManager = connectionManager,
-        relocatedNotes = relocatedNotes
+        relocatedNotes = relocatedNotes,
+        e2ee = e2ee
     )
 
-    private val noteDownloader = NoteDownloader(
+    @androidx.annotation.VisibleForTesting
+    internal val noteDownloader = NoteDownloader(
         prefs = prefs,
         storage = storage,
         eTagCache = eTagCache,
@@ -269,16 +266,19 @@ class WebDavSyncService(
         connectionManager = connectionManager,
         markdownSyncManager = markdownSyncManager,
         ioDispatcher = ioDispatcher,
-        folderStore = folderStore
+        folderStore = folderStore,
+        migrating = { E2eeGate.migrating(context) },
+        e2ee = e2ee
     )
 
     private val folderSyncManager = FolderSyncManager( // 🆕 v2.7.0 (Folders)
         urlBuilder = urlBuilder,
         folderStore = folderStore,
-        prefs = prefs
+        prefs = prefs,
+        e2ee = e2ee
     )
 
-    private val deletionSyncManager = DeletionSyncManager(urlBuilder) // 🆕 shared ledger
+    private val deletionSyncManager = DeletionSyncManager(urlBuilder, e2ee) // 🆕 shared ledger
 
     // 🆕 Bild-Attachments
     private val assetStore = AssetStore(context)
@@ -287,7 +287,8 @@ class WebDavSyncService(
         assetStore = assetStore,
         urlBuilder = urlBuilder,
         connectionManager = connectionManager,
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        e2ee = e2ee
     )
 
     /**
@@ -415,7 +416,7 @@ class WebDavSyncService(
      * der Nachbarordner sind dann genauso veraltet.
      */
     private suspend fun resetAfterFolderRecreated() {
-        clearServerCaches(prefs, storage)
+        clearServerCaches(prefs)
         connectionManager.markdownDirEnsured = false
         connectionManager.assetsDirEnsured = false
         val count = storage.resetAllSyncStatusToPending()
@@ -443,7 +444,7 @@ class WebDavSyncService(
         val keepBaseOf = present.filter { (id, copy) ->
             notes.getValue(id).syncStatus.holdsLocalEdit || etagsMatch(copy.etag, eTagCache.getJsonETag(id))
         }
-        clearServerCaches(prefs, storage, keepBaseOf.keys)
+        clearServerCaches(prefs, keepBaseOf.keys)
         val count = storage.resetAllSyncStatusToPending(except = present.keys)
         Logger.i(TAG, "🔀 Sync target changed: ${present.size} notes already there, $count queued for upload")
     }
@@ -457,6 +458,7 @@ class WebDavSyncService(
     // Abbau: TECH_DEBT_ROADMAP.md Slice 4
     @Suppress("CyclomaticComplexMethod")
     suspend fun hasUnsyncedChanges(): Boolean = withContext(ioDispatcher) {
+        if (E2eeGate.migrating(context)) return@withContext true
         return@withContext try {
             // 🆕 v2.17.0: Fehlende Zugangsdaten bei konfiguriertem Server sind ein Fehler, kein
             // „nichts zu synchronisieren". Bisher endete der Sync hier lautlos mit „Bereits
@@ -475,6 +477,9 @@ class WebDavSyncService(
                 Logger.d(TAG, "🔒 Sync paused by encryption marker - re-checking: true")
                 return@withContext true
             }
+
+            // Auch ohne lokale Änderung muss „Erneut versuchen“ die Serverfassung neu lesen.
+            if (E2eeGate.undecryptableIds(prefs, urlBuilder).isNotEmpty()) return@withContext true
 
             // 🆕 v2.27.0: Das neue Ziel kennt die Notizen noch nicht
             if (SyncTarget.hasChanged(context, prefs)) {
@@ -589,24 +594,119 @@ class WebDavSyncService(
     suspend fun reachability(): Reachability = gateChecker.checkReachability()
 
     /** 🆕 v2.20.0 (E2EE-Slice 1): Letzter Sync fand den Ordner verschlüsselt. Kein Request. */
-    fun isE2eeBlocked(): Boolean = E2eeGate.isBlocked(prefs, urlBuilder)
+    fun isE2eeBlocked(): Boolean = E2eeGate.migrating(context) || E2eeGate.isBlocked(prefs, urlBuilder)
 
     /**
      * 🆕 v2.20.0 (E2EE-Slice 1): Für Direktpfade außerhalb des Syncs (Löschen, Ordner räumen,
      * Markdown). Ein GET pro Nutzeraktion, fail-closed, schreibt keinen Zustand. Ohne
      * Zugangsdaten oder URL erreicht der Aufrufer den Server ohnehin nicht.
      */
-    suspend fun isServerLocked(): Boolean = withContext(ioDispatcher) {
+    suspend fun isServerLocked(): Boolean = withSyncPaused { serverLocked() }
+
+    private suspend fun serverLocked(): Boolean = withContext(ioDispatcher) {
+        if (E2eeGate.migrating(context)) return@withContext true
         val webdav = getOrCreateWebDavClient() ?: return@withContext false
         val serverUrl = getServerUrl() ?: return@withContext false
-        E2eeGate.isLocked(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))
+        E2eeGate.isLocked(context, webdav, urlBuilder, serverUrl)
     }
+
+    internal var migrationStatus: MigrationStatus? = null
+        private set
+
+    internal suspend fun startMigration(passphrase: String, recovery: String): MigrationStatus =
+        migrationPaused { run(passphrase, recovery) }
+
+    /** Nur bis SOURCE, siehe [E2eeMigration.abort]. */
+    internal suspend fun abortMigration(): MigrationStatus = migrationPaused { abort() }
+
+    private suspend fun migrationPaused(action: suspend E2eeMigration.() -> MigrationStatus) = withSyncPaused {
+        withContext(ioDispatcher) {
+            try {
+                runMigration(action)
+            } finally {
+                connectionManager.clearSession()
+            }
+        }
+    }
+
+    private suspend fun runMigration(action: suspend E2eeMigration.() -> MigrationStatus = { run(null, null) }): MigrationStatus {
+        val status = if (draft != null || !canSync().canSync) {
+            MigrationStatus(null, MigrationStop.PAUSED)
+        } else {
+            connectionManager.clearSession()
+            val client = getOrCreateWebDavClient()?.forMigration()
+            val serverUrl = getServerUrl()
+            if (client == null || serverUrl == null) {
+                MigrationStatus(null, MigrationStop.TARGET)
+            } else {
+                E2eeMigration(context, prefs, storage, client) { noteDownloader.downloadAll(client, serverUrl) }.action()
+            }
+        }
+        migrationStatus = status
+        return status
+    }
+
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 4C): Dieses Gerät tritt einem von einem anderen Gerät verschlüsselten Ordner bei, siehe
+     * [E2eeSwitch.join]. Danach ein normaler Sync. @return Zahl der Notizen, die er hochlädt, `null` = noch nicht bereit.
+     */
+    internal suspend fun joinEncryption(secret: String): Int? = e2eeSwitch { join(secret) }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 4D): Siehe [E2eeSwitch.disable]. Auch die Antwort auf „Marker fehlt“. */
+    internal suspend fun disableEncryption() = e2eeSwitch { disable() }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Siehe [E2eeSwitch.verify]. */
+    internal suspend fun verifyEncryptionSecret(secret: String) = e2eeSwitch { verify(secret) }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Siehe [E2eeSwitch.removePlaintext]. */
+    internal suspend fun removePlaintextCopy() = e2eeSwitch { removePlaintext() }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Laufende Migration fortsetzen, ohne den normalen Sync danach. */
+    internal suspend fun resumeMigration(): MigrationStatus = migrationPaused { run(null, null) }
+
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 5): Zustand des Ziels für die Einstellungen, ein GET. `null` = nicht erreichbar oder kein
+     * Server. Schreibt nichts, auch keinen Sperrvermerk.
+     */
+    internal suspend fun e2eeState(): E2eeState? = withContext(ioDispatcher) {
+        try {
+            val client = getOrCreateWebDavClient() ?: return@withContext null
+            val serverUrl = getServerUrl() ?: return@withContext null
+            E2eeGate.state(context, client, urlBuilder, serverUrl)
+        } catch (e: IOException) {
+            Logger.w(TAG, "E2EE state check failed: ${e.message}")
+            null
+        } finally {
+            connectionManager.clearSession()
+        }
+    }
+
+    private suspend fun <T> e2eeSwitch(action: suspend E2eeSwitch.() -> T): T = withSyncPaused {
+        withContext(ioDispatcher) {
+            try {
+                val client = checkNotNull(getOrCreateWebDavClient()) { "No credentials" }
+                E2eeSwitch(context, prefs, storage, client).action()
+            } finally {
+                connectionManager.clearSession()
+            }
+        }
+    }
+
+    private fun migrationBlocked() = SyncResult(
+        isSuccess = false,
+        e2eeBlocked = true,
+        errorMessage = context.getString(R.string.e2ee_status_migrating)
+    )
 
     fun isOnWiFi(): Boolean = gateChecker.isOnWiFi()
 
     fun canSync(): SyncGateResult = gateChecker.canSync()
 
-    suspend fun testConnection(): SyncResult = withContext(ioDispatcher) {
+    suspend fun testConnection(): SyncResult = withSyncPaused {
+        if (E2eeGate.migrating(context)) migrationBlocked() else testConnectionPaused()
+    }
+
+    private suspend fun testConnectionPaused(): SyncResult = withContext(ioDispatcher) {
         return@withContext try {
             val webdav = getOrCreateWebDavClient() ?: return@withContext SyncResult(
                 isSuccess = false,
@@ -648,17 +748,20 @@ class WebDavSyncService(
 
             // 🆕 v2.20.0 (E2EE-Slice 1): verbunden, aber der Ordner ist verschlüsselt → kein
             // „bereit für den ersten Sync". Schreibt keinen Zustand; Prüffehler → normaler Text.
-            val e2eeActive = try {
-                E2eeGate.isActive(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))
+            // 🆕 v2.28.0 (Slice 4): Mit passendem Schlüssel geht es weiter wie im Klartext.
+            val e2eeState = try {
+                E2eeGate.state(context, webdav, urlBuilder, serverUrl)
             } catch (e: IOException) {
                 Logger.d(TAG, "e2ee probe failed during testConnection: ${e.message}")
-                false
+                E2eeState.Plain
             }
-            if (e2eeActive) {
-                return@withContext SyncResult(
-                    isSuccess = true,
-                    infoMessage = context.getString(R.string.test_connection_e2ee_blocked, activeSyncFolderName)
-                )
+            if (!e2eeState.canSync) {
+                val text = if (e2eeState == E2eeState.MarkerGone) {
+                    R.string.test_connection_e2ee_marker_gone
+                } else {
+                    R.string.test_connection_e2ee_blocked
+                }
+                return@withContext SyncResult(isSuccess = true, infoMessage = context.getString(text, activeSyncFolderName))
             }
 
             // 🆕 Issue #21: Sync-Ordner prüfen und Status mit Ordnernamen kommunizieren
@@ -772,6 +875,7 @@ class WebDavSyncService(
     private suspend fun syncNotesInternal(): SyncResult = withContext(ioDispatcher) {
         // 🔒 v1.3.1: Verhindere parallele Syncs
         if (!syncMutex.tryLock()) {
+            if (E2eeGate.migrating(context)) return@withContext migrationBlocked()
             Logger.d(TAG, "⏭️ Sync already in progress - skipping")
             return@withContext SyncResult(
                 isSuccess = true,
@@ -781,6 +885,17 @@ class WebDavSyncService(
         }
 
         try {
+            // 🆕 v2.28.0 (E2EE-Slice 4B): Erst nach DONE läuft der normale Sync, dann schon im selben Aufruf.
+            if (E2eeGate.migrating(context) && runMigration().reason != MigrationStop.FINISHED) {
+                return@withContext migrationBlocked()
+            }
+            // 🆕 v2.28.0: Der Debug-Schalter aus Slice 3 ist weg. Wer ihn an hatte, lädt einmal alles nach <sf>/ hoch,
+            // sonst gälten die Notizen aus <sf>-e2ee/ als synchron, fehlten im Listing und landeten im Papierkorb.
+            // Betrifft nur Debug-Geräte mit v2.27.0, mit v2.29.0 löschen.
+            if (prefs.contains(LEGACY_DEBUG_E2EE_LAYOUT)) {
+                if (prefs.getBoolean(LEGACY_DEBUG_E2EE_LAYOUT, false)) resetAfterFolderRecreated()
+                prefs.edit { remove(LEGACY_DEBUG_E2EE_LAYOUT) }
+            }
             Logger.d(TAG, "═══════════════════════════════════════")
             Logger.d(TAG, "🔄 syncNotes() ENTRY")
             Logger.d(TAG, "Context: ${context.javaClass.simpleName}")
@@ -829,16 +944,18 @@ class WebDavSyncService(
                 // 🆕 v2.20.0 (E2EE-Slice 1): allererster Server-Zugriff, vor jedem MKCOL/PROPFIND/PUT.
                 // Bewusst ohne Cache: ein einziger Lauf reicht, um in einen toten Ordner zu schreiben.
                 // Prüffehler werfen → normaler Fehlerpfad unten, nichts geschrieben.
+                // 🆕 v2.28.0 (Slice 4): Mit passendem Schlüssel weiter, alles Weitere verschlüsselt ([e2ee]).
                 val markerUrl = urlBuilder.getE2eeMarkerUrl(serverUrl)
-                val e2eeActive = E2eeGate.isActive(webdav, markerUrl)
-                E2eeGate.record(context, prefs, markerUrl, e2eeActive)
-                if (e2eeActive) {
+                val e2eeState = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
+                E2eeGate.record(context, prefs, markerUrl, e2eeState)
+                if (!e2eeState.canSync) {
                     return@withContext SyncResult(
                         isSuccess = false,
                         e2eeBlocked = true,
-                        errorMessage = context.getString(R.string.sync_e2ee_blocked_short)
+                        errorMessage = context.getString(E2eeGate.blockedMessage(e2eeState))
                     )
                 }
+                runState = e2eeState
 
                 var syncedCount = 0
                 var conflictCount = 0
@@ -970,6 +1087,7 @@ class WebDavSyncService(
                 var trashedFromServerCount = 0
                 var restoredCount = 0 // 🆕 Issue #128
                 var deletionDetectionSkipped = false // 🆕 Issue #128
+                var undecryptableCount = 0 // 🆕 v2.28.0 (E2EE-Slice 4)
                 // 🆕 v2.14.0: aus dem Root-Listing für den folders.json-Fast-Path.
                 var foldersJsonEtag: String? = null
                 var newFoldersDiscovered = false
@@ -1012,6 +1130,8 @@ class WebDavSyncService(
                     )
 
                     // 🛡️ v1.8.2 (IMPL_21): Download-Fehler nicht verschlucken
+                    undecryptableCount = downloadResult.undecryptableCount
+                    if (undecryptableCount > 0) Logger.w(TAG, "🔐 $undecryptableCount notes not decryptable, left untouched")
                     if (downloadResult.downloadFailed) {
                         Logger.e(TAG, "⚠️ Download hatte Fehler — Sync wird als fehlgeschlagen gemeldet")
                         throw IOException(
@@ -1165,6 +1285,7 @@ class WebDavSyncService(
                     markdownImportFailed = markdownImportFailed,
                     assetFailedCount = assetFailedCount,
                     uploadFailedCount = uploadFailedCount,
+                    undecryptableCount = undecryptableCount,
                     // Sonst meldete ein Retry, der nur Kopien nachholt, „Nichts zu synchronisieren".
                     exportProblemsResolved = storedExportProblems != null && exportProblems.isEmpty
                 )
@@ -1195,6 +1316,7 @@ class WebDavSyncService(
                 )
             }
         } finally {
+            runState = null
             // ⚡ v1.3.1: Session-Caches leeren
             // 🛡️ v1.8.2 (IMPL_13): try-catch verhindert dass eine Exception in
             // clearSessionCache() den syncMutex.unlock() blockiert → permanenter Deadlock
@@ -1222,71 +1344,62 @@ class WebDavSyncService(
         serverUrl: String
     ): PendingDeletionsOutcome {
         return try {
-            val pendingDeletions = PendingServerDeletions(context)
-            // 🔧 v2.22.0: nur Löschungen, die für dieses Ziel eingereiht wurden
-            val pending = pendingDeletions.getForCurrentTarget()
-            if (pending.isEmpty()) {
-                Logger.d(TAG, "    ✅ No pending deletions")
-                return PendingDeletionsOutcome(0, null)
-            }
-            Logger.d(TAG, "🗑️ Processing ${pending.size} pending server deletions")
-            // Je Eintrag, nicht je ID: Eine Notiz kann an mehreren Pfaden vorgemerkt sein.
-            val done = mutableListOf<PendingDeletion>()
-            // Nur echte Löschungen zählen für die UI ("X vom Server gelöscht"). Move-Cleanups
-            // (Ordner-Rename / Notiz verschieben) räumen nur den alten Pfad auf und sind keine
-            // benutzer­sichtbare Löschung — sonst irreführende Sync-Meldung.
-            val purgedIds = mutableSetOf<String>()
-            val localNotes = storage.loadAllNotes().associateBy { it.id }
-            pending.forEach { pd ->
-                val local = localNotes[pd.id]
-                if (pd.isMove && local != null) {
-                    // Wieder im alten Ordner (Undo, Zurückschieben): der alte Pfad ist der aktuelle.
-                    // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout ist er das immer, alter und neuer Pfad
-                    // sind dieselbe Datei. Das DELETE träfe die eben hochgeladene Fassung (Gefahr 5).
-                    if (local.folderName == pd.folderName || urlBuilder.e2eeLayout) {
-                        done.add(pd)
-                        return@forEach
-                    }
-                    // Neuer Pfad noch nicht oben (Fehler, Konflikt): alte Kopie behalten, sonst
-                    // liegt die Notiz nirgends mehr auf dem Server.
-                    if (local.syncStatus != SyncStatus.SYNCED) return@forEach
-                }
-                try {
-                    val deleted = noteDownloader.deleteFromServer(pd.id, pd.folderName, pd.isMove)
-                    if (!deleted) return@forEach
-                    done.add(pd)
-                    // 🔒 Moves räumen nur den alten Pfad auf — die Note-ID darf NICHT ins geteilte
-                    // Lösch-Ledger, sonst wird die nur verschobene Notiz geräteweit als gelöscht
-                    // markiert und beim Download wieder getilgt (Datenverlust bei Ordner-Rename).
-                    if (!pd.isMove) purgedIds.add(pd.id)
-                } catch (e: Exception) {
-                    Logger.w(TAG, "⚠️ Failed to delete pending note ${pd.id} from server: ${e.message}")
-                }
-            }
-            // Ein GET + ein PUT für alle Löschungen statt read-modify-write pro Notiz.
-            val ledger = if (purgedIds.isEmpty()) {
+            val queue = PendingServerDeletions(context)
+            val pending = queue.prepare(urlBuilder.getNotesUrl(serverUrl), DeviceIdGenerator.getDeviceId(context))
+            if (pending.isEmpty()) return PendingDeletionsOutcome(0, null)
+            val local = storage.loadAllNotes().associateBy { it.id }
+            val done = pending.mapNotNull { entry -> processDeletion(queue, entry, local[entry.id]) }
+            // Moves und Notizen, die hier in einem nur lokalen Ordner weiterleben, räumen nur einen Pfad. Im Ledger
+            // tilgten andere Geräte sie endgültig, ohne Eintrag legen sie sie in den Papierkorb.
+            val pathOnly = done.filter { it.isMove || local[it.id]?.let { note -> folderStore.isLocalOnly(note.folderName) } == true }
+            val records = (done - pathOnly.toSet()).map { it.record() }
+            val ledger = if (records.isEmpty()) {
                 null
             } else {
                 deletionSyncManager.appendAllAndUpload(
                     webdav,
                     deletionSyncManager.deletionsFileUrl(serverUrl),
-                    purgedIds,
-                    DeviceIdGenerator.getDeviceId(context)
+                    records
                 )
             }
-            if (done.isNotEmpty()) {
-                pendingDeletions.remove(done)
-                Logger.d(
-                    TAG,
-                    "✅ Processed ${done.size}/${pending.size} pending " +
-                        "(${done.count { !it.isMove }} deletions, ${done.count { it.isMove }} moves)"
-                )
-                cleanupEmptyFolderDirs(done)
+            val acknowledged = done.filter { it in pathOnly || ledger?.confirmed == true }
+            if (acknowledged.isNotEmpty()) {
+                queue.remove(acknowledged)
+                cleanupEmptyFolderDirs(acknowledged)
             }
-            PendingDeletionsOutcome(purgedIds.size, ledger)
+            val purged = acknowledged.filterNot { it.isMove }.distinctBy { it.id }.size
+            PendingDeletionsOutcome(purged, ledger?.tracker)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Logger.e(TAG, "⚠️ Pending deletions step failed (non-fatal)", e)
+            Logger.w(TAG, "Pending deletions failed (${e.javaClass.simpleName})")
             PendingDeletionsOutcome(0, null)
+        }
+    }
+
+    private suspend fun processDeletion(queue: PendingServerDeletions, entry: PendingDeletion, local: Note?): PendingDeletion? {
+        // Undo und das flache Layout lassen am alten Pfad keine Zweitkopie zurück.
+        return when {
+            // Ohne Löschvermerk ist die Datei nur unlesbar, der alte Pfad bleibt. Mit Vermerk ist er ein Rest.
+            entry.isMove && local == null -> when {
+                !storage.isNoteDeleted(entry.id) -> null
+                urlBuilder.e2eeLayout -> entry
+                else -> deleteQueued(queue, entry)
+            }
+            entry.isMove && local?.folderName == entry.folderName -> entry
+            entry.isMove && local?.syncStatus != SyncStatus.SYNCED -> null
+            entry.isMove && urlBuilder.e2eeLayout -> entry
+            else -> deleteQueued(queue, entry)
+        }
+    }
+
+    private suspend fun deleteQueued(queue: PendingServerDeletions, entry: PendingDeletion): PendingDeletion? {
+        return when {
+            entry !in queue.getForCurrentTarget() -> null
+            entry.confirmed -> entry
+            !noteDownloader.deleteFromServer(entry.id, entry.folderName, entry.isMove) -> null
+            entry.isMove -> entry
+            else -> queue.confirm(entry)
         }
     }
 
@@ -1296,7 +1409,7 @@ class WebDavSyncService(
         Logger.d(TAG, "📍 Step 4.6: Cleaning up empty folder directories (${folderNames.size})")
         folderNames.forEach { folderName ->
             try {
-                deleteServerFolderIfEmpty(folderName)
+                deleteEmptyFolderPaused(folderName)
             } catch (e: Exception) {
                 Logger.w(TAG, "⚠️ Folder dir cleanup '$folderName' failed (non-fatal): ${e.message}")
             }
@@ -1331,7 +1444,7 @@ class WebDavSyncService(
         allowSkip: Boolean = false
     ): Boolean =
         try {
-            folderSyncManager.sync(webdav, serverUrl, remoteEtag, allowSkip)
+            folderSyncManager.sync(webdav, serverUrl, remoteEtag, allowSkip) == FolderSyncManager.Outcome.CHANGED
         } catch (e: Exception) {
             Logger.w(TAG, "folder metadata sync failed (non-fatal): ${e.message}")
             false
@@ -1426,10 +1539,17 @@ class WebDavSyncService(
         username: String,
         password: String,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ): Int = withSyncPaused { exportPaused(serverUrl, username, password, onProgress) }
+
+    private suspend fun exportPaused(
+        serverUrl: String,
+        username: String,
+        password: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): Int {
         // 🆕 v2.20.0 (E2EE-Slice 1): vor dem ersten Request. Deckt auch manualMarkdownSync ab,
         // das zuerst hierher exportiert.
-        if (isServerLocked()) throw SyncException(context.getString(R.string.sync_e2ee_blocked_short))
+        if (serverLocked()) throw SyncException(context.getString(R.string.sync_e2ee_locked_short))
         // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keinen MD-Spiegel.
         if (urlBuilder.e2eeLayout) return 0
         return markdownSyncManager.exportAll(serverUrl, username, password, onProgress)
@@ -1481,7 +1601,13 @@ class WebDavSyncService(
         // (echte "keine Notizen auf Server" Situation) unverändert.
         emptyIsSuccess: Boolean = false,
         beforeDelete: () -> Unit = {}
-    ): RestoreResult = withSyncPaused { restoreFromServerPaused(mode, emptyIsSuccess, beforeDelete) }
+    ): RestoreResult = withSyncPaused {
+        if (E2eeGate.migrating(context)) {
+            RestoreResult(false, context.getString(R.string.restore_e2ee_blocked), 0)
+        } else {
+            restoreFromServerPaused(mode, emptyIsSuccess, beforeDelete)
+        }
+    }
 
     // Abbau: TECH_DEBT_ROADMAP.md Slice 4
     @Suppress("CyclomaticComplexMethod", "LongMethod")
@@ -1512,7 +1638,8 @@ class WebDavSyncService(
             // Download nichts und meldete das erst, nachdem REPLACE alles gelöscht hat. Kein
             // record: Der Ordnerwechsel-Restore prüft ein Ziel, das bei Ablehnung verworfen wird.
             // Prüffehler werfen → catch unten, ebenfalls vor dem Löschen.
-            if (E2eeGate.isActive(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))) {
+            // 🆕 v2.28.0 (Slice 4): auch mit Schlüssel, bis es einen zweiphasigen Restore gibt.
+            if (E2eeGate.state(context, webdav, urlBuilder, serverUrl) != E2eeState.Plain) {
                 Logger.w(TAG, "🔒 Restore refused: sync folder is end-to-end encrypted")
                 return@withContext RestoreResult(
                     isSuccess = false,
@@ -1529,15 +1656,13 @@ class WebDavSyncService(
                 SyncTarget.remember(context, prefs)
             }
 
-            // Restore bedeutet: "Server ist die Quelle der Wahrheit" → Deletion-Tracker, Sync-Timestamps,
-            // E-Tags und Content-Hashes weg, damit alles neu geladen (und neu hochgeladen) wird.
-            // 🔧 v2.27.0: erst nach dem Löschen und ohne Abbruch dazwischen. deleteAllNotes() trägt alle IDs in den
-            // Tracker ein, und eine Notiz, deren Download unten scheitert, gälte für immer als hier gelöscht.
+            // Ein Bestandswechsel ist keine Nutzerlöschung. Echte Löschvermerke bleiben erhalten,
+            // fehlgeschlagene Downloads müssen beim nächsten Sync erneut möglich sein.
             withContext(NonCancellable) {
                 beforeDelete()
                 if (mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE) {
                     Logger.d(TAG, "🗑️ REPLACE mode: Clearing local storage...")
-                    val emptied = storage.deleteAllNotes()
+                    val emptied = storage.deleteAllNotes(forServerRestore = true)
                     // 🐛 Fix: lokale Ordner-Metadaten wurden bei REPLACE nie zurückgesetzt — NoteDownloader
                     // fügt beim Re-Download nur neue Namen hinzu (folderStore.addFolders), entfernt nie alte.
                     // REPLACE = Server ist die Quelle der Wahrheit → Ordnerliste komplett zurücksetzen,
@@ -1546,7 +1671,7 @@ class WebDavSyncService(
                     // 🆕 v2.27.0: Ein leerer Speicher passt zu jedem Ziel
                     if (emptied) SyncTarget.remember(context, prefs)
                 }
-                clearServerCaches(prefs, storage)
+                clearServerCaches(prefs)
             }
 
             // 🆕 v1.2.2: Use downloadRemoteNotes() with Root fallback + forceOverwrite
@@ -1637,23 +1762,36 @@ class WebDavSyncService(
         markdownSyncManager.importAll(webdav, serverUrl, excludeNoteIds)
 
     /**
-     * Deletes a note from the server (JSON + Markdown)
-     * Does NOT delete from local storage!
+     * „Vom Server entfernen“ sofort ausführen. Nur Aufträge, die schon dauerhaft in der Queue stehen, damit ein Prozessende
+     * zwischen DELETE und Ledger nichts verliert. Eine Markerprüfung für alle unter derselben Sperre.
      *
-     * v1.4.1: Now supports v1.2.0 compatibility mode - also checks ROOT folder
-     * for notes that were created before the /notes/ directory structure.
-     *
-     * @param noteId The ID of the note to delete
-     * @return true if at least one file was deleted, false otherwise
+     * @return Zahl der bestätigten DELETEs. Das Ledger schreibt der nächste Sync.
      */
-    suspend fun deleteNoteFromServer(noteId: String, folderName: String? = null): Boolean =
-        noteDownloader.deleteFromServer(noteId, folderName)
+    suspend fun deleteQueuedFromServer(deletions: List<PendingDeletion>, queuedTarget: String, onEach: () -> Unit = {}): Int =
+        withSyncPaused {
+            if (serverLocked() || getServerUrl()?.let(urlBuilder::getNotesUrl) != queuedTarget) return@withSyncPaused 0
+            val queue = PendingServerDeletions(context)
+            val pending = queue.prepare(queuedTarget, DeviceIdGenerator.getDeviceId(context))
+            deletions.count { deletion ->
+                onEach()
+                val entry = pending.singleOrNull { !it.isMove && it.id == deletion.id && it.folderName == deletion.folderName }
+                entry != null && processDeletion(queue, entry, null) != null
+            }
+        }
 
     /**
      * 🆕 v2.7.0 (Folders): Löscht das JSON- und Markdown-Server-Verzeichnis eines Ordners,
      * aber nur wenn beide leer sind. Nicht-leere Verzeichnisse bleiben unangetastet.
      */
-    suspend fun deleteServerFolderIfEmpty(folderName: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteServerFolderIfEmpty(folderName: String): Boolean = withSyncPaused {
+        when {
+            E2eeGate.migrating(context) -> false
+            urlBuilder.e2eeLayout -> true
+            else -> !serverLocked() && deleteEmptyFolderPaused(folderName)
+        }
+    }
+
+    private suspend fun deleteEmptyFolderPaused(folderName: String): Boolean = withContext(Dispatchers.IO) {
         // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keine Ordnerverzeichnisse. Die URL wäre die
         // Wurzel `<sf>-e2ee/`, und nur der Marker darin verhinderte das DELETE.
         if (urlBuilder.e2eeLayout) return@withContext true
@@ -1687,7 +1825,12 @@ class WebDavSyncService(
      *
      * @return ManualMarkdownSyncResult with export and import counts
      */
-    suspend fun manualMarkdownSync(): ManualMarkdownSyncResult = withContext(ioDispatcher) {
+    suspend fun manualMarkdownSync(): ManualMarkdownSyncResult = withSyncPaused {
+        if (E2eeGate.migrating(context)) throw SyncException(context.getString(R.string.e2ee_status_migrating))
+        manualMarkdownSyncPaused()
+    }
+
+    private suspend fun manualMarkdownSyncPaused(): ManualMarkdownSyncResult = withContext(ioDispatcher) {
         return@withContext try {
             val webdav = getOrCreateWebDavClient()
                 ?: throw SyncException(context.getString(R.string.error_sardine_client_failed))
@@ -1706,7 +1849,7 @@ class WebDavSyncService(
             if (urlBuilder.e2eeLayout) return@withContext ManualMarkdownSyncResult(exportedCount = 0, importedCount = 0)
 
             // Step 1: Export alle lokalen Notizen nach Markdown
-            val exportedCount = exportAllNotesToMarkdown(
+            val exportedCount = exportPaused(
                 serverUrl = serverUrl,
                 username = username,
                 password = password

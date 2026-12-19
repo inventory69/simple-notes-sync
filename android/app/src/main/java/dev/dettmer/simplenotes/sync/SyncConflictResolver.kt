@@ -3,6 +3,8 @@ package dev.dettmer.simplenotes.sync
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -53,7 +55,11 @@ class SyncConflictResolver(
      * bewusst über die des Servers. Der Content-Hash muss mit, sonst hält der Uploader die
      * Notiz für unverändert und überspringt sie ([NoteUploader] Skip-Logik).
      */
-    suspend fun keepLocal(noteId: String): Boolean = withContext(ioDispatcher) {
+    suspend fun keepLocal(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
+        !E2eeGate.migrating(context) && keepLocalPaused(noteId)
+    }
+
+    private suspend fun keepLocalPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         if (storage.loadNote(noteId) == null) return@withContext false
         eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
         prefs.edit { remove("content_hash_$noteId") }
@@ -87,7 +93,9 @@ class SyncConflictResolver(
      *
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
      */
-    suspend fun fetchServerVersion(noteId: String): Note? = fetchWithPlace(noteId)?.first
+    suspend fun fetchServerVersion(noteId: String): Note? = WebDavSyncService.withSyncPaused {
+        if (E2eeGate.migrating(context)) null else fetchWithPlace(noteId)?.first
+    }
 
     /** Dazu, ob sie am Platz der lokalen Notiz liegt. */
     private suspend fun fetchWithPlace(noteId: String): Pair<Note, Boolean>? = withContext(ioDispatcher) {
@@ -107,13 +115,15 @@ class SyncConflictResolver(
         val remote = try {
             // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt → die Klartext-Datei ist veraltet und
             // darf die lokale Änderung nicht ersetzen. Fail-closed, „Meine behalten" bleibt.
-            if (E2eeGate.isLocked(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))) {
-                Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted")
+            // 🆕 v2.28.0 (Slice 4): Mit passendem Schlüssel wird die Server-Fassung entschlüsselt.
+            val state = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
+            if (!state.canSync) {
+                Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted ($state)")
                 null
             } else {
-                val here = readNote(webdav, serverUrl, local.folderName, noteId)
+                val here = readNote(webdav, serverUrl, local.folderName, noteId, state)
                 inPlace = here != null
-                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId) }
+                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId, state) }
             }
         } catch (e: java.io.IOException) {
             Logger.e(TAG, "❌ Failed to fetch server version of $noteId: ${e.message}")
@@ -127,9 +137,10 @@ class SyncConflictResolver(
         }
     }
 
-    /** `null` bei 404. */
-    private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String): Note? = try {
-        Note.fromJson(webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.bufferedReader().readText() })
+    /** `null` bei 404. Nicht entschlüsselbar: [dev.dettmer.simplenotes.crypto.E2eeException], wie ein Lesefehler. */
+    private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String, e2ee: E2eeState): Note? = try {
+        val bytes = webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.readBytes() }
+        Note.fromJson(e2ee.open(E2eeCrypto.noteContext(noteId), bytes).decodeToString())
     } catch (e: java.io.IOException) {
         if (!e.isWebDavNotFound()) throw e
         null
@@ -139,7 +150,11 @@ class SyncConflictResolver(
      * "Server nehmen": Die Server-Fassung gewinnt. Liegt sie noch am alten Platz der Notiz, muss sie
      * an den neuen hoch (PENDING), bevor der Sync den alten aufräumt.
      */
-    suspend fun useServer(noteId: String): Boolean = withContext(ioDispatcher) {
+    suspend fun useServer(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
+        !E2eeGate.migrating(context) && useServerPaused(noteId)
+    }
+
+    private suspend fun useServerPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         val (remote, inPlace) = fetchWithPlace(noteId) ?: return@withContext false
 
         storage.saveNote(remote.copy(syncStatus = if (inPlace) SyncStatus.SYNCED else SyncStatus.PENDING))

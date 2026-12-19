@@ -210,22 +210,27 @@ class NotesStorage(private val context: Context) {
      */
     suspend fun deleteNotes(ids: List<String>): Int = withContext(Dispatchers.IO + NonCancellable) {
         if (ids.isEmpty()) return@withContext 0
-        val deletedIds = ids.filter { File(notesDir, "$it.json").delete() }
+        val deletedIds = removeNoteFiles(ids)
         if (deletedIds.isNotEmpty()) {
-            cache.invalidate()
             trackDeletionsSafe(deletedIds, DeviceIdGenerator.getDeviceId(context))
         }
         Logger.d(TAG, "🗑️ Deleted ${deletedIds.size}/${ids.size} notes (batch)")
         deletedIds.size
     }
 
-    suspend fun deleteAllNotes(): Boolean = withContext(Dispatchers.IO) {
+    private fun removeNoteFiles(ids: List<String>): List<String> {
+        val deletedIds = ids.filter { File(notesDir, "$it.json").delete() }
+        if (deletedIds.isNotEmpty()) cache.invalidate()
+        return deletedIds
+    }
+
+    suspend fun deleteAllNotes(forServerRestore: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         return@withContext try {
             val ids = notesDir.listFiles()
                 ?.filter { it.extension == "json" }
                 ?.map { it.nameWithoutExtension }
                 .orEmpty()
-            val deleted = deleteNotes(ids)
+            val deleted = if (forServerRestore) removeNoteFiles(ids).size else deleteNotes(ids)
             Logger.d(TAG, "🗑️ Deleted all notes ($deleted notes)")
             true
         } catch (e: Exception) {
@@ -316,11 +321,6 @@ class NotesStorage(private val context: Context) {
     fun isNoteDeleted(noteId: String): Boolean {
         val tracker = loadDeletionTracker()
         return tracker.isDeleted(noteId)
-    }
-
-    fun clearDeletionTracker() {
-        saveDeletionTracker(DeletionTracker())
-        Logger.d(TAG, "🗑️ Deletion tracker cleared")
     }
 
     /**

@@ -54,14 +54,17 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
 
     /**
      * 🆕 v2.27.0 (E2EE-Slice 3): Flaches Layout in `<sf>-e2ee/`. Ordner stehen nur im Notiz-Body, nicht im Pfad.
-     * Bis Slice 4 nur über den Debug-Schalter und im Klartext, damit Layout-Fehler von Krypto-Fehlern getrennt
-     * bleiben. Plan: `project-docs/simple-notes-sync/e2ee/slice-3.md`.
+     * Plan: `project-docs/simple-notes-sync/e2ee/slice-3.md`.
      *
-     * ponytail: bei jedem Aufruf frisch aus den Prefs wie der Ordnername. Der Schalter setzt um, während kein
-     * Sync läuft ([WebDavSyncService.switchE2eeLayout]).
+     * 🆕 v2.28.0 (Slice 4): An, solange dieses Gerät das aktuelle Ziel verschlüsselt, also die gemerkte Marker-URL
+     * die des Ziels ist. Nach einem Wechsel von Server oder Ordner gilt das Klartext-Layout. Ob der Schlüssel da ist,
+     * entscheidet [dev.dettmer.simplenotes.crypto.E2eeState], nicht das Layout.
+     *
+     * Bei jedem Aufruf frisch aus den Prefs wie der Ordnername. Gesetzt wird es unter dem Sync-Lock.
      */
     val e2eeLayout: Boolean
-        get() = prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false)
+        get() = prefs.getString(Constants.KEY_E2EE_LAYOUT_MARKER, null)
+            ?.let { it == getServerUrl()?.let(::getE2eeMarkerUrl) } == true
 
     /** Markdown-Spiegel: im E2EE-Layout hart aus, sonst läge jede Notiz daneben lesbar in `<sf>-md/`. */
     val markdownExportEnabled: Boolean
@@ -74,7 +77,7 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
     fun serverFolder(folderName: String?): String? = folderName.takeUnless { e2eeLayout }
 
     /** `<sf>/` ohne Layout. Darauf setzen alle Geschwister auf, sonst wanderten Marker und Bilder mit. */
-    private fun plainNotesUrl(baseUrl: String): String {
+    internal fun plainNotesUrl(baseUrl: String): String {
         val folderName = folderName()
         val normalized = baseUrl.trimEnd('/')
         return if (normalized.endsWith("/$folderName")) {
@@ -102,10 +105,12 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
      * Das Pfadsegment wird URL-enkodiert (Leerzeichen → %20 usw.). Im E2EE-Layout immer getNotesUrl.
      */
     fun getNotesFolderUrl(baseUrl: String, folderName: String?): String {
-        val base = getNotesUrl(baseUrl)
-        val folder = serverFolder(folderName)
-        if (folder.isNullOrEmpty()) return base
-        return base + encodeSegment(folder) + "/"
+        return if (e2eeLayout) encryptedNotesUrl(baseUrl) else plainFolderUrl(baseUrl, folderName)
+    }
+
+    internal fun plainFolderUrl(baseUrl: String, folder: String?): String {
+        val base = plainNotesUrl(baseUrl)
+        return if (folder.isNullOrEmpty()) base else base + encodeSegment(folder) + "/"
     }
 
     /**
@@ -128,7 +133,13 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         siblingUrl(baseUrl, if (e2eeLayout) E2EE_SUFFIX + ASSETS_SUFFIX else ASSETS_SUFFIX)
 
     /** 🆕 v2.20.0 (E2EE-Slice 1): Markierungsdatei eines verschlüsselten Sync-Ordners, siehe [E2eeGate]. */
-    fun getE2eeMarkerUrl(baseUrl: String): String = siblingUrl(baseUrl, E2EE_SUFFIX) + "e2ee.json"
+    fun getE2eeMarkerUrl(baseUrl: String): String = encryptedNotesUrl(baseUrl) + "e2ee.json"
+
+    internal fun encryptedNotesUrl(baseUrl: String) = siblingUrl(baseUrl, E2EE_SUFFIX)
+
+    internal fun encryptedAssetsUrl(baseUrl: String) = siblingUrl(baseUrl, E2EE_SUFFIX + ASSETS_SUFFIX)
+
+    internal fun plainAssetsUrl(baseUrl: String) = siblingUrl(baseUrl, ASSETS_SUFFIX)
 
     /** URL einer einzelnen Asset-Datei im Geschwister-Ordner (flach, keine Unterordner). */
     fun getAssetUrl(baseUrl: String, assetName: String): String =
@@ -152,7 +163,7 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         plainNotesUrl(baseUrl).trimEnd('/') + suffix + "/"
 
     /** Leerer Ordnername (z. B. aus einem alten Backup) fiele sonst auf `<base>-md/` zurück. */
-    private fun folderName(): String =
+    fun folderName(): String =
         prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME)
             ?.takeIf { it.isNotEmpty() }
             ?: Constants.DEFAULT_SYNC_FOLDER_NAME

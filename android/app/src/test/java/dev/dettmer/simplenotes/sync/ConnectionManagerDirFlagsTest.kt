@@ -97,7 +97,7 @@ class ConnectionManagerDirFlagsTest {
         manager().assetsDirEnsured = true
         manager().preconditionsUnsupported = true
 
-        backing[Constants.KEY_DEBUG_E2EE_LAYOUT] = true
+        backing[Constants.KEY_E2EE_LAYOUT_MARKER] = "https://server/notes-e2ee/e2ee.json"
         manager().notesDirEnsured = true
 
         assertTrue(manager().notesDirEnsured)

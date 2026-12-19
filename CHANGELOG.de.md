@@ -8,6 +8,47 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.28.0] - 2026-12-19
+
+### ✨ Neue Funktionen
+
+**Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e))
+- Neu unter Einstellungen → Sicherheit: deine Notizen auf dem Server mit einer Passphrase verschlüsseln ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Lesen können sie nur deine Geräte, der Server speichert verschlüsselte Dateien
+- Beim Einschalten legst du eine Passphrase fest und bekommst einen Wiederherstellungscode. Bewahre beide gut auf: Verlierst du beide, lassen sich die Notizen auf dem Server nicht entschlüsseln
+- Deine Notizen werden in einen neuen, verschlüsselten Ordner auf dem Server kopiert. Der alte, unverschlüsselte Ordner bleibt vorerst dort. Ihn zu entfernen geht in einer späteren Version
+- Weitere Geräte treten mit der Passphrase oder dem Wiederherstellungscode bei. Beim Ausschalten werden die Notizen wieder unverschlüsselt geschrieben
+- Die Desktop-App kann verschlüsselte Notizen noch nicht lesen und pausiert den Sync bis zu einer späteren Version. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
+- Das ist eine Beta. Mach bitte vor dem Ausprobieren ein Backup
+- Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
+
+**Erledigte Einträge beim Tippen** ([0131c3d](https://github.com/inventory69/simple-notes-sync/commit/0131c3d))
+- Tippst du den Anfang eines erledigten Eintrags in eine neue Checklisten-Zeile, wird dir dieser Eintrag unter der Zeile angeboten ([#184](https://github.com/inventory69/simple-notes-sync/issues/184)). Wählst du ihn, wird er wieder unerledigt, statt doppelt angelegt zu werden
+- Danke an [@Sythelux](https://github.com/Sythelux) für die Idee!
+
+**Checklisten-Sortierung „Unerledigte zuerst, A → Z“** ([79c3c3c](https://github.com/inventory69/simple-notes-sync/commit/79c3c3c))
+- Offene Einträge stehen alphabetisch oben, erledigte folgen unter dem Trenner, ebenfalls alphabetisch
+- Einträge mit Untereinträgen wandern mit diesen zusammen, wie bei den anderen Sortierungen
+
+**Erstelldatum auf Karten** ([7861dca](https://github.com/inventory69/simple-notes-sync/commit/7861dca))
+- Ist die Notizliste nach Erstelldatum sortiert, zeigen die Karten dieses Datum statt der letzten Bearbeitung
+
+**Links in Notizkarten** ([bcbdd4c](https://github.com/inventory69/simple-notes-sync/commit/bcbdd4c))
+- Neuer Schalter „Links in Notizkarten öffnen“ unter Einstellungen → Anzeige → Notizliste → Erweitert
+- Ausgeschaltet sind Links in der Kartenvorschau nur hervorgehoben und ein Tipp öffnet die Notiz. Standard ist an, es ändert sich also nichts, solange du ihn nicht ausschaltest
+
+**Scrollbalken** ([ecce1a2](https://github.com/inventory69/simple-notes-sync/commit/ecce1a2))
+- Lange Notizen, die Notizliste und die Einstellungen zeigen beim Scrollen einen Scrollbalken, damit du siehst, wo du bist
+
+### 🐛 Bug-Fixes
+
+**Geteilte Ordner nach einem Lesefehler** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
+- Konnte der Server die gemeinsame Ordnerliste oder die Liste gelöschter Notizen nicht liefern, etwa nach einem Timeout, konnte der nächste Sync sie mit dem Stand dieses Geräts allein ersetzen. Ordner, Farben und Löschungen anderer Geräte bleiben jetzt erhalten, und der Sync versucht es beim nächsten Mal erneut
+
+**Umlaute beim Sortieren von Checklisten** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
+- In den Sortierungen A → Z und Z → A stehen Einträge wie „Äpfel“ oder „Öl“ jetzt beim Grundbuchstaben statt hinter Z
+
+---
+
 ## [2.27.0] - 2026-12-17
 
 ### ✨ Neue Funktionen

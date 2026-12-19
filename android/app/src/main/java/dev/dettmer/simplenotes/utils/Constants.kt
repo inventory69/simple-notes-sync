@@ -131,10 +131,13 @@ object Constants {
     // fand. Gesperrt nur, solange sie zur aktuellen Konfiguration passt (E2eeGate.isBlocked).
     // Bewusst ohne `etag_`-Präfix: clearServerCaches() soll ihn nicht räumen.
     const val KEY_E2EE_BLOCKED_MARKER = "e2ee_blocked_marker"
+    const val KEY_E2EE_BLOCKED_WHY = "e2ee_blocked_why"
+    const val KEY_E2EE_UNDECRYPTABLE_IDS = "e2ee_undecryptable_ids"
 
-    // 🆕 v2.27.0 (E2EE-Slice 3): Debug-Schalter, schreibt Klartext ins E2EE-Layout (SyncUrlBuilder.e2eeLayout).
-    // Schalter nur in Debug-Builds sichtbar. Slice 4 ersetzt ihn durch den echten E2EE-Zustand.
-    const val KEY_DEBUG_E2EE_LAYOUT = "debug_e2ee_layout"
+    // 🆕 v2.28.0 (E2EE-Slice 4): Marker-URL des Ziels, das dieses Gerät verschlüsselt (SyncUrlBuilder.e2eeLayout).
+    // Bewusst in den gesicherten Prefs, der Schlüssel nicht: Nach einem Restore hält das Gerät an, statt Klartext
+    // zu schreiben. Ohne `etag_`-Präfix, clearServerCaches() räumt ihn nicht.
+    const val KEY_E2EE_LAYOUT_MARKER = "e2ee_layout_marker"
 
     // 🆕 v2.21.0: SHA-256 des Server-Zertifikats, dem der Nutzer im Verbindungstest vertraut hat
     // (`AB:CD:…`), ein Key je `host:port`. Öffentlicher Wert, deshalb nicht im CredentialStore.
@@ -321,6 +324,10 @@ object Constants {
     // 🆕 Issue #118: erledigte Checklisten-Einträge in Karten- und Widget-Vorschauen ausblenden
     const val KEY_HIDE_CHECKED_IN_PREVIEW = "hide_checked_in_preview"
     const val DEFAULT_HIDE_CHECKED_IN_PREVIEW = false
+
+    // Links in Kartenvorschauen antippbar; aus = nur eingefärbt, ein Tipp öffnet die Notiz (Play-Rezension)
+    const val KEY_CARD_LINKS_CLICKABLE = "card_links_clickable"
+    const val DEFAULT_CARD_LINKS_CLICKABLE = true
 
     // 🆕 v2.12.0: Persistierte Kalender-Parsing-Strategie (Debug-Settings-Experiment).
     const val KEY_CALENDAR_PARSING_STRATEGY = "calendar_parsing_strategy"

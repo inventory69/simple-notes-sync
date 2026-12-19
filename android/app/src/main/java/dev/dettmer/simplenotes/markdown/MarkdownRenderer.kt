@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.BrokenImage
@@ -60,11 +59,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -72,7 +69,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withAnnotation
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -86,6 +82,7 @@ import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.ui.main.components.PREVIEW_INDENT
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.truncate
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -169,7 +166,7 @@ fun MarkdownPreview(
         Modifier
     }
     SelectionContainerWithCodeCopy(modifier.then(selectionTracker).then(tapModifier), hasSelection::get, onCodeCopied) {
-        val scrollModifier = if (scrollEnabled) Modifier.verticalScroll(scrollState) else Modifier
+        val scrollModifier = if (scrollEnabled) Modifier.verticalScrollWithBar(scrollState) else Modifier
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -575,14 +572,15 @@ internal fun parseInlineFormattingWithColors(
     text: String,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    linksClickable: Boolean = true
 ): AnnotatedString = buildAnnotatedString {
     var pos = 0
     for (match in INLINE_COMBINED_REGEX.findAll(text)) {
         if (match.range.first > pos) {
             append(text.substring(pos, match.range.first))
         }
-        appendFormattedMatch(match, linkColor, codeBackground, codeColor)
+        appendFormattedMatch(match, linkColor, codeBackground, codeColor, linksClickable)
         pos = match.range.last + 1
     }
     if (pos < text.length) append(text.substring(pos))
@@ -598,7 +596,8 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
     match: MatchResult,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    linksClickable: Boolean = true
 ) {
     when {
         match.groups[INLINE_GROUP_BOLD_ITALIC_ASTERISK] != null -> {
@@ -649,17 +648,7 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
         match.groups[INLINE_GROUP_LINK_TEXT] != null -> {
             val linkText = match.groupValues[INLINE_GROUP_LINK_TEXT]
             val linkUrl = match.groupValues[INLINE_GROUP_LINK_URL].trimEnd('!', '?', ',', '.', ';', ':')
-            withLink(
-                LinkAnnotation.Url(
-                    url = linkUrl,
-                    styles = TextLinkStyles(
-                        style = SpanStyle(
-                            color = linkColor,
-                            textDecoration = TextDecoration.Underline
-                        )
-                    )
-                )
-            ) { append(linkText) }
+            appendLink(linkUrl, linkText, linkColor, linksClickable)
         }
 
         match.groups[INLINE_GROUP_IMAGE_ASSET] != null -> {
@@ -670,17 +659,7 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
 
         else -> {
             val url = match.value.trimEnd('!', '?', ',', '.', ';', ':')
-            withLink(
-                LinkAnnotation.Url(
-                    url = url,
-                    styles = TextLinkStyles(
-                        style = SpanStyle(
-                            color = linkColor,
-                            textDecoration = TextDecoration.Underline
-                        )
-                    )
-                )
-            ) { append(url) }
+            appendLink(url, url, linkColor, linksClickable)
             val trimmed = match.value.length - url.length
             if (trimmed > 0) append(match.value.takeLast(trimmed))
         }
@@ -857,7 +836,8 @@ internal fun buildMarkdownCardPreview(
     blocks: List<MarkdownBlock>,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    linksClickable: Boolean = true
 ): AnnotatedString = buildAnnotatedString {
     // 🆕 v2.16.0 (Issue #140): Leerzeilen fliegen aus der Kartenvorschau — die zeigt ohnehin
     // nur 3–4 Zeilen, eine davon an eine gewollte Lücke zu verlieren hilft niemandem.
@@ -871,7 +851,7 @@ internal fun buildMarkdownCardPreview(
             }
 
             is MarkdownBlock.Paragraph -> {
-                append(parseInlineFormattingWithColors(block.text, linkColor, codeBackground, codeColor))
+                append(parseInlineFormattingWithColors(block.text, linkColor, codeBackground, codeColor, linksClickable))
             }
 
             is MarkdownBlock.TaskList -> {
@@ -879,7 +859,7 @@ internal fun buildMarkdownCardPreview(
                     if (j > 0) append("\n")
                     append(PREVIEW_INDENT.repeat(item.level))
                     append(if (item.isChecked) "☑ " else "☐ ")
-                    val itemText = parseInlineFormattingWithColors(item.text, linkColor, codeBackground, codeColor)
+                    val itemText = parseInlineFormattingWithColors(item.text, linkColor, codeBackground, codeColor, linksClickable)
                     if (item.isChecked) {
                         withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(itemText) }
                     } else {
@@ -892,7 +872,7 @@ internal fun buildMarkdownCardPreview(
                 block.items.forEachIndexed { j, itemText ->
                     if (j > 0) append("\n")
                     append("  •  ")
-                    append(parseInlineFormattingWithColors(itemText, linkColor, codeBackground, codeColor))
+                    append(parseInlineFormattingWithColors(itemText, linkColor, codeBackground, codeColor, linksClickable))
                 }
             }
 
@@ -912,7 +892,7 @@ internal fun buildMarkdownCardPreview(
             // nicht — jede Zeile wird zu ` · `-Klartext, die Trennzeile entfällt.
             is MarkdownBlock.Table -> {
                 val text = MarkdownEngine.plainLines(block).joinToString("\n")
-                append(parseInlineFormattingWithColors(text, linkColor, codeBackground, codeColor))
+                append(parseInlineFormattingWithColors(text, linkColor, codeBackground, codeColor, linksClickable))
             }
 
             MarkdownBlock.HorizontalRule -> Unit
@@ -932,14 +912,14 @@ internal fun buildMarkdownCardPreview(
 internal const val NOTE_PREVIEW_CHAR_LIMIT = 500
 
 @Composable
-internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
+internal fun noteCardMarkdownPreview(content: String, linksClickable: Boolean = true): AnnotatedString {
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val truncated = content.truncate(NOTE_PREVIEW_CHAR_LIMIT)
-    return remember(truncated, linkColor, codeBackground, codeColor) {
+    return remember(truncated, linkColor, codeBackground, codeColor, linksClickable) {
         val blocks = MarkdownEngine.parse(truncated)
-        buildMarkdownCardPreview(blocks, linkColor, codeBackground, codeColor)
+        buildMarkdownCardPreview(blocks, linkColor, codeBackground, codeColor, linksClickable)
     }
 }
 

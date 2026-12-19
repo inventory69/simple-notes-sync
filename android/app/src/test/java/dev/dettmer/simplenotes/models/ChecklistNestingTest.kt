@@ -114,6 +114,20 @@ class ChecklistNestingTest {
     }
 
     @Test
+    fun `unchecked first alphabetical sorts open and done groups A to Z`() {
+        val items = list("c D* b -z A* -x*")
+        assertEquals("b -z c A* -x* D*", spec(ChecklistSorter.sort(items, ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL)))
+    }
+
+    @Test
+    fun `alphabetical sorts umlauts with their base letter`() {
+        assertEquals(
+            "apfel Öl Pilze Zwiebel",
+            spec(ChecklistSorter.sort(list("Zwiebel Öl apfel Pilze"), ChecklistSortOption.ALPHABETICAL_ASC))
+        )
+    }
+
+    @Test
     fun `sort reassigns order sequentially`() {
         val sorted = ChecklistSorter.sort(list("A* -a1* B"), ChecklistSortOption.MANUAL)
         assertEquals(listOf(0, 1, 2), sorted.map { it.order })

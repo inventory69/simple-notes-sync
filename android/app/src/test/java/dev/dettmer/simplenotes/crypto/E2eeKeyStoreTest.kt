@@ -67,6 +67,7 @@ class E2eeKeyStoreTest {
         }
         return mockk<SharedPreferences>().also {
             every { it.edit() } returns editor
+            every { it.contains(any()) } answers { stored.containsKey(firstArg()) }
             every { it.getString(any(), any()) } answers { stored[firstArg()] ?: secondArg() }
         }
     }

@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync.parallel
 
+import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.utils.Logger
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,12 +25,15 @@ import kotlinx.coroutines.sync.withPermit
  * @param webdav WebDAV-Client für Downloads
  * @param maxParallelDownloads Maximale Anzahl gleichzeitiger Downloads (1-10)
  * @param retryCount Anzahl der Wiederholungsversuche bei Fehlern
+ * @param decode 🆕 v2.28.0 (E2EE-Slice 4): Note-ID und Bytes → JSON, im E2EE-Layout entschlüsselt. Wirft es
+ *   [E2eeException], endet der Task ohne Retry als [DownloadTaskResult.Failure]: nichts lokal, kein ETag.
  */
 class ParallelDownloader(
     private val webdav: WebDavClient,
     private val maxParallelDownloads: Int = DEFAULT_MAX_PARALLEL,
     private val retryCount: Int = DEFAULT_RETRY_COUNT,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val decode: (noteId: String, bytes: ByteArray) -> String = { _, bytes -> bytes.decodeToString() }
 ) {
     companion object {
         private const val TAG = "ParallelDownloader"
@@ -110,7 +114,7 @@ class ParallelDownloader(
 
         repeat(retryCount + 1) { attempt ->
             try {
-                val content = webdav.get(task.url).use { it.bufferedReader().readText() }
+                val content = decode(task.noteId, webdav.get(task.url).use { it.readBytes() })
 
                 Logger.d(TAG, "✅ Downloaded ${task.noteId} (attempt ${attempt + 1})")
 
@@ -122,6 +126,10 @@ class ParallelDownloader(
             } catch (e: CancellationException) {
                 // 🛡️ v1.8.2: Cancellation nie verschlucken — sofort propagieren (SNS-182-16)
                 throw e
+            } catch (e: E2eeException) {
+                // Derselbe Ciphertext scheitert beim nächsten Versuch genauso.
+                Logger.e(TAG, "❌ Not decryptable: ${task.noteId}")
+                return DownloadTaskResult.Failure(task.noteId, e)
             } catch (e: Exception) {
                 lastError = e
                 Logger.w(TAG, "⚠️ Download failed ${task.noteId} (attempt ${attempt + 1}): ${e.message}")

@@ -24,7 +24,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -43,6 +42,7 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.ui.theme.ValueSlider
 import kotlin.math.roundToInt
 
 /**
@@ -185,7 +185,7 @@ fun NoteWidgetConfigScreen(
                     color = MaterialTheme.colorScheme.outline
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Slider(
+                ValueSlider(
                     value = opacity,
                     onValueChange = {
                         opacity = it
@@ -230,7 +230,7 @@ fun NoteWidgetConfigScreen(
                     color = MaterialTheme.colorScheme.outline
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Slider(
+                ValueSlider(
                     value = fontScaleToSlider(fontSizeScale),
                     onValueChange = {
                         fontSizeScale = sliderToFontScale(it)

@@ -1,6 +1,8 @@
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -47,7 +49,9 @@ internal class NoteUploader(
     private val onMissingServerDir: () -> Unit = {},
     // 🆕 v2.14.0: Quelle der persistierten Dir-Flags. null in Tests, die den Flag-Pfad nicht brauchen.
     private val connectionManager: ConnectionManager? = null,
-    private val relocatedNotes: RelocatedNotes? = null
+    private val relocatedNotes: RelocatedNotes? = null,
+    // 🆕 v2.28.0 (E2EE-Slice 4): Body verschlüsselt, Kontext `note:<id>`. Der Content-Hash bleibt auf dem Klartext.
+    private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
     companion object {
         private const val TAG = "NoteUploader"
@@ -127,8 +131,18 @@ internal class NoteUploader(
 
         // Fehlt die Datei einer schon gesyncten Notiz am Zielpfad, ist sie umgezogen. Kennt der Server
         // dabei eine neuere Fassung, wird die zuerst eingearbeitet.
+        // 🆕 v2.28.0 (E2EE-Slice 4): Im E2EE-Layout bleibt die Datei liegen, wenn die andere Seite verschiebt. Dann
+        // zählt, ob sich die Server-Fassung seit dem letzten Abgleich geändert hat.
         val reconciled = relocatedNotes
             ?.reconcile(webdav, serverUrl, changedNotes.filter { eTagCache.getJsonETag(it.id) != null && serverSnapshot.lacks(it) })
+            .orEmpty() + relocatedNotes
+            ?.takeIf { urlBuilder.e2eeLayout }
+            ?.reconcileFlat(
+                webdav,
+                serverUrl,
+                changedNotes.filter { isStaleAgainstServer(it, eTagCache.getJsonETag(it.id), serverSnapshot) }
+                    .associateWith { serverSnapshot.etagOf(it).orEmpty() }
+            )
             .orEmpty()
         val pendingNotes = changedNotes.mapNotNull { note ->
             when (val outcome = reconciled[note.id]) {
@@ -385,7 +399,7 @@ internal class NoteUploader(
                 preflight(note, cachedETag, serverSnapshot)?.let { return it }
 
                 val noteToUpload = note.copy(syncStatus = SyncStatus.SYNCED)
-                val jsonBytes = noteToUpload.toJson().toByteArray()
+                val jsonBytes = e2ee().seal(E2eeCrypto.noteContext(note.id), noteToUpload.toJson().toByteArray())
 
                 Logger.d(TAG, "   📤 Uploading: ${note.id}.json (${note.title}) [attempt ${attempt + 1}]")
                 // 🆕 v2.14.0: ETag direkt aus der PUT-Antwort — spart den Batch-PROPFIND.
@@ -706,10 +720,12 @@ internal class NoteUploader(
      * @param note Die Notiz
      * @return Hex-String des SHA-256-Hash (64 Zeichen)
      */
-    internal fun computeContentHash(note: Note): String {
-        val normalizedNote = note.copy(syncStatus = SyncStatus.SYNCED)
-        val jsonBytes = normalizedNote.toJson().toByteArray()
-        val digest = MessageDigest.getInstance("SHA-256").digest(jsonBytes)
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    internal fun computeContentHash(note: Note): String = note.contentHash()
+}
+
+/** Siehe [NoteUploader.computeContentHash]. Die Migration (4B) merkt sich damit, welche Fassung bestätigt ist. */
+internal fun Note.contentHash(): String {
+    val jsonBytes = copy(syncStatus = SyncStatus.SYNCED).toJson().toByteArray()
+    val digest = MessageDigest.getInstance("SHA-256").digest(jsonBytes)
+    return digest.joinToString("") { "%02x".format(it) }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -36,6 +37,7 @@ import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.positionOf
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import java.util.Locale
 
 private val ROLES = listOf(
@@ -66,8 +68,10 @@ fun ContributorsScreen(onBack: () -> Unit) {
     }
 
     SettingsScaffold(title = stringResource(R.string.contributors_title), onBack = onBack) { padding ->
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScrollbar(listState),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             groups.forEach { (titleRes, entries) ->

@@ -1,0 +1,67 @@
+package dev.dettmer.simplenotes.crypto
+
+/**
+ * 🔐 E2EE-Zustand eines Sync-Ziels, einmal pro Lauf aus Marker, Schlüssel und Layout-Flag gebaut (Slice 4,
+ * `project-docs/simple-notes-sync/e2ee/slice-4.md`). Nur [Plain] und [Unlocked] dürfen den Server anfassen.
+ *
+ * [seal] und [open] sind die einzige Stelle, an der Bytes ver- oder entschlüsselt werden. [Plain] reicht durch, alle
+ * gesperrten Zustände werfen [E2eeException]: Ein Pfad, der sie trotz Sperre erreicht, schreibt dann nichts, statt
+ * Klartext in den verschlüsselten Ordner zu legen.
+ */
+sealed class E2eeState {
+    /** Kein Marker, kein Schlüssel, kein Flag: Klartext wie bisher. */
+    data object Plain : E2eeState() {
+        override fun seal(context: String, plain: ByteArray) = plain
+
+        override fun open(context: String, data: ByteArray) = data
+    }
+
+    /** Marker da, Schlüssel für dieses Ziel passt zur Canary. */
+    class Unlocked(private val masterKey: ByteArray) : E2eeState() {
+        override fun seal(context: String, plain: ByteArray) = E2eeCrypto.seal(masterKey, context, plain)
+
+        override fun open(context: String, data: ByteArray) = E2eeCrypto.open(masterKey, context, data)
+
+        override fun toString() = "Unlocked"
+    }
+
+    /** Marker da, aber kein oder ein unpassender Schlüssel, oder der Marker ist kaputt. „Passphrase eingeben“. */
+    data object Locked : E2eeState()
+
+    /** Dieses Gerät verschlüsselt das Ziel, der Marker fehlt. Nie still zurück auf Klartext, sonst reichte ein DELETE. */
+    data object MarkerGone : E2eeState()
+
+    /** Marker einer neueren Version: App aktualisieren. */
+    data object NewerVersion : E2eeState()
+
+    val canSync: Boolean get() = this is Plain || this is Unlocked
+
+    open fun seal(context: String, plain: ByteArray): ByteArray = throw E2eeException("E2EE $this, nothing written")
+
+    /** Wirft [E2eeException], wenn [data] nicht zu Schlüssel und [context] passt. */
+    open fun open(context: String, data: ByteArray): ByteArray = throw E2eeException("E2EE $this, nothing read")
+
+    companion object {
+        /**
+         * @param markerJson Inhalt von `e2ee.json`, `null` = kein Marker.
+         * @param masterKey gespeicherter Schlüssel für dieses Ziel ([E2eeKeyStore.load]).
+         * @param enabled Layout-Flag für dieses Ziel. [Unlocked] nur damit, sonst gingen Ciphertexte in den
+         *   Klartext-Ordner (Schlüssel da, Flag weg: alte Prefs zurückgespielt).
+         */
+        fun of(markerJson: String?, masterKey: ByteArray?, enabled: Boolean): E2eeState {
+            if (markerJson == null) return if (masterKey != null || enabled) MarkerGone else Plain
+            val marker = try {
+                E2eeMarker.parse(markerJson)
+            } catch (e: E2eeException) {
+                return if (e.newerVersion) NewerVersion else Locked
+            }
+            if (masterKey == null || !enabled) return Locked
+            return try {
+                marker.verify(masterKey)
+                Unlocked(masterKey)
+            } catch (_: E2eeException) {
+                Locked
+            }
+        }
+    }
+}

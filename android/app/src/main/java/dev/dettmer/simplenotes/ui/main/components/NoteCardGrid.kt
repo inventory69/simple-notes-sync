@@ -248,7 +248,7 @@ fun NoteCardGrid(
                         if (footerTypeIcon) NoteTypeMark(note.noteType, tint = footerColor, size = 12.dp)
                         if (showTimestamp) {
                             Text(
-                                text = note.editedAt.toReadableTime(context),
+                                text = note.cardTimestamp(LocalCardOptions.current).toReadableTime(context),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = footerColor,
                                 modifier = Modifier.weight(1f)
@@ -381,7 +381,7 @@ private fun NoteCardGridPreviewContent(
     }
     if (note.noteType == NoteType.TEXT) {
         TrailingIconText(
-            text = noteCardMarkdownPreview(note.content),
+            text = noteCardMarkdownPreview(note.content, LocalCardOptions.current.linksClickable),
             style = bodyStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = maxLines,
@@ -413,7 +413,7 @@ private fun NoteCardGridPreviewContent(
 @Composable
 private fun notePreviewFullText(note: Note, hideChecked: Boolean): AnnotatedString {
     return if (note.noteType == NoteType.TEXT) {
-        noteCardMarkdownPreview(note.content)
+        noteCardMarkdownPreview(note.content, LocalCardOptions.current.linksClickable)
     } else {
         val items = note.checklistItems.orEmpty()
         val checkedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = CHECKED_ITEM_ALPHA)

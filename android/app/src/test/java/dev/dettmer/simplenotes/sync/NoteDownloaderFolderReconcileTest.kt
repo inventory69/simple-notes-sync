@@ -164,9 +164,14 @@ class NoteDownloaderFolderReconcileTest {
         every { listOrNull(match { it.endsWith("/notes-e2ee/") }) } returns entries.toList()
     }
 
+    private fun flat() {
+        every { prefs.getString(Constants.KEY_SERVER_URL, null) } returns serverUrl
+        every { prefs.getString(Constants.KEY_E2EE_LAYOUT_MARKER, null) } returns "$serverUrl/notes-e2ee/e2ee.json"
+    }
+
     /** Ohne Body-Autorität fiele jede übersprungene Notiz in die Wurzel, ohne `updatedAt`-Bump. */
     @Test fun `flat layout keeps the folder of a skipped note`() = runTest {
-        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        flat()
         storage.saveNote(
             Note(id = noteId, title = "T", content = "C", deviceId = "", syncStatus = SyncStatus.SYNCED, folderName = "Noltenius")
         )
@@ -180,7 +185,7 @@ class NoteDownloaderFolderReconcileTest {
     }
 
     @Test fun `flat layout takes the folder from the body and ignores subdirectories`() = runTest {
-        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        flat()
         every { prefs.getInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, any()) } returns Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
         val body = Note(id = noteId, title = "T", content = "C", deviceId = "", folderName = "Rezepte").toJson()
         val webdav = flatWebDav(noteFile(noteId, etagValue = "\"1\""), folderDir("Alt"))
@@ -197,7 +202,7 @@ class NoteDownloaderFolderReconcileTest {
 
     /** Wie ein Verzeichnisname im Klartext-Layout. `..` läge nach dem Ausschalten außerhalb des Sync-Ordners. */
     @Test fun `flat layout cleans the folder name from the body`() = runTest {
-        every { prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false) } returns true
+        flat()
         every { prefs.getInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, any()) } returns Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
 
         for ((raw, expected) in listOf("" to null, ".." to null, " Rezepte " to "Rezepte", "a/b" to "ab")) {

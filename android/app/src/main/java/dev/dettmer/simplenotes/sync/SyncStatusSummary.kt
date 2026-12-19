@@ -20,11 +20,13 @@ data class SyncStatusSummary(
     val pendingCount: Int,
     val exportProblems: ExportProblems?,
     val markdownNotes: List<NoteRef>,
-    val badgeCount: Int
+    val badgeCount: Int,
+    val blockedWhy: String? = null,
+    val undecryptableCount: Int = 0
 ) {
     /**
      * Priorität von oben nach unten: der schwerste Zustand gewinnt.
-     * BLOCKED (🆕 v2.20.0) = Sync-Ordner auf einem anderen Gerät verschlüsselt, kein Server-Zugriff.
+     * BLOCKED (🆕 v2.20.0) = Verschlüsselung verhindert den Sync, siehe [blockedWhy].
      * STALE = Fehler und über [Constants.SYNC_WARNING_THRESHOLD_MS] ohne Erfolg, gleiche Regel wie
      * `SyncWorker.checkAndShowSyncWarning`. Nie am Alter allein, sonst Fehlalarm, wenn einfach niemand synct.
      */
@@ -42,7 +44,8 @@ data class SyncStatusSummary(
             lastError: String?,
             lastErrorAt: Long,
             now: Long,
-            e2eeBlocked: Boolean = false // 🆕 v2.20.0: E2eeGate.isBlocked, ohne Request
+            blockedWhy: String? = null,
+            undecryptableCount: Int = 0
         ): SyncStatusSummary {
             // Settings-Sync umgeht den SyncStateManager und löscht den Fehler nicht. Der Zeitvergleich fängt das ab.
             val error = lastError?.takeIf { lastErrorAt > lastSuccessAt }
@@ -61,18 +64,18 @@ data class SyncStatusSummary(
                 .map { it.toRef() }
             // Ein gescheiterter Sync zählt erst, wenn der letzte Erfolg wirklich einen Tag her ist.
             val staleFailure = error != null && now - lastSuccessAt > Constants.SYNC_WARNING_THRESHOLD_MS
+            val problemCount = conflicts.size + undecryptableCount +
+                (exportProblems?.let { it.markdownFailedCount + it.assetsFailed } ?: 0)
             val state = when {
-                e2eeBlocked -> State.BLOCKED
+                blockedWhy != null -> State.BLOCKED
                 // „Noch nie" passt nicht zu „länger nicht", wie bei der Benachrichtigung.
                 staleFailure && lastSuccessAt > 0 -> State.STALE
                 error != null -> State.FAILED
-                conflicts.isNotEmpty() || exportProblems != null -> State.ATTENTION
+                problemCount > 0 -> State.ATTENTION
                 pendingCount > 0 -> State.PENDING
                 else -> State.OK
             }
-            val badge = conflicts.size +
-                (exportProblems?.let { it.markdownFailedCount + it.assetsFailed } ?: 0) +
-                listOf(staleFailure, e2eeBlocked).count { it }
+            val badge = problemCount + listOf(staleFailure, blockedWhy != null).count { it }
             return SyncStatusSummary(
                 state,
                 lastSuccessAt,
@@ -81,7 +84,9 @@ data class SyncStatusSummary(
                 pendingCount,
                 exportProblems,
                 markdownNotes,
-                badge
+                badge,
+                blockedWhy,
+                undecryptableCount
             )
         }
 

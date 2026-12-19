@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,9 +71,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.editor.ChecklistItemState
@@ -111,6 +114,8 @@ fun ChecklistItemRow(
     canIndent: Boolean = false, // Unterpunkte: Einrücken möglich (nicht erste Zeile einer Sektion)
     onIndent: () -> Unit = {},
     onOutdent: () -> Unit = {},
+    suggestions: List<ChecklistItemState> = emptyList(), // Issue #184: abgehakte Einträge passend zum Getippten
+    onSuggestionPick: (checkedId: String) -> Unit = {},
     dragModifier: Modifier = Modifier, // 🆕 v1.8.0: IMPL_023 - Drag modifier for handle
     isCheckAnimating: Boolean = false, // 🆕 v2.5.0: Hoisted check-tap trigger (owned by DraggableChecklistItem)
     onCheckboxTap: () -> Unit = {}, // 🆕 v2.5.0: Notifies parent to set isCheckAnimating = true
@@ -181,6 +186,9 @@ fun ChecklistItemRow(
 
     // 🆕 v1.8.0: Focus-State tracken für Expand/Collapse
     var isFocused by remember { mutableStateOf(false) }
+    // Issue #184: Vorschläge nur, während in dieser Zeile getippt wird (nicht schon beim Antippen einer
+    // bestehenden Zeile); Wegtippen des Menüs blendet sie bis zum nächsten Tastendruck aus.
+    var typing by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) } // 🆕 v2.2.0: MoreVert-Menü
     // Unterpunkte: Ebene beim Öffnen merken, sonst wechselt der Eintrag beim Zuklappen sichtbar auf Ausrücken
     var menuForChild by remember { mutableStateOf(false) }
@@ -439,6 +447,7 @@ fun ChecklistItemRow(
                             onTextChange(cleanText)
                             onAddNewItem()
                         } else {
+                            if (newValue.text != textFieldValue.text) typing = true
                             textFieldValue = newValue
                             onTextChange(newValue.text)
                         }
@@ -448,6 +457,7 @@ fun ChecklistItemRow(
                         .focusRequester(focusRequester)
                         .onFocusChanged { focusState ->
                             isFocused = focusState.isFocused
+                            typing = false
                         }
                         .alpha(alpha),
                     // 🆕 Issue #156: nicht fokussierbar, Taps gehen an die Zeile
@@ -543,6 +553,39 @@ fun ChecklistItemRow(
                     modifier = Modifier.align(Alignment.BottomCenter).alpha(effectiveBottomAlpha),
                     isTopGradient = false
                 )
+            }
+
+            // Issue #184: Abgehakte Einträge unter der Zeile anbieten. Als Popup, damit die Zeilenhöhe
+            // gleich bleibt (Placement-/Collapse-Animationen). Nicht fokussierbar: Tastatur und Cursor
+            // bleiben in der Zeile, wer weitertippt, ignoriert das Angebot einfach. Nur solange sichtbar
+            // komponiert: so verschwindet es sofort, statt beim Antippen über der wandernden Zeile auszublenden.
+            if (typing && isFocused && !isAnyItemDragging && suggestions.isNotEmpty()) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { typing = false },
+                    properties = PopupProperties(focusable = false)
+                ) {
+                    suggestions.forEach { suggestion ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = suggestion.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textDecoration = TextDecoration.LineThrough
+                                )
+                            },
+                            onClick = { onSuggestionPick(suggestion.id) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckBox,
+                                    contentDescription = stringResource(R.string.checklist_suggestion_checked),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
 

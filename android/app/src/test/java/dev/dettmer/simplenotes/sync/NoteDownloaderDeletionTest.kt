@@ -18,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -69,6 +70,41 @@ class NoteDownloaderDeletionTest {
         trashedAt = trashedAt,
         updatedAt = updatedAt
     )
+
+    @Test fun migrationProtectsOneMissingActiveNote() = migrationGuard(51, 50, null)
+
+    @Test fun migrationProtectsOneMissingTrashedNote() = migrationGuard(51, 50, 999L)
+
+    @Test fun migrationProtectsAllButOneMissingActive() = migrationGuard(50, 1, null)
+
+    @Test fun migrationProtectsAllButOneMissingTrashed() = migrationGuard(50, 1, 999L)
+
+    private fun migrationGuard(count: Int, present: Int, trashedAt: Long?) = runTest {
+        val h = SyncHarness()
+        try {
+            h.enableMigration()
+            h.holdMigrationInSource()
+            val service = h.service(Dispatchers.Unconfined)
+            val status = service.startMigration("test", dev.dettmer.simplenotes.crypto.RecoveryCode.generate())
+            assertEquals(MigrationPhase.SOURCE, status.phase)
+            val notes = List(count) { note("n$it", trashedAt = trashedAt) }
+            notes.forEach { h.storage.saveNote(it) }
+            val ids = notes.take(present).mapTo(mutableSetOf()) { it.id }
+            val deleted = service.noteDownloader.detectDeletions(ids, notes, listingComplete = true)
+            assertEquals(0, deleted)
+            val after = h.storage.loadAllNotes(forceReload = true)
+            assertEquals(count, after.size)
+            assertTrue(after.all { it.syncStatus == SyncStatus.SYNCED && it.trashedAt == trashedAt })
+
+            // Nach Abschluss ist der Auftrag entfernt. Die regulären Schutzgrenzen gelten wieder.
+            h.context.getSharedPreferences("e2ee", 0).edit().remove("migration").apply()
+            service.noteDownloader.detectDeletions(notes.dropLast(1).mapTo(mutableSetOf()) { it.id }, notes)
+            val last = h.storage.loadNote(notes.last().id)
+            if (trashedAt == null) assertEquals(SyncStatus.DELETED_ON_SERVER, last?.syncStatus) else assertNull(last)
+        } finally {
+            h.close()
+        }
+    }
 
     @Test fun `active synced note missing on server is moved to trash`() = runTest {
         val n = note("a", trashedAt = null, updatedAt = 12_345L)

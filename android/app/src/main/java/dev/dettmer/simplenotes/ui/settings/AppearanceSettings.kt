@@ -64,6 +64,9 @@ class AppearanceSettings(private val ctx: SettingsContext) {
     private val hideChecked = BoolPref(prefs, Constants.KEY_HIDE_CHECKED_IN_PREVIEW, Constants.DEFAULT_HIDE_CHECKED_IN_PREVIEW)
     val hideCheckedInPreview: StateFlow<Boolean> = hideChecked.flow
 
+    private val cardLinks = BoolPref(prefs, Constants.KEY_CARD_LINKS_CLICKABLE, Constants.DEFAULT_CARD_LINKS_CLICKABLE)
+    val cardLinksClickable: StateFlow<Boolean> = cardLinks.flow
+
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         ThemePreferences.setThemeMode(prefs, mode)
@@ -126,6 +129,8 @@ class AppearanceSettings(private val ctx: SettingsContext) {
         ctx.scope.launch { WidgetUpdateHelper.refreshAllWidgets(ctx.app) }
     }
 
+    fun setCardLinksClickable(enabled: Boolean) = cardLinks.set(enabled)
+
     fun reloadFromPrefs() {
         _themeMode.value = ThemePreferences.getThemeMode(prefs)
         _colorTheme.value = ThemePreferences.getColorTheme(prefs)
@@ -135,7 +140,7 @@ class AppearanceSettings(private val ctx: SettingsContext) {
         _displayMode.value = readDisplayMode()
         _gridManualColumns.value = readGridManualColumns()
         _customAppTitle.value = readCustomAppTitle()
-        listOf(gridAdaptive, noteTimestamp, noteTypeIcon, hideChecked).forEach { it.reload() }
+        listOf(gridAdaptive, noteTimestamp, noteTypeIcon, hideChecked, cardLinks).forEach { it.reload() }
     }
 
     private fun readDisplayMode() =

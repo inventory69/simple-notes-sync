@@ -9,12 +9,11 @@ import io.mockk.every
 import io.mockk.mockk
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** 🆕 v2.19.0: [WebDavSyncService.clearServerCaches] räumt alles Server-Spezifische, sonst nichts. */
 class WebDavSyncServiceClearServerCachesTest {
-    @Test fun `clears etags, content hashes, timestamps and tracker but keeps unrelated keys`() {
+    @Test fun `clears etags, content hashes, timestamps but keeps the tracker and unrelated keys`() {
         val tmpDir = Files.createTempDirectory("clear-server-caches-test").toFile()
         try {
             val prefs = FakeSharedPreferences()
@@ -23,7 +22,8 @@ class WebDavSyncServiceClearServerCachesTest {
                 every { getSharedPreferences(any(), any()) } returns prefs
             }
             val storage = NotesStorage(context)
-            storage.saveDeletionTracker(DeletionTracker().apply { addDeletion("gone", "dev") })
+            val tracker = DeletionTracker().apply { addDeletion("gone", "dev") }
+            storage.saveDeletionTracker(tracker)
             prefs.edit()
                 .putString("etag_json_a", "1")
                 .putString(Constants.KEY_FOLDERS_JSON_ETAG, "2")
@@ -36,10 +36,10 @@ class WebDavSyncServiceClearServerCachesTest {
                 .putString(Constants.KEY_SYNC_FOLDER_NAME, "archive")
                 .apply()
 
-            WebDavSyncService.clearServerCaches(prefs, storage)
+            WebDavSyncService.clearServerCaches(prefs)
 
             assertEquals(setOf(Constants.KEY_SYNC_FOLDER_NAME), prefs.all.keys)
-            assertFalse(storage.loadDeletionTracker().isDeleted("gone"))
+            assertEquals(tracker, storage.loadDeletionTracker())
         } finally {
             tmpDir.deleteRecursively()
         }

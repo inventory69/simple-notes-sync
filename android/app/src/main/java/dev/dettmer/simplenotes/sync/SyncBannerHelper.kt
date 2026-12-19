@@ -31,6 +31,10 @@ fun buildSyncResultBanner(context: Context, result: SyncResult): String? {
                 )
             )
         }
+        val unreadable = result.undecryptableCount
+        if (unreadable > 0) {
+            add(context.resources.getQuantityString(R.plurals.sync_e2ee_undecryptable_count, unreadable, unreadable))
+        }
         if (result.syncedCount > 0) {
             // 🆕 v2.19.0: Plural ohne ✅ — das Banner hat sein eigenes Icon, und „1 notes" ist falsch.
             add(context.resources.getQuantityString(R.plurals.sync_notes_synced_count, result.syncedCount, result.syncedCount))

@@ -47,6 +47,9 @@ class MainDisplaySettings(
     private val _hideCheckedInPreview = MutableStateFlow(readHideCheckedInPreview())
     val hideCheckedInPreview: StateFlow<Boolean> = _hideCheckedInPreview.asStateFlow()
 
+    private val _cardLinksClickable = MutableStateFlow(readCardLinksClickable())
+    val cardLinksClickable: StateFlow<Boolean> = _cardLinksClickable.asStateFlow()
+
     // 🆕 v1.9.0 (F05)
     private val _customAppTitle = MutableStateFlow(readCustomAppTitle())
     val customAppTitle: StateFlow<String> = _customAppTitle.asStateFlow()
@@ -66,6 +69,7 @@ class MainDisplaySettings(
         _showNoteTimestamp.value = readShowNoteTimestamp()
         _showNoteTypeIcon.value = readShowNoteTypeIcon()
         _hideCheckedInPreview.value = readHideCheckedInPreview()
+        _cardLinksClickable.value = readCardLinksClickable()
         _customAppTitle.value = readCustomAppTitle()
     }
 
@@ -129,6 +133,9 @@ class MainDisplaySettings(
 
     private fun readHideCheckedInPreview(): Boolean =
         prefs.getBoolean(Constants.KEY_HIDE_CHECKED_IN_PREVIEW, Constants.DEFAULT_HIDE_CHECKED_IN_PREVIEW)
+
+    private fun readCardLinksClickable(): Boolean =
+        prefs.getBoolean(Constants.KEY_CARD_LINKS_CLICKABLE, Constants.DEFAULT_CARD_LINKS_CLICKABLE)
 
     private fun readCustomAppTitle(): String =
         prefs.getString(Constants.KEY_CUSTOM_APP_TITLE, Constants.DEFAULT_CUSTOM_APP_TITLE)

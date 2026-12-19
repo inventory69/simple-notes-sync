@@ -1,5 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -87,7 +89,8 @@ internal class RelocatedNotes(
     private val connectionManager: ConnectionManager,
     private val pendingDeletions: PendingServerDeletions,
     private val markdownSyncManager: MarkdownSyncManager,
-    private val markdownEnabled: () -> Boolean
+    private val markdownEnabled: () -> Boolean,
+    private val e2ee: () -> E2eeState = { E2eeState.Plain } // 🆕 v2.28.0 (E2EE-Slice 4)
 ) {
     /**
      * Vor dem Upload: [missing] sind schon einmal gesyncte Notizen, deren Datei am Zielpfad fehlt. Liegt
@@ -128,6 +131,33 @@ internal class RelocatedNotes(
         }
     }
 
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 4): Gegenstück im E2EE-Layout. Dort ist jede Notiz eine Datei, Verschieben ändert nur den
+     * Ordner im Body. Für [stale] (Note → ETag der Server-Datei, die sich seit dem letzten Abgleich geändert hat) wird
+     * die Server-Fassung geholt. Liegt sie in einem anderen Ordner, hat eine Seite verschoben: zusammenführen wie oben.
+     * Gleicher Ordner fehlt im Ergebnis, der Preflight macht daraus den Konflikt wie bisher.
+     *
+     * Kostet ein GET je Notiz in [stale], die gibt es nur, wenn zwei Geräte dieselbe Notiz geändert haben.
+     */
+    suspend fun reconcileFlat(webdav: WebDavClient, serverUrl: String, stale: Map<Note, String>): Map<String, Reconciled> {
+        if (stale.isEmpty() || !urlBuilder.e2eeLayout) return emptyMap()
+        val moves = pendingDeletions.getForCurrentTarget().filter { it.isMove }
+        return stale.entries.mapNotNull { (note, etag) ->
+            val outcome = try {
+                val remote = fetch(webdav, serverUrl, ServerCopy(note.id, null, etag, 0L)) ?: return@mapNotNull null
+                val folder = remote.folderName?.let(FolderNameValidator::sanitize)
+                if (folder.equals(note.folderName, ignoreCase = true)) return@mapNotNull null
+                val movedHere = moves.any { it.id == note.id && it.folderName != note.folderName }
+                reconcile(webdav, serverUrl, note, ServerCopy(note.id, folder, etag, 0L), remote.copy(folderName = folder), movedHere)
+            } catch (e: IOException) {
+                // Auch nicht entschlüsselbar (E2eeException). Nichts überschreiben, nächster Sync versucht es neu.
+                Logger.w(TAG, "⚠️ Could not read the server copy of ${note.id}: ${e.message}")
+                Reconciled.Postponed(UploadTaskResult.Failure(note.id, e))
+            }
+            note.id to outcome
+        }.toMap()
+    }
+
     private suspend fun reconcile(
         webdav: WebDavClient,
         serverUrl: String,
@@ -144,8 +174,10 @@ internal class RelocatedNotes(
             next.takeIf { onDisk.updatedAt == note.updatedAt && onDisk.syncStatus == note.syncStatus }
         } ?: return Reconciled.Postponed(UploadTaskResult.Skipped(note.id, "changed locally meanwhile"))
 
-        // Räumt Step 4.5 auf, sobald die Notiz an ihrem Platz oben ist.
-        if (target != copy.folder) pendingDeletions.add(listOf(PendingDeletion(note.id, copy.folder, isMove = true)))
+        // Räumt Step 4.5 auf, sobald die Notiz an ihrem Platz oben ist. Flach gibt es keinen alten Platz.
+        if (target != copy.folder && !urlBuilder.e2eeLayout) {
+            pendingDeletions.add(listOf(PendingDeletion(note.id, copy.folder, isMove = true)))
+        }
         Logger.i(TAG, "🔀 ${note.id}: server copy moved, text ${if (merged == null) "differs on both sides" else "merged"}")
         if (merged == null) return Reconciled.Conflict(next)
 
@@ -232,8 +264,10 @@ internal class RelocatedNotes(
         filter { !it.isDirectory && it.name.removeSuffix(".json") in ids }
             .map { ServerCopy(it.name.removeSuffix(".json"), folder, it.etag, it.modified?.time ?: 0L) }
 
-    private fun fetch(webdav: WebDavClient, serverUrl: String, copy: ServerCopy): Note? =
-        Note.fromJson(webdav.get(jsonUrl(serverUrl, copy)).use { it.bufferedReader().readText() })?.takeIf { it.id == copy.noteId }
+    private fun fetch(webdav: WebDavClient, serverUrl: String, copy: ServerCopy): Note? {
+        val bytes = e2ee().open(E2eeCrypto.noteContext(copy.noteId), webdav.get(jsonUrl(serverUrl, copy)).use { it.readBytes() })
+        return Note.fromJson(bytes.decodeToString())?.takeIf { it.id == copy.noteId }
+    }
 
     private fun jsonUrl(serverUrl: String, copy: ServerCopy) = urlBuilder.getNotesFolderUrl(serverUrl, copy.folder) + "${copy.noteId}.json"
 

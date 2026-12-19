@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
+import dev.dettmer.simplenotes.sync.FolderSyncManager.Outcome
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import io.mockk.every
@@ -172,7 +173,7 @@ class FolderSyncManagerTest {
         assertTrue(result.isEmpty())
     }
 
-    // ── sync() → Boolean ──────────────────────────────────────────────────
+    // ── sync() → Outcome ──────────────────────────────────────────────────
 
     private fun webDavWith(json: String): WebDavClient {
         val webdav = mockk<WebDavClient>()
@@ -181,24 +182,34 @@ class FolderSyncManagerTest {
         return webdav
     }
 
-    @Test fun `sync returns true when remote brings newer color (empty-folder case)`() = runTest {
+    @Test fun `sync reports changed when remote brings newer color (empty-folder case)`() = runTest {
         folderStore.replaceMeta(listOf(FolderMeta("A", updatedAt = 100L)))
         val webdav = webDavWith("""[{"name":"A","color":"#FF0000","updatedAt":200}]""")
-        assertTrue(manager.sync(webdav, "https://server/"))
+        assertEquals(Outcome.CHANGED, manager.sync(webdav, "https://server/"))
     }
 
-    @Test fun `sync returns false when merged equals local`() = runTest {
+    @Test fun `sync reports unchanged when merged equals local`() = runTest {
         folderStore.replaceMeta(listOf(FolderMeta("A", color = "#FF0000", updatedAt = 200L)))
         val webdav = webDavWith("""[{"name":"A","color":"#FF0000","updatedAt":200}]""")
-        assertFalse(manager.sync(webdav, "https://server/"))
+        assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/"))
     }
 
-    @Test fun `sync returns false when webdav throws`() = runTest {
+    /** Wie auf dem Desktop: vollständig gelesener, aber kaputter Inhalt zählt als leer und wird neu geschrieben. */
+    @Test fun `sync rewrites an unparseable server file`() = runTest {
+        folderStore.replaceMeta(listOf(FolderMeta("A", updatedAt = 100L)))
+        for (broken in listOf("[{}]", """["A"]""", "{")) {
+            val webdav = webDavWith(broken)
+            assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/"))
+            verify(exactly = 1) { webdav.put(any(), any<ByteArray>(), any()) }
+        }
+    }
+
+    @Test fun `sync reports failure when webdav throws`() = runTest {
         folderStore.replaceMeta(listOf(FolderMeta("A", updatedAt = 100L)))
         val webdav = mockk<WebDavClient>()
         every { webdav.get(any<String>()) } throws RuntimeException("network error")
         every { webdav.put(any(), any<ByteArray>(), any()) } throws RuntimeException("network error")
-        assertFalse(manager.sync(webdav, "https://server/"))
+        assertEquals(Outcome.FAILED, manager.sync(webdav, "https://server/"))
     }
 
     /** folders.json wird direkt geGETtet — der 404-Fall läuft über den catch-all, kein HEAD davor. */
@@ -218,7 +229,7 @@ class FolderSyncManagerTest {
         every { webdav.get(any<String>()) } throws WebDavException("not found", 404)
         every { webdav.put(any(), any<ByteArray>(), any()) } returns null
 
-        assertFalse(manager.sync(webdav, "https://server/"))
+        assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/"))
         verify(exactly = 1) { webdav.put(any(), any<ByteArray>(), any()) }
     }
 
@@ -236,7 +247,7 @@ class FolderSyncManagerTest {
         cacheEtag("\"e1\"")
         val webdav = mockk<WebDavClient>()
 
-        assertFalse(manager.sync(webdav, "https://server/", remoteEtag = "W/\"e1\"", allowSkip = true))
+        assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/", remoteEtag = "W/\"e1\"", allowSkip = true))
 
         verify(exactly = 0) { webdav.get(any<String>()) }
         verify(exactly = 0) { webdav.put(any(), any<ByteArray>(), any()) }

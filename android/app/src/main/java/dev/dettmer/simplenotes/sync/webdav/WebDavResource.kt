@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.sync.webdav
 
 import java.io.IOException
 import java.net.URI
+import java.text.Normalizer
 import java.util.Date
 
 /**
@@ -37,6 +38,14 @@ data class WebDavResource(
             return trimmed.substringAfterLast('/')
         }
 }
+
+/**
+ * Segmente eines dekodierten Pfads zum Vergleichen: Unicode NFC, leere Segmente aus doppelten oder
+ * abschließenden Schrägstrichen fallen weg. Groß-/Kleinschreibung bleibt bedeutsam. Server schreiben
+ * denselben Pfad unterschiedlich (absolute hrefs, `//`, zerlegte Umlaute), die Anzahl der Segmente bleibt.
+ */
+internal fun comparablePath(path: String): List<String> =
+    Normalizer.normalize(path, Normalizer.Form.NFC).split('/').filter { it.isNotEmpty() }
 
 /**
  * WebDAV-Fehler mit erhaltenem HTTP-Statuscode.

@@ -34,20 +34,29 @@ class SyncStatusSummaryTest {
         lastSuccessAt: Long = now - 1000,
         lastError: String? = null,
         lastErrorAt: Long = 0L,
-        e2eeBlocked: Boolean = false
-    ) = SyncStatusSummary.from(notes, localOnly, export, lastSuccessAt, lastError, lastErrorAt, now, e2eeBlocked)
+        blockedWhy: String? = null,
+        unreadable: Int = 0
+    ) = SyncStatusSummary.from(notes, localOnly, export, lastSuccessAt, lastError, lastErrorAt, now, blockedWhy, unreadable)
 
     @Test
     fun `BLOCKED beats every other state and adds one to the badge`() {
         val conflict = note("c", SyncStatus.CONFLICT)
         val stale = summary(listOf(conflict), lastSuccessAt = 1L, lastError = "boom", lastErrorAt = now)
-        val blocked = summary(listOf(conflict), lastSuccessAt = 1L, lastError = "boom", lastErrorAt = now, e2eeBlocked = true)
+        val blocked = summary(listOf(conflict), lastSuccessAt = 1L, lastError = "boom", lastErrorAt = now, blockedWhy = "e2ee_marker_gone")
 
         assertEquals(State.STALE, stale.state)
         assertEquals(State.BLOCKED, blocked.state)
+        assertEquals("e2ee_marker_gone", blocked.blockedWhy)
         assertEquals(stale.badgeCount + 1, blocked.badgeCount)
-        assertEquals(State.BLOCKED, summary(e2eeBlocked = true).state)
-        assertEquals(1, summary(e2eeBlocked = true).badgeCount)
+        assertEquals(State.BLOCKED, summary(blockedWhy = "e2ee_marker_gone").state)
+        assertEquals(1, summary(blockedWhy = "e2ee_marker_gone").badgeCount)
+    }
+
+    @Test fun `undecryptable notes require attention even without local copies`() {
+        val result = summary(unreadable = 2)
+        assertEquals(State.ATTENTION, result.state)
+        assertEquals(2, result.badgeCount)
+        assertEquals(2, result.undecryptableCount)
     }
 
     @Test

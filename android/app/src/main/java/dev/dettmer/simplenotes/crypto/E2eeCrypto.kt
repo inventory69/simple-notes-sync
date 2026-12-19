@@ -5,6 +5,7 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import dev.dettmer.simplenotes.backup.pbkdf2HmacSha256
+import java.io.IOException
 import java.math.BigInteger
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
@@ -180,7 +181,9 @@ class E2eeMarker private constructor(private val passphrase: Kek, private val re
                 throw E2eeException("e2ee.json is not JSON", e)
             } ?: invalid("not an object")
             if (root.primitive("format").takeIf { it.isString }?.asString != FORMAT) invalid("format")
-            if (root.integer("version") != VERSION) invalid("unsupported version")
+            val version = root.integer("version")
+            if (version != null && version > VERSION) throw E2eeException("e2ee.json version $version", newerVersion = true)
+            if (version != VERSION) invalid("unsupported version")
             val wrapBytes = E2eeCrypto.MIN_SEALED_BYTES + E2eeCrypto.KEY_BYTES
             return E2eeMarker(
                 passphrase = root.kek("passphrase", wrapBytes),
@@ -216,4 +219,10 @@ class E2eeMarker private constructor(private val passphrase: Kek, private val re
     }
 }
 
-class E2eeException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/**
+ * Nicht entschlüsselbar, nicht lesbar oder kein gültiges Format. Eine [IOException], damit jede Lesestelle des Syncs sie
+ * behandelt wie ein gescheitertes Lesen: nichts überschreiben, nichts lokal schreiben (Slice 4).
+ *
+ * @param newerVersion `e2ee.json` einer neueren Version: App aktualisieren, nie als Fehler, der etwas löscht.
+ */
+class E2eeException(message: String, cause: Throwable? = null, val newerVersion: Boolean = false) : IOException(message, cause)

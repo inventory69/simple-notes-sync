@@ -7,8 +7,6 @@ import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
@@ -36,6 +34,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsPickerCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
 @Suppress("LongMethod")
@@ -45,6 +44,8 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val activity = context as? FragmentActivity
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
     val appLockGraceMs by viewModel.appLockGraceMs.collectAsState()
+    val isServerConfigured by viewModel.server.isServerConfigured.collectAsState()
+    val offlineMode by viewModel.server.offlineMode.collectAsState()
     var showNoBiometricDialog by remember { mutableStateOf(false) }
 
     if (showNoBiometricDialog) {
@@ -106,7 +107,7 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScrollWithBar()
                 .padding(vertical = 8.dp)
         ) {
             SettingsGroup(
@@ -136,6 +137,8 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 },
                 footer = stringResource(R.string.app_lock_info)
             )
+            // 🆕 v2.28.0 (E2EE-Slice 5): Verschlüsselung braucht einen Server und prüft ihn beim Öffnen per Netz.
+            if (isServerConfigured && !offlineMode) EncryptionSection(viewModel)
         }
     }
 }

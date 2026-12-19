@@ -16,8 +16,11 @@ internal object SyncTarget {
     private fun current(context: Context, prefs: SharedPreferences): String? {
         val urls = SyncUrlBuilder(prefs)
         val notesUrl = urls.getServerUrl()?.takeIf { it.isNotBlank() }?.let(urls::getNotesUrl) ?: return null
-        return notesUrl.substringAfter("://") + "|" + CredentialStore.getUsername(context).orEmpty()
+        return of(context, notesUrl)
     }
+
+    /** Für die Migration, die das Ziel zusammen mit dem Layout-Flag in einem Schreibvorgang umstellt. */
+    fun of(context: Context, notesUrl: String) = notesUrl.substringAfter("://") + "|" + CredentialStore.getUsername(context).orEmpty()
 
     fun hasChanged(context: Context, prefs: SharedPreferences): Boolean {
         val known = prefs.getString(Constants.KEY_SYNC_STATE_TARGET, null) ?: return false

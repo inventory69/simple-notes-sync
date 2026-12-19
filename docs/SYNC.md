@@ -11,7 +11,8 @@ The app works below the URL you entered. With the default sync folder name `note
 | `notes/` | One JSON file per note. App folders become subfolders. `folders.json` holds folder names and colors. |
 | `notes-md/` | Markdown copies of the notes, only if you turned them on. Same subfolders. |
 | `notes-assets/` | Images, all in one flat folder. |
-| `notes-e2ee/e2ee.json` | Only exists once another device turned on end-to-end encryption, see [Sync paused](#sync-paused). |
+| `notes-e2ee/` | Only with [end-to-end encryption](#end-to-end-encryption): the encrypted notes, `folders.json` and `deletions.json` in one flat folder, plus the key file `e2ee.json`. |
+| `notes-e2ee-assets/` | Encrypted images, only with end-to-end encryption. |
 
 You can rename the sync folder in the server settings, the other folders follow (`work`, `work-md`, ...). Notes in a folder you marked local only are never uploaded.
 
@@ -43,13 +44,23 @@ Deleting a note moves it to the trash on every device. It is removed from the se
 
 If a note disappears from the server in some other way, for example because a file was deleted by hand, the app does not just drop it. It moves the note to the local trash, so you can restore it. If more than half of the synced notes are missing at once (from ten notes up), the app assumes something is wrong with the server and deletes nothing.
 
+## End-to-end encryption
+
+This is a beta. Make a [backup](BACKUP.md) before you try it.
+
+Turn it on under **Settings → Security**. You choose a passphrase and get a recovery code. Keep both safe: if you lose both, the notes on the server cannot be decrypted.
+
+The app then copies your notes into `notes-e2ee/` and your images into `notes-e2ee-assets/`, encrypted. Folder names are stored inside the encrypted notes, so the encrypted folder has no subfolders. The old unencrypted `notes/` folder stays on the server for now, removing it becomes possible in a later version. Markdown copies are turned off while encryption is on.
+
+Other devices join with the passphrase or the recovery code under **Settings → Security**. Turning encryption off writes the notes back unencrypted.
+
 ## Sync paused
 
-Optional end-to-end encryption for the sync folder is in the works ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Once a device turns it on, a device that cannot read encrypted notes must not keep writing into that folder, otherwise it would report "synced" while nobody reads its notes. The app already guards against this today, and [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) follows the same rule.
+A device that cannot read the encrypted folder must not keep writing into the old one, otherwise it would report "synced" while nobody reads its notes. So every sync first checks for `notes-e2ee/e2ee.json`. If it is there and this device has not joined, the app pauses: no uploads, downloads or deletions on the server, Markdown files and images included. Your notes stay on the device and changes you make are kept for later. The sync status dialog shows **Sync paused** with a **Try again** button, and you get one notification.
 
-So every sync first checks for `notes-e2ee/e2ee.json`. If it is there, the app pauses: no uploads, downloads or deletions on the server, Markdown files and images included. Your notes stay on the device and changes you make are kept for later. The sync status dialog shows **Sync paused** with a **Try again** button, and you get one notification.
+The app does this from version 2.20.0 on, and so does [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) until it can read encrypted notes. Older app versions do not notice the encryption, so update all your devices first.
 
-To continue, update the app on this device, or turn encryption off on the device that turned it on.
+To continue, update the app on this device and enter the passphrase or recovery code under **Settings → Security**, or turn encryption off on the device that turned it on.
 
 ## Markdown copies and editing on the desktop
 

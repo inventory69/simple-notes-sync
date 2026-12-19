@@ -215,3 +215,20 @@ internal fun List<ChecklistItem>.toEditorStates(): List<ChecklistItemState> {
 /** Wendet eine [dev.dettmer.simplenotes.models.ChecklistNesting]-Operation auf Editor-States an. */
 internal inline fun List<ChecklistItemState>.nested(op: (List<ChecklistItem>) -> List<ChecklistItem>) =
     op(map { it.toItem() }).map { it.toState() }
+
+/**
+ * Issue #184: Abgehakte Einträge, die beim Tippen in [row] wieder angeboten werden. Treffer ist, wessen
+ * Text mit dem Getippten beginnt (ab zwei Zeichen, Groß/Klein egal); gleiche Texte nur einmal.
+ * Eine abgehakte Zeile bekommt keine Vorschläge.
+ */
+internal fun checkedSuggestions(items: List<ChecklistItemState>, row: ChecklistItemState): List<ChecklistItemState> {
+    val typed = row.text.trim()
+    if (row.isChecked || typed.length < SUGGESTION_MIN_CHARS) return emptyList()
+    return items
+        .filter { it.isChecked && it.id != row.id && it.text.trim().startsWith(typed, ignoreCase = true) }
+        .distinctBy { it.text.trim().lowercase() }
+        .take(SUGGESTION_MAX)
+}
+
+private const val SUGGESTION_MIN_CHARS = 2
+private const val SUGGESTION_MAX = 3

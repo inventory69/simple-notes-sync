@@ -6,6 +6,7 @@ import dev.dettmer.simplenotes.sync.SyncExceptionMapper
 import dev.dettmer.simplenotes.sync.SyncTargetDraft
 import dev.dettmer.simplenotes.sync.TrustedCertificate
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.sync.buildSyncResultBanner
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.CertificatePrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.ServerStatus
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -165,6 +166,7 @@ class ServerConnection(
         }
         val result = syncService.syncNotes(ActivityLog.Trigger.SETTINGS)
         val message = when {
+            result.undecryptableCount > 0 -> buildSyncResultBanner(ctx.app, result).orEmpty()
             result.isSuccess -> ctx.string(R.string.toast_sync_success, result.syncedCount)
             result.e2eeBlocked -> result.errorMessage.orEmpty() // 🆕 v2.20.0: Sperre, kein Fehler
             else -> ctx.string(R.string.toast_sync_failed, result.errorMessage.orEmpty())

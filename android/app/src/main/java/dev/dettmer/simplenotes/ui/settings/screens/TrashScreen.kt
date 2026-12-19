@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.AutoDelete
@@ -46,6 +47,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsRadioGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.positionOf
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import dev.dettmer.simplenotes.utils.Constants
 
 /**
@@ -119,8 +121,10 @@ fun TrashScreen(
             } else if (notes.isEmpty()) {
                 EmptyState(Modifier.weight(1f))
             } else {
+                val listState = rememberLazyListState()
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    state = listState,
+                    modifier = Modifier.weight(1f).verticalScrollbar(listState),
                     contentPadding = PaddingValues(top = Dimensions.SpacingLarge, bottom = Dimensions.SpacingMedium)
                 ) {
                     itemsIndexed(notes, key = { _, note -> note.id }) { index, note ->

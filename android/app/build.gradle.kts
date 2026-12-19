@@ -19,8 +19,8 @@ android {
         applicationId = "dev.dettmer.simplenotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 75  // 🆕 v2.27.0 - New design by default, new app icon, sync target fixes
-        versionName = "2.27.0"  // 🆕 v2.27.0 - New design by default, new app icon, sync target fixes
+        versionCode = 76  // 🆕 v2.28.0 - E2EE beta, checklist suggestions, card options
+        versionName = "2.28.0"  // 🆕 v2.28.0 - E2EE beta, checklist suggestions, card options
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte

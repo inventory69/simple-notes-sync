@@ -38,7 +38,8 @@ object ActivityLog {
         SYNC_FAIL,
         DELETION_SKIPPED,
         EXPORT_FAIL, // 🆕 v2.19.0: MD-Kopie, Bilder oder MD-Import nicht übertragen (why = markdown|assets|markdown_import)
-        SYNC_BLOCKED, // 🆕 v2.20.0: Sync-Ordner verschlüsselt, Sync pausiert (why = e2ee_active), nur beim Übergang
+        DECRYPT_FAIL, // Server-Notiz nicht entschlüsselbar, einmal je betroffener ID bis zur Behebung
+        SYNC_BLOCKED, // why enthält den Sperrgrund, auch beim Aufheben der Sperre
         SYNC_UNBLOCKED // 🆕 v2.20.0: Sperre aufgehoben
     }
 

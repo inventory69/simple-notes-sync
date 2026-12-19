@@ -46,6 +46,27 @@ class WebDavSyncServiceE2eeGateTest {
 
     private fun TestScope.service() = h.service(UnconfinedTestDispatcher(testScheduler))
 
+    @Test fun activeMigrationBlocksDirectAccessEvenWithoutMarker() = runTest {
+        h.enableMigration()
+        h.holdMigrationInSource()
+        val service = service()
+        val status = service.startMigration("test", dev.dettmer.simplenotes.crypto.RecoveryCode.generate())
+        assertEquals(MigrationPhase.SOURCE, status.phase)
+        h.dav.deleteFile(MARKER)
+        h.dav.clearRequests()
+        assertTrue(service.isServerLocked())
+        assertTrue(service.testConnection().e2eeBlocked)
+        assertFalse(service.restoreFromServer(RestoreMode.REPLACE).isSuccess)
+        assertTrue(runCatching { service.manualMarkdownSync() }.exceptionOrNull() is SyncException)
+        assertEquals(0, service.deleteQueuedFromServer(listOf(PendingServerDeletions.PendingDeletion(gone.id)), "any"))
+        assertFalse(service.deleteServerFolderIfEmpty("old"))
+        val resolver = SyncConflictResolver(h.context, h.storage, UnconfinedTestDispatcher(testScheduler))
+        assertNull(resolver.fetchServerVersion(note.id))
+        assertFalse(resolver.useServer(note.id))
+        assertFalse(resolver.keepLocal(note.id))
+        assertTrue(h.dav.requests.isEmpty())
+    }
+
     private fun ops() = h.activityLog().map { it.op }
 
     private fun storedMarker() = h.prefs.getString(Constants.KEY_E2EE_BLOCKED_MARKER, null)
@@ -68,7 +89,7 @@ class WebDavSyncServiceE2eeGateTest {
         assertTrue(service.syncNotes(trigger = null).e2eeBlocked)
         assertEquals(listOf("GET $MARKER"), h.dav.requests)
         assertEquals(listOf(ActivityLog.Op.SYNC_BLOCKED), ops())
-        verify(exactly = 1) { NotificationHelper.showE2eeBlockedNotification(any()) }
+        verify(exactly = 1) { NotificationHelper.showE2eeBlockedNotification(any(), any()) }
     }
 
     @Test fun `missing marker - GET first, then the normal sync`() = runTest {
@@ -128,6 +149,22 @@ class WebDavSyncServiceE2eeGateTest {
         verify(exactly = 1) { NotificationHelper.dismissNotification(any(), NotificationHelper.E2EE_BLOCKED_NOTIFICATION_ID) }
     }
 
+    /** Der Debug-Schalter aus Slice 3: Die Notizen lagen in `<sf>-e2ee/`, in `<sf>/` fehlen sie. */
+    @Test fun `the old slice 3 debug switch is turned off once and everything uploads again`() = runTest {
+        val service = service()
+        service.syncNotes(trigger = null)
+        h.dav.deleteFile("/notes/${note.id}.json")
+        val other = Note(title = "Andere", content = "x", deviceId = "test")
+        h.dav.putFile("/notes/${other.id}.json", other.toJson())
+        h.prefs.edit().putBoolean("debug_e2ee_layout", true).apply()
+
+        assertTrue(service.syncNotes(trigger = null).isSuccess)
+
+        assertTrue(h.dav.exists("/notes/${note.id}.json"))
+        assertNull(h.storage.loadNote(note.id)!!.trashedAt)
+        assertFalse(h.prefs.contains("debug_e2ee_layout"))
+    }
+
     @Test fun `blocked counts as unsynced change even without server check`() = runTest {
         val service = service()
         service.syncNotes(trigger = null)
@@ -151,7 +188,7 @@ class WebDavSyncServiceE2eeGateTest {
         assertEquals(note, h.storage.loadNote(note.id))
         assertNull(storedMarker())
         assertTrue(ops().isEmpty())
-        verify(exactly = 0) { NotificationHelper.showE2eeBlockedNotification(any()) }
+        verify(exactly = 0) { NotificationHelper.showE2eeBlockedNotification(any(), any()) }
     }
 
     // ── Direktpfade außerhalb des Syncs: frisch, ein GET pro Aktion, fail-closed, kein Zustand ──
@@ -211,6 +248,101 @@ class WebDavSyncServiceE2eeGateTest {
 
         assertTrue("other/a.json" in names)
         assertTrue(names.none { it.startsWith("notes-e2ee/") })
+    }
+
+    // ── E2EE-Slice 4: mit Schlüssel weiter, sonst anhalten mit eigenem Grund ──
+
+    @Test fun `with the key the sync runs encrypted and lifts an earlier block`() = runTest {
+        h.dav.putFile(MARKER, TEST_MARKER)
+        val service = service()
+        assertTrue(service.syncNotes(trigger = null).e2eeBlocked)
+
+        h.encrypt(markerOn = null)
+        val result = service.syncNotes(trigger = null)
+
+        assertTrue(result.isSuccess)
+        assertNull(storedMarker())
+        assertEquals(listOf(ActivityLog.Op.SYNC_BLOCKED, ActivityLog.Op.SYNC_UNBLOCKED), ops().take(2))
+        assertEquals("e2ee_active", h.activityLog()[1].why)
+        assertEquals(R.string.activity_op_sync_access_restored, E2eeGate.unblockedMessage(h.activityLog()[1].why))
+        assertEquals("geändert", Note.fromJson(h.serverNote(note.id)!!)!!.content)
+        assertEquals(emptyList<String>(), h.dav.writes().filter { it.contains(" /notes/") })
+    }
+
+    @Test fun `a key that does not fit the marker unlocks nothing`() = runTest {
+        h.encrypt(key = ByteArray(TEST_KEY.size) { 1 })
+
+        val result = service().syncNotes(trigger = null)
+
+        assertTrue(result.e2eeBlocked)
+        assertEquals(h.context.getString(R.string.sync_e2ee_locked_short), result.errorMessage)
+        assertEquals(listOf("GET $MARKER"), h.dav.requests)
+    }
+
+    /** Sonst reichte dem Serverbetreiber ein DELETE, und das Gerät schriebe wieder Klartext. */
+    @Test fun `marker removed by hand - the device with the key writes nothing and says why`() = runTest {
+        h.encrypt()
+        val service = service()
+        assertTrue(service.syncNotes(trigger = null).isSuccess)
+        h.storage.updateNote(note.id) { it.copy(content = "neu", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        h.dav.deleteFile(MARKER)
+        h.dav.clearRequests()
+
+        val result = service.syncNotes(trigger = null)
+
+        assertTrue(result.e2eeBlocked)
+        assertEquals(h.context.getString(R.string.sync_e2ee_marker_gone_short), result.errorMessage)
+        assertEquals(listOf("GET $MARKER"), h.dav.requests)
+        val why = E2eeGate.blockedWhy(h.prefs, SyncUrlBuilder(h.prefs))
+        assertEquals("e2ee_marker_gone", why)
+        assertEquals(why, h.activityLog().last().why)
+        assertEquals(R.string.sync_e2ee_marker_gone_long, E2eeGate.blockedMessage(why, long = true))
+        assertEquals(listOf("GET $MARKER"), h.dav.requests)
+        assertTrue(service.isServerLocked())
+        verify { NotificationHelper.showE2eeBlockedNotification(any(), R.string.sync_e2ee_marker_gone_long) }
+        assertEquals(
+            h.context.getString(R.string.test_connection_e2ee_marker_gone),
+            service().testConnection().infoMessage
+        )
+
+        h.dav.putFile(MARKER, TEST_MARKER)
+        assertTrue(service.syncNotes(trigger = null).isSuccess)
+        val resumed = h.activityLog().single { it.op == ActivityLog.Op.SYNC_UNBLOCKED }
+        assertEquals(why, resumed.why)
+        assertEquals(R.string.activity_op_sync_marker_restored, E2eeGate.unblockedMessage(resumed.why))
+        assertNull(h.prefs.getString(Constants.KEY_E2EE_BLOCKED_WHY, null))
+    }
+
+    @Test fun `a marker of a newer version halts`() = runTest {
+        h.encrypt()
+        h.dav.putFile(MARKER, TEST_MARKER.replace("\"version\":1", "\"version\":2"))
+
+        assertTrue(service().syncNotes(trigger = null).e2eeBlocked)
+        assertEquals(listOf("GET $MARKER"), h.dav.requests)
+    }
+
+    @Test fun `a change of reason updates a blocked folder without duplicate entries`() = runTest {
+        lockServer()
+        val service = service()
+        service.syncNotes(trigger = null)
+        h.dav.putFile(MARKER, """{"format":"simple-notes-e2ee","version":2}""")
+        repeat(2) { assertTrue(service.syncNotes(trigger = null).e2eeBlocked) }
+        assertEquals(listOf("e2ee_active", "e2ee_newer_version"), h.activityLog().map { it.why })
+        val why = E2eeGate.blockedWhy(h.prefs, SyncUrlBuilder(h.prefs))
+        assertEquals(R.string.sync_e2ee_newer_version_short, E2eeGate.blockedMessage(why))
+        h.encrypt()
+        assertTrue(service.syncNotes(trigger = null).isSuccess)
+        val resumed = h.activityLog().single { it.op == ActivityLog.Op.SYNC_UNBLOCKED }
+        assertEquals(R.string.activity_op_sync_version_supported, E2eeGate.unblockedMessage(resumed.why))
+    }
+
+    @Test fun `restore refuses even with the key`() = runTest {
+        h.encrypt()
+
+        val result = service().restoreFromServer(RestoreMode.REPLACE)
+
+        assertFalse(result.isSuccess)
+        assertEquals(note, h.storage.loadNote(note.id))
     }
 
     private companion object {

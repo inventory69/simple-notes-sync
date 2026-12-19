@@ -81,4 +81,25 @@ class AssetGcTest {
         assertTrue(targets.localToDelete.isEmpty())
         assertTrue(targets.remoteToDelete.isEmpty())
     }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 4): Kein referenzierter Name liegt auf dem Server → anderer Namensraum, nichts löschen. */
+    @Test fun `a foreign namespace on the server is never swept`() {
+        val targets = AssetGc.computeTargets(
+            referenced = setOf("a.webp", "b.webp"),
+            localMtimes = emptyMap(),
+            serverMtimes = mapOf("3f9c.webp" to old, "77ab.webp" to old),
+            now = now,
+            allowRemoteSweep = true
+        )
+        assertTrue(targets.remoteToDelete.isEmpty())
+
+        val shared = AssetGc.computeTargets(
+            referenced = setOf("a.webp"),
+            localMtimes = emptyMap(),
+            serverMtimes = mapOf("a.webp" to old, "orphan.webp" to old),
+            now = now,
+            allowRemoteSweep = true
+        )
+        assertEquals("one shared name: same namespace, sweep as before", setOf("orphan.webp"), shared.remoteToDelete)
+    }
 }

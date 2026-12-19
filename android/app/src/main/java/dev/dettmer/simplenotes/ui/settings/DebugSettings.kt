@@ -3,8 +3,11 @@ package dev.dettmer.simplenotes.ui.settings
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.MigrationPhase
+import dev.dettmer.simplenotes.sync.MigrationStop
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
@@ -26,6 +29,9 @@ import kotlinx.coroutines.withContext
 // 🆕 v2.14.0: In Beta-Builds von Anfang an offen: Tester sollen für einen Sync-Log nicht
 // erst das Easter-Egg finden müssen. Release-Builds bleiben beim 5-Tap-Gate.
 private var devOptionsUnlocked = BuildConfig.BETA_BUILD
+
+/** 🧪 v2.28.0: Was die Debug-Karte mit dem verschlüsselten Ordner tut, siehe [DebugSettings.e2ee]. */
+enum class E2eeDebugAction { ENCRYPT, ABORT, DISABLE }
 
 /** Debug-Screen und Entwickleroptionen: Logs, Log-Export, Caches leeren. */
 class DebugSettings(private val ctx: SettingsContext) {
@@ -59,16 +65,37 @@ class DebugSettings(private val ctx: SettingsContext) {
         }
     }
 
-    // 🆕 v2.27.0 (E2EE-Slice 3): Klartext ins E2EE-Layout, Schalter nur in Debug-Builds. Fällt mit Slice 4 weg.
-    private val _e2eeLayout = MutableStateFlow(prefs.getBoolean(Constants.KEY_DEBUG_E2EE_LAYOUT, false))
-    val e2eeLayout: StateFlow<Boolean> = _e2eeLayout.asStateFlow()
-
-    fun setE2eeLayout(enabled: Boolean) {
-        _e2eeLayout.value = enabled
+    /**
+     * 🧪 v2.28.0 (E2EE-Slice 4): Migration mit [E2EE_TEST_PASSPHRASE] starten oder fortsetzen, auf einem weiteren Gerät
+     * beitreten, abbrechen oder ausschalten. Nur Debug-Builds, bis Slice 5 die richtige Oberfläche bringt. Texte englisch
+     * wie der ganze Debug-Bereich ohne Weblate.
+     */
+    fun e2ee(action: E2eeDebugAction) {
         ctx.scope.launch {
-            val count = withContext(Dispatchers.IO) { WebDavSyncService.switchE2eeLayout(prefs, NotesStorage(ctx.app), enabled) }
-            Logger.w(TAG, "🧪 [DEBUG] E2EE layout ${if (enabled) "on" else "off"}, $count notes queued for upload")
-            ctx.toast("E2EE layout ${if (enabled) "on" else "off"}: $count notes queued for upload")
+            val service = WebDavSyncService(ctx.app)
+            val message = try {
+                when (action) {
+                    E2eeDebugAction.ENCRYPT -> {
+                        val recovery = RecoveryCode.generate()
+                        val status = service.startMigration(E2EE_TEST_PASSPHRASE, recovery)
+                        if (status.reason == MigrationStop.MARKER && status.phase == null) {
+                            "Joined: ${service.joinEncryption(E2EE_TEST_PASSPHRASE)} notes to upload"
+                        } else {
+                            if (status.phase == MigrationPhase.CLAIMED || status.phase == MigrationPhase.SOURCE) {
+                                Logger.w(TAG, "🧪 [DEBUG] Recovery code of a new migration: $recovery")
+                            }
+                            "Migration: ${status.phase} (${status.reason})"
+                        }
+                    }
+                    E2eeDebugAction.ABORT -> "Abort: ${service.abortMigration().reason}"
+                    E2eeDebugAction.DISABLE -> service.disableEncryption().let { "Encryption turned off" }
+                }
+            } catch (e: Exception) {
+                Logger.e(TAG, "🧪 [DEBUG] E2EE $action failed: ${e.message}")
+                "$action failed: ${e.message}"
+            }
+            Logger.w(TAG, "🧪 [DEBUG] $message")
+            ctx.toast(message)
         }
     }
 
@@ -154,5 +181,8 @@ class DebugSettings(private val ctx: SettingsContext) {
 
     private companion object {
         const val TAG = "DebugSettings"
+
+        /** Fest, damit ein zweites Gerät später (Slice 4C/5) mit derselben Passphrase beitreten kann. */
+        const val E2EE_TEST_PASSPHRASE = "simple-notes-test"
     }
 }

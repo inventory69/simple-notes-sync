@@ -64,6 +64,7 @@ class SyncConflictResolverTest {
             editor
         }
         context = mockk {
+            every { applicationContext } returns this@mockk
             every { filesDir } returns tmpDir
             every { getSharedPreferences(any(), any()) } returns prefs
         }

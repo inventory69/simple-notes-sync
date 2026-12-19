@@ -11,6 +11,8 @@ import dev.dettmer.simplenotes.models.Folder
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.sync.PendingServerDeletions
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
+import dev.dettmer.simplenotes.sync.folderEntries
+import dev.dettmer.simplenotes.sync.strictJson
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
 import dev.dettmer.simplenotes.utils.writeTextAtomic
@@ -54,9 +56,14 @@ class FolderStore(private val context: Context) {
     /** Alle Einträge inkl. Tombstones (für Sync-Merge). */
     suspend fun loadMeta(): List<FolderMeta> = mutex.withLock { loadMetaUnsafe() }
 
+    internal suspend fun loadMetaStrict(): List<FolderMeta> = mutex.withLock {
+        if (!file.exists()) return@withLock emptyList()
+        strictJson.fromJson(file.readText(), com.google.gson.JsonElement::class.java).folderEntries(legacy = true)
+    }
+
     /** Komplette Liste schreiben (Sync-Merge-Ergebnis). Kein dirty-Flag. */
     suspend fun replaceMeta(list: List<FolderMeta>) = mutex.withLock {
-        writeMetaUnsafe(list)
+        withContext(Dispatchers.IO) { file.writeTextAtomic(gson.toJson(list)) }
     }
 
     /** Sichtbare Ordnernamen (nicht deleted), alphabetisch case-insensitiv. */
@@ -212,33 +219,31 @@ class FolderStore(private val context: Context) {
 
     /** Ordner, deren Server-Eintrag beim nächsten folders.json-Sync tombstoned werden soll
      *  („Vom Server entfernen" beim nachträglichen Ausschließen). Selbst-löschend nach Erfolg. */
-    // 🔧 v2.22.0: die Queue ist an ihr Sync-Ziel (Notes-URL) gebunden, sonst landete der Tombstone
-    // nach einem Server-/Ordnerwechsel im folders.json des neuen Ziels. Fremde Queues bleiben
-    // unsichtbar, bis ihr Ziel wieder aktiv ist; ein set() der Aufrufer ersetzt sie.
-    // ponytail: ein Ziel je Queue, kein Verfall; pro-Eintrag-Ziel wie bei PendingDeletion erst,
-    // wenn jemand Queues für zwei Ziele parallel braucht.
     fun getServerRemovalQueue(): Set<String> {
-        val names = prefs.getStringSet(KEY_LOCAL_ONLY_SERVER_REMOVAL, emptySet()) ?: emptySet()
-        if (names.isEmpty()) return emptySet()
-        val current = currentSyncTarget()
-        if (!prefs.contains(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET)) {
-            // Altdaten ohne Ziel: als aktuelles Ziel festschreiben (Verhalten vor v2.22.0)
-            if (current != null) prefs.edit { putString(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET, current) }
-            return names
-        }
-        return if (prefs.getString(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET, null) == current) names else emptySet()
+        val key = removalKey()
+        return prefs.getStringSet(key, emptySet()).orEmpty()
     }
 
     fun setServerRemovalQueue(names: Set<String>) {
-        val target = currentSyncTarget()
+        val key = removalKey()
         prefs.edit {
-            putStringSet(KEY_LOCAL_ONLY_SERVER_REMOVAL, names.toSet())
-            if (target != null) {
-                putString(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET, target)
-            } else {
+            if (names.isEmpty()) remove(key) else putStringSet(key, names.toSet())
+        }
+    }
+
+    /** Alte Queue einmalig an ihr bisheriges Ziel binden. Kein Überschreiben beim Layoutwechsel. */
+    private fun removalKey(): String {
+        val current = currentSyncTarget()
+        val legacy = prefs.getStringSet(KEY_LOCAL_ONLY_SERVER_REMOVAL, emptySet()).orEmpty()
+        if (legacy.isNotEmpty() && current != null) {
+            val owner = prefs.getString(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET, null) ?: current
+            prefs.edit {
+                putStringSet("$KEY_LOCAL_ONLY_SERVER_REMOVAL|$owner", legacy.toSet())
+                remove(KEY_LOCAL_ONLY_SERVER_REMOVAL)
                 remove(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET)
             }
         }
+        return if (current == null) KEY_LOCAL_ONLY_SERVER_REMOVAL else "$KEY_LOCAL_ONLY_SERVER_REMOVAL|$current"
     }
 
     /** Notes-URL des aktiven Ziels, wie in [PendingServerDeletions]. `null` = kein Server. */
@@ -293,6 +298,7 @@ class FolderStore(private val context: Context) {
         }
         prefs.edit {
             remove(KEY_LOCAL_ONLY_FOLDERS)
+            prefs.all.keys.filter { it.startsWith("$KEY_LOCAL_ONLY_SERVER_REMOVAL|") }.forEach { remove(it) }
             remove(KEY_LOCAL_ONLY_SERVER_REMOVAL)
             remove(KEY_LOCAL_ONLY_SERVER_REMOVAL_TARGET)
         }

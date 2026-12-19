@@ -1,6 +1,6 @@
 # Features
 
-Everything Simple Notes Sync does, as of v2.27.0. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything Simple Notes Sync does, as of v2.28.0. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 
@@ -21,8 +21,9 @@ Everything Simple Notes Sync does, as of v2.27.0. What changed in which version 
 ## Checklists
 
 - Tap to check, long press to drag. Dragging an item across the divider checks or unchecks it.
-- Sort manually, alphabetically, unchecked first, checked last, or by creation date. Checked items sit below a divider with a count.
+- Sort manually, alphabetically, unchecked first (also A → Z), checked last, or by creation date. Checked items sit below a divider with a count.
 - Unchecking puts an item back where it was.
+- Typing the start of a checked item into a new row offers it again. Picking it unchecks it instead of adding it twice.
 - One level of sub-items. A parent and its sub-items sort and move together, checking a parent checks its sub-items.
 - Read mode: item texts are locked, drag handles and menus are hidden, tapping a row checks it. Existing checklists can open in read mode by default.
 
@@ -35,7 +36,9 @@ Everything Simple Notes Sync does, as of v2.27.0. What changed in which version 
 - Filter by text notes or checklists, and search across all folders.
 - Archive notes you want out of the way without deleting them.
 - Trash. Deleted notes stay there for 30 days by default (configurable from immediately up to 90 days) and can be restored. Every delete has an undo snackbar.
-- List or grid. The grid has 1 to 5 columns, and the preview length goes from title only to extra long. Timestamps and the note icon can be hidden. Checklist previews in cards and widgets can hide completed items.
+- List or grid. The grid has 1 to 5 columns, and the preview length goes from title only to extra long. Timestamps and the note icon can be hidden. Sorted by creation date, cards show that date. Checklist previews in cards and widgets can hide completed items.
+- Links in card previews open in the browser. Turned off, a tap on a link opens the note.
+- Long notes, the note list and the settings show a scrollbar.
 - Light, dark and AMOLED mode, seven color schemes including Dynamic Color on Android 12 and newer, and five text sizes.
 - A custom app title, an in-app changelog and a "What's new" sheet after updates.
 - In the Google Play version, new versions download inside the app and a tap restarts into them. The F-Droid, IzzyOnDroid and GitHub builds contain no Google libraries.
@@ -58,9 +61,9 @@ Everything Simple Notes Sync does, as of v2.27.0. What changed in which version 
 - Notes deleted on another device land in the local trash.
 - A sync status dialog that shows the last successful sync, conflicts, missing files and failed syncs, each with a next step.
 - Notifications only for errors, warnings and conflicts by default.
-- Optional Markdown copies of every note on the server, for Obsidian or any other editor. Changes made there come back into the app.
+- Optional Markdown copies of every note on the server, for Obsidian or any other editor. Changes made there come back into the app. Not available with end-to-end encryption.
 - [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) for Windows and Linux uses the same server folder.
-- Sync pauses safely when another device encrypted the sync folder. See [SYNC.md](SYNC.md#sync-paused).
+- Optional end-to-end encryption (beta) with a passphrase and a recovery code. The server only stores encrypted files. See [SYNC.md](SYNC.md#end-to-end-encryption).
 - A configurable sync folder name, VPNs, and a Wi-Fi only option.
 - Self-signed certificates: trust one by its SHA-256 fingerprint in the connection test, or install your own CA on the phone. See [self-signed certificates](../QUICKSTART.md#4-self-signed-certificates).
 

@@ -8,8 +8,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.BugReport
@@ -42,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.ui.settings.E2eeDebugAction
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
@@ -51,6 +50,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
+import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.Logger
 import java.io.File
 import kotlinx.coroutines.launch
@@ -134,7 +134,6 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
     val lifecycleOwner = LocalLifecycleOwner.current
     val fileLoggingEnabled by viewModel.debug.fileLoggingEnabled.collectAsState()
     val syncDebugLoggingEnabled by viewModel.debug.syncDebugLoggingEnabled.collectAsState()
-    val e2eeLayout by viewModel.debug.e2eeLayout.collectAsState()
 
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showDisableAfterExportDialog by remember { mutableStateOf(false) }
@@ -162,7 +161,7 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScrollWithBar()
                 .padding(vertical = 8.dp)
         ) {
             SettingsGroup(
@@ -231,24 +230,33 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                             onClick = { showClearETagCacheDialog = true }
                         )
                     }
-                ) + listOfNotNull<GroupRow>(
-                    // 🆕 v2.27.0 (E2EE-Slice 3): nur Debug-Builds, Text bewusst fest (kein Weblate), fällt mit Slice 4 weg.
-                    if (BuildConfig.DEBUG) {
+                ) + if (BuildConfig.DEBUG) {
+                    // 🧪 v2.28.0 (E2EE-Slice 4): nur Debug-Builds, Text bewusst fest (kein Weblate), bis Slice 5.
+                    listOf(
+                        E2eeDebugAction.ENCRYPT to (
+                            "Encrypt or join (test passphrase)" to
+                                "Starts or resumes the migration into <folder>-e2ee/, or joins one another device finished. " +
+                                "Passphrase: simple-notes-test, the recovery code goes to the log."
+                            ),
+                        E2eeDebugAction.ABORT to ("Abort the migration" to "Only before the layout switch."),
+                        E2eeDebugAction.DISABLE to (
+                            "Turn encryption off" to
+                                "Writes the current notes back as plaintext and deletes <folder>-e2ee/. Sync first."
+                            )
+                    ).map { (action, text) ->
                         { pos ->
-                            SettingsSwitchCard(
+                            SettingsActionCard(
                                 icon = Icons.Filled.Lock,
-                                title = "E2EE layout (plaintext)",
-                                subtitle = "Syncs flat into <folder>-e2ee/ without encryption and writes no marker. " +
-                                    "Other devices don't notice. Use a throwaway sync folder only.",
-                                checked = e2eeLayout,
-                                onCheckedChange = { viewModel.debug.setE2eeLayout(it) },
-                                groupPosition = pos
+                                title = text.first,
+                                subtitle = text.second,
+                                groupPosition = pos,
+                                onClick = { viewModel.debug.e2ee(action) }
                             )
                         }
-                    } else {
-                        null
                     }
-                )
+                } else {
+                    emptyList()
+                }
             )
 
             SettingsGroup(

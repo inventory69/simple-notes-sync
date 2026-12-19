@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -47,10 +48,12 @@ import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SortDirection
 import dev.dettmer.simplenotes.models.SortOption
 import dev.dettmer.simplenotes.sync.SyncStateManager
+import dev.dettmer.simplenotes.ui.main.components.CardOptions
 import dev.dettmer.simplenotes.ui.main.components.CreateFolderDialog
 import dev.dettmer.simplenotes.ui.main.components.DeleteSelectionDialog
 import dev.dettmer.simplenotes.ui.main.components.ExcludeFolderSyncSheet
 import dev.dettmer.simplenotes.ui.main.components.FilterChipRow
+import dev.dettmer.simplenotes.ui.main.components.LocalCardOptions
 import dev.dettmer.simplenotes.ui.main.components.MoveToFolderSheet
 import dev.dettmer.simplenotes.ui.main.components.NoteColorPickerSheet
 import dev.dettmer.simplenotes.ui.main.components.NoteTypeFAB
@@ -156,6 +159,8 @@ fun MainScreen(
     // 🆕 v1.9.0 (F11): Filter row visibility toggle (default: hidden)
     var showFilterRow by remember { mutableStateOf(false) }
     val sortOption by viewModel.query.sortOption.collectAsState()
+    val cardLinksClickable by viewModel.display.cardLinksClickable.collectAsState()
+    val cardOptions = CardOptions(linksClickable = cardLinksClickable, showCreatedAt = sortOption == SortOption.CREATED_AT)
     val sortDirection by viewModel.query.sortDirection.collectAsState()
     // 🆕 v1.9.0 (F06): Note filter state
     val noteFilter by viewModel.query.noteFilter.collectAsState()
@@ -414,49 +419,51 @@ fun MainScreen(
                                 .weight(1f)
                                 .graphicsLayer { alpha = paneAlpha }
                         ) { folderKey ->
-                            NotesPane(
-                                folderKey = folderKey,
-                                isActive = folderKey == currentFolder,
-                                notes = notes,
-                                sortOption = sortOption,
-                                sortDirection = sortDirection,
-                                sortAndPin = sortAndPinForFolder,
-                                sortFoldersFn = sortFoldersForFolder,
-                                displayMode = displayMode,
-                                folders = folders,
-                                folderNoteCounts = folderNoteCounts,
-                                isServerConfigured = isServerConfigured,
-                                selectedNotes = selectedNotes,
-                                selectedFolders = selectedFolders,
-                                localOnlyFolderNames = localOnlyFolderNames, // 🆕 v2.8.0 (Local-Only Folders)
-                                isSelectionMode = isSelectionMode,
-                                timestampTicker = timestampTicker,
-                                gridAdaptiveScaling = gridAdaptiveScaling,
-                                gridManualColumns = gridManualColumns,
-                                notePreviewLength = notePreviewLength,
-                                showNoteTimestamp = showNoteTimestamp,
-                                showNoteTypeIcon = showNoteTypeIcon,
-                                hideCheckedInPreview = hideCheckedInPreview,
-                                collapsedSectionsForFolder = collapsedSectionsForFolder,
-                                sectionOrder = sectionOrder,
-                                scrollToTop = scrollToTop,
-                                syncScrollToTop = syncScrollToTop,
-                                noteFilter = noteFilter,
-                                colorFilter = colorFilter,
-                                showArchived = showArchived, // 🆕 v2.11.0 (Archive)
-                                searchActive = searchActive, // 🆕 v2.16.0 (#141)
-                                onResetScrollToTop = { viewModel.resetScrollToTop() },
-                                onResetSyncScrollToTop = { viewModel.sync.resetSyncCompletedScrollToTop() },
-                                onEnterFolder = { viewModel.folders.enterFolder(it) },
-                                onFolderLongPress = { viewModel.selection.startSelectionWithFolder(it) },
-                                onFolderSelectionToggle = { viewModel.selection.toggleFolderSelection(it) },
-                                onToggleSection = { viewModel.display.toggleSectionCollapsed(it) },
-                                onMoveSection = { from, to -> viewModel.display.swapSections(from, to) },
-                                onOpenNote = { onOpenNote(it) },
-                                onStartSelection = { viewModel.selection.startSelectionMode(it) },
-                                onToggleSelection = { viewModel.selection.toggleNoteSelection(it) },
-                                focusManager = focusManager
-                            )
+                            CompositionLocalProvider(LocalCardOptions provides cardOptions) {
+                                NotesPane(
+                                    folderKey = folderKey,
+                                    isActive = folderKey == currentFolder,
+                                    notes = notes,
+                                    sortOption = sortOption,
+                                    sortDirection = sortDirection,
+                                    sortAndPin = sortAndPinForFolder,
+                                    sortFoldersFn = sortFoldersForFolder,
+                                    displayMode = displayMode,
+                                    folders = folders,
+                                    folderNoteCounts = folderNoteCounts,
+                                    isServerConfigured = isServerConfigured,
+                                    selectedNotes = selectedNotes,
+                                    selectedFolders = selectedFolders,
+                                    localOnlyFolderNames = localOnlyFolderNames, // 🆕 v2.8.0 (Local-Only Folders)
+                                    isSelectionMode = isSelectionMode,
+                                    timestampTicker = timestampTicker,
+                                    gridAdaptiveScaling = gridAdaptiveScaling,
+                                    gridManualColumns = gridManualColumns,
+                                    notePreviewLength = notePreviewLength,
+                                    showNoteTimestamp = showNoteTimestamp,
+                                    showNoteTypeIcon = showNoteTypeIcon,
+                                    hideCheckedInPreview = hideCheckedInPreview,
+                                    collapsedSectionsForFolder = collapsedSectionsForFolder,
+                                    sectionOrder = sectionOrder,
+                                    scrollToTop = scrollToTop,
+                                    syncScrollToTop = syncScrollToTop,
+                                    noteFilter = noteFilter,
+                                    colorFilter = colorFilter,
+                                    showArchived = showArchived, // 🆕 v2.11.0 (Archive)
+                                    searchActive = searchActive, // 🆕 v2.16.0 (#141)
+                                    onResetScrollToTop = { viewModel.resetScrollToTop() },
+                                    onResetSyncScrollToTop = { viewModel.sync.resetSyncCompletedScrollToTop() },
+                                    onEnterFolder = { viewModel.folders.enterFolder(it) },
+                                    onFolderLongPress = { viewModel.selection.startSelectionWithFolder(it) },
+                                    onFolderSelectionToggle = { viewModel.selection.toggleFolderSelection(it) },
+                                    onToggleSection = { viewModel.display.toggleSectionCollapsed(it) },
+                                    onMoveSection = { from, to -> viewModel.display.swapSections(from, to) },
+                                    onOpenNote = { onOpenNote(it) },
+                                    onStartSelection = { viewModel.selection.startSelectionMode(it) },
+                                    onToggleSelection = { viewModel.selection.toggleNoteSelection(it) },
+                                    focusManager = focusManager
+                                )
+                            }
                         }
                     }
 

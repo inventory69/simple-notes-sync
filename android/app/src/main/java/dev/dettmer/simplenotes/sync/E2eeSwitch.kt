@@ -1,0 +1,287 @@
+package dev.dettmer.simplenotes.sync
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.google.gson.Gson
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeKeyStore
+import dev.dettmer.simplenotes.crypto.E2eeMarker
+import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.crypto.RecoveryCode
+import dev.dettmer.simplenotes.models.DeletionTracker
+import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.models.holdsLocalEdit
+import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.storage.FolderStore
+import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.WebDavSyncService.Companion.removeServerCaches
+import dev.dettmer.simplenotes.sync.parallel.DownloadTask
+import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
+import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
+import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.WebDavException
+import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.utils.AssetReferences
+import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.Logger
+import java.util.Date
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+private const val TAG = "E2eeSwitch"
+
+/**
+ * 🆕 v2.28.0 (E2EE-Slices 4C und 4D): Beitritt eines weiteren Geräts zu einem verschlüsselten Ordner und Ausschalten.
+ * Läuft unter `WebDavSyncService.syncMutex`. Plan: `project-docs/simple-notes-sync/e2ee/slice-4.md`, Abschnitte C und D.
+ */
+internal class E2eeSwitch(
+    private val context: Context,
+    private val prefs: SharedPreferences,
+    private val storage: NotesStorage,
+    private val dav: WebDavClient
+) {
+    private val urls = SyncUrlBuilder(prefs)
+    private val server = checkNotNull(urls.getServerUrl())
+    private val folder = urls.folderName()
+    private val keys = E2eeKeyStore(context)
+    private val folders = FolderStore(context)
+    private val markerUrl = urls.getE2eeMarkerUrl(server)
+    private val destination = urls.encryptedNotesUrl(server)
+
+    /**
+     * 4C: Marker per Passphrase oder Recovery-Code entsperren und die von Gerät A zuletzt veröffentlichte Löschliste streng
+     * lesen (Vertrag aus 4B). Dann alles aus `<sf>-e2ee/` lesen und je Notiz über den gemerkten gemeinsamen Text abgleichen,
+     * sonst überschriebe dieses Gerät A oder legte dessen Notizen in den Papierkorb (Gefahr 6). Erst danach Schlüssel,
+     * Caches, Layout-Flag und Ziel. Bis dahin bleibt das Gerät gesperrt, ein Abbruch lässt sich wiederholen.
+     *
+     * Derselbe Abgleich bei schon gesetztem Layout-Flag: nach einem Gerätewechsel mit zurückgespielten Prefs (Schlüssel fehlt,
+     * Slice 5) und wenn der Marker zu einem neuen Schlüssel gehört (anderswo aus- und wieder eingeschaltet).
+     *
+     * @return Zahl der Notizen, die der nächste Sync hochlädt. `null`: Die Migration ist noch nicht veröffentlicht, nichts
+     *   geschrieben.
+     */
+    suspend fun join(secret: String): Int? {
+        check(!keys.migrating)
+        val marker = E2eeMarker.parse(checkNotNull(E2eeGate.fetchMarker(dav, markerUrl)) { "No marker" })
+        val master = unlock(marker, secret)
+        val state = E2eeState.Unlocked(master)
+        val ledger = readLedger(destination + DeletionSyncManager.DELETIONS_FILE_NAME, state) ?: return null
+        val remote = readAll(state)
+        val cache = ETagCache(prefs)
+        val updates = mutableMapOf<String, String?>()
+        var uploads = 0
+        for (local in storage.loadAllNotes(forceReload = true)) {
+            if (folders.isLocalOnly(local.folderName) || local.syncStatus == SyncStatus.DELETED_ON_SERVER) continue
+            val (copy, etag) = remote[local.id] ?: (null to null)
+            // Nur für lokale Notizen: Mit passendem ETag übersähe der Download eine Notiz, die hier fehlt.
+            if (copy != null) {
+                updates[ETagCache.jsonETagKey(local.id)] = etag
+                updates[ETagCache.contentHashKey(local.id)] = copy.contentHash()
+                updates[ETagCache.baseHashKey(local.id)] = copy.textHash()
+            }
+            val next = joined(local, copy, ledger, cache.getBaseHash(local.id)) ?: local
+            if (next != local) storage.updateNote(local.id) { onDisk -> next.takeIf { onDisk == local } }
+            if (next.syncStatus == SyncStatus.PENDING || next.syncStatus == SyncStatus.LOCAL_ONLY) uploads++
+        }
+        currentCoroutineContext().ensureActive()
+        commitJoin(master, updates)
+        Logger.i(TAG, "Joined the encrypted folder, $uploads notes to upload")
+        return uploads
+    }
+
+    /** Schlüssel, Caches, Layout-Flag und Ziel. Die Caches in einem Schreibvorgang mit dem Flag. */
+    private suspend fun commitJoin(master: ByteArray, updates: Map<String, String?>) {
+        keys.save(master, server, folder)
+        val editor = prefs.edit().apply { removeServerCaches(prefs) }
+        for ((key, value) in updates) editor.putString(key, value)
+        editor.putString(Constants.KEY_E2EE_LAYOUT_MARKER, markerUrl)
+            .putString(Constants.KEY_SYNC_STATE_TARGET, SyncTarget.of(context, destination))
+        check(editor.commit() && urls.e2eeLayout)
+        PendingServerDeletions(context).retarget(urls.plainNotesUrl(server), destination)
+    }
+
+    /** Neuer Stand einer lokalen Notiz gegen ihre verschlüsselte Kopie, `null` = bleibt. Gleicher Text wird SYNCED. */
+    private fun joined(local: Note, copy: Note?, ledger: DeletionTracker, baseHash: String?): Note? = when {
+        // Steht sie in der Liste, legt der nächste Sync sie wie sonst in den Papierkorb.
+        copy == null -> local.copy(syncStatus = SyncStatus.PENDING)
+            .takeIf { local.syncStatus == SyncStatus.SYNCED && !ledger.isDeleted(local.id) }
+        local.contentHash() == copy.contentHash() -> local.copy(syncStatus = SyncStatus.SYNCED)
+        // Ein offener Konflikt bleibt offen, der Nutzer entscheidet. Nach einem früheren Beitritt ist der gemerkte Text schon
+        // die Serverfassung, der Merge hielte dann nur diese Seite für geändert und überschriebe die andere.
+        local.syncStatus == SyncStatus.CONFLICT -> null
+        // Nur die andere Seite hat geändert.
+        local.syncStatus == SyncStatus.SYNCED -> copy.copy(syncStatus = SyncStatus.SYNCED)
+        else -> mergeRelocated(local, copy, baseHash)?.copy(syncStatus = SyncStatus.PENDING)
+            ?: local.copy(syncStatus = SyncStatus.CONFLICT)
+    }
+
+    /** Slice 5, „Prüfen“: Passt [secret] zum Marker und zum Schlüssel dieses Geräts? Schreibt nichts. */
+    fun verify(secret: String): Boolean {
+        val marker = E2eeMarker.parse(checkNotNull(E2eeGate.fetchMarker(dav, markerUrl)) { "No marker" })
+        val key = checkNotNull(keys.load(server, folder)) { "No key for this folder" }
+        return try {
+            unlock(marker, secret).contentEquals(key)
+        } catch (_: E2eeException) {
+            false
+        }
+    }
+
+    /**
+     * Slice 5, Bereinigung: der Klartext von vor der Migration (`<sf>/`, `<sf>-assets/`, `<sf>-md/`). Nur nach der
+     * Bestätigung „alle Geräte verschlüsseln“, sonst verlöre ein Gerät ohne Schlüssel seinen Abgleich. Geräte ab v2.20.0
+     * sehen danach weiter den Marker und halten an.
+     */
+    suspend fun removePlaintext() {
+        check(!keys.migrating && urls.e2eeLayout)
+        val master = checkNotNull(keys.load(server, folder)) { "No key for this folder" }
+        E2eeMarker.parse(checkNotNull(E2eeGate.fetchMarker(dav, markerUrl)) { "No marker" }).verify(master)
+        for ((url, suffix) in listOf(
+            urls.plainNotesUrl(server) to "",
+            urls.plainAssetsUrl(server) to SyncUrlBuilder.ASSETS_SUFFIX,
+            urls.getMarkdownUrl(server) to SyncUrlBuilder.MARKDOWN_SUFFIX
+        )) {
+            // Nie die Wurzel oder einen fremden Ordner (Gefahr 5).
+            check(folder.isNotEmpty() && url.trimEnd('/').endsWith("/$folder$suffix"))
+            currentCoroutineContext().ensureActive()
+            deleteIfPresent(url)
+        }
+        Logger.i(TAG, "Removed the plaintext copy")
+    }
+
+    /** Recovery-Code, wenn die Eingabe so aussieht, sonst Passphrase. Falsch: [E2eeException]. */
+    private fun unlock(marker: E2eeMarker, secret: String): ByteArray {
+        if (RecoveryCode.normalize(secret) != null) {
+            try {
+                return marker.unlockWithRecoveryCode(secret)
+            } catch (_: E2eeException) {
+                // Eine Passphrase, die wie ein Code aussieht.
+            }
+        }
+        return marker.unlockWithPassphrase(secret)
+    }
+
+    /**
+     * 4D: Den aktuellen Stand aus `<sf>-e2ee/` lesbar nach `<sf>/` legen, dort Veraltetes entfernen, dann `<sf>-e2ee/` samt
+     * Marker in einem DELETE. Erst danach laufen andere Clients im Klartext. Zuletzt lokal: Layout-Flag und Schlüssel weg,
+     * der nächste Sync gleicht über den Zielwechsel ab ([WebDavSyncService] `adoptNewTarget`).
+     *
+     * Fehlt der Marker schon (auf einem anderen Gerät ausgeschaltet), nur der lokale Teil. Der Nutzer hat das bestätigt,
+     * von selbst fällt kein Gerät mit Schlüssel auf Klartext zurück.
+     */
+    suspend fun disable() {
+        check(!keys.migrating)
+        val marker = E2eeGate.fetchMarker(dav, markerUrl)
+        if (marker != null) {
+            val master = checkNotNull(keys.load(server, folder)) { "No key for this folder" }
+            E2eeMarker.parse(marker).verify(master)
+            check(urls.e2eeLayout)
+            // Offene Änderungen erst verschlüsselt hochladen, sonst fehlten sie im Klartext.
+            check(storage.loadAllNotes(forceReload = true).none { it.syncStatus.holdsLocalEdit && !folders.isLocalOnly(it.folderName) }) {
+                "Sync first"
+            }
+            restorePlain(E2eeState.Unlocked(master))
+            currentCoroutineContext().ensureActive()
+            dav.delete(destination)
+            deleteIfPresent(urls.encryptedAssetsUrl(server))
+        }
+        check(prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).commit())
+        keys.clear()
+        Logger.i(TAG, "Encryption turned off")
+    }
+
+    private suspend fun restorePlain(state: E2eeState) {
+        val listed = dav.list(destination)
+        val markerTime = checkNotNull(listed.single { !it.isDirectory && it.name == MARKER_NAME }.modified)
+        val notes = readAll(state).mapValues { it.value.first }
+        val folderList = dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
+        val ledger = readLedger(destination + DeletionSyncManager.DELETIONS_FILE_NAME, state) ?: DeletionTracker()
+        val plain = urls.plainNotesUrl(server)
+        if (dav.listOrNull(plain) == null) dav.createDirectory(plain)
+        // Bilder vor den Notizen, die auf sie zeigen.
+        restoreAssets(notes.values, state)
+
+        for (dir in notes.values.mapNotNull { it.folderName }.distinct()) dav.createDirectory(urls.plainFolderUrl(server, dir))
+        for (note in notes.values) {
+            currentCoroutineContext().ensureActive()
+            dav.put(urls.plainFolderUrl(server, note.folderName) + "${note.id}.json", note.toJson().toByteArray(), "application/json")
+        }
+        if (folderList != null) {
+            dav.put(plain + FolderSyncManager.FOLDERS_FILE_NAME, Gson().toJson(folderList).toByteArray(), "application/json")
+        }
+        val plainLedgerUrl = plain + DeletionSyncManager.DELETIONS_FILE_NAME
+        val merged = DeletionSyncManager.merge(readLedger(plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker(), ledger.deletedNotes)
+        dav.put(plainLedgerUrl, merged.toJson().toByteArray(), "application/json")
+        removeStalePlain(notes, markerTime)
+    }
+
+    private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState) {
+        val assets = urls.plainAssetsUrl(server)
+        if (dav.listOrNull(assets) == null) dav.createDirectory(assets)
+        val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
+        for (name in AssetReferences.extractAllReferenced(notes.toList()) - present) {
+            currentCoroutineContext().ensureActive()
+            val local = AssetStore(context).getAssetFile(name)
+            val bytes = if (local.isFile) {
+                local.readBytes()
+            } else {
+                state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
+            }
+            dav.put(assets + name, bytes, "application/octet-stream")
+        }
+    }
+
+    private suspend fun removeStalePlain(notes: Map<String, Note>, markerTime: Date) {
+        // Kopien an alten Plätzen und Notizen von vor der Verschlüsselung, die es nicht mehr gibt. Was ein alter Client erst
+        // danach in den Klartextordner schrieb, bleibt und kommt als Notiz zurück.
+        val emptied = mutableSetOf<String>()
+        for ((dir, file) in MigrationSource(context, prefs, storage, dav).plainNotes()) {
+            val current = notes[file.name.removeSuffix(".json")]
+            val stale = if (current != null) current.folderName != dir else file.modified?.let { it <= markerTime } == true
+            if (!stale) continue
+            deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
+            if (dir != null) emptied += dir
+        }
+        // Ein leerer alter Ordner käme sonst beim nächsten Sync als Ordner zurück.
+        for (dir in emptied - notes.values.mapNotNull { it.folderName }.toSet()) {
+            val url = urls.plainFolderUrl(server, dir)
+            if (WebDavSyncService.isDeletableEmptyDir(url, dav.listOrNull(url))) deleteIfPresent(url)
+        }
+    }
+
+    /** Alle Notizen aus `<sf>-e2ee/` samt ETag. Jeder Lese- oder Entschlüsselungsfehler bricht ab, bevor etwas geschrieben ist. */
+    private suspend fun readAll(state: E2eeState): Map<String, Pair<Note, String?>> {
+        val files = dav.list(destination).filter {
+            !it.isDirectory && it.name.endsWith(".json") && NoteDownloader.UUID_REGEX.matches(it.name.removeSuffix(".json"))
+        }
+        val tasks = files.map { DownloadTask(it.name.removeSuffix(".json"), destination + it.name, it, it.etag, it.modified?.time ?: 0L) }
+        val downloader = ParallelDownloader(dav, retryCount = 0) { id, bytes ->
+            state.open(E2eeCrypto.noteContext(id), bytes).decodeToString(throwOnInvalidSequence = true)
+        }
+        val notes = mutableMapOf<String, Pair<Note, String?>>()
+        for (batch in tasks.chunked(ParallelDownloader.DEFAULT_MAX_PARALLEL)) {
+            for (result in downloader.downloadAll(batch)) {
+                if (result is DownloadTaskResult.Failure) throw result.error
+                check(result is DownloadTaskResult.Success)
+                notes[result.noteId] = MigrationSource.checkedNote(result.content, result.noteId) to result.etag
+            }
+        }
+        return notes
+    }
+
+    private fun readLedger(url: String, state: E2eeState): DeletionTracker? =
+        dav.readMetadata(url, state, E2eeCrypto.DELETIONS)?.let(DeletionSyncManager::parseLedger)
+
+    private fun deleteIfPresent(url: String) {
+        try {
+            dav.delete(url)
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+        }
+    }
+
+    private companion object {
+        const val MARKER_NAME = "e2ee.json"
+    }
+}

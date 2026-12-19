@@ -174,6 +174,7 @@
     <string name="sort_checklist_alpha_asc">A → Z</string>
     <string name="sort_checklist_alpha_desc">Z → A</string>
     <string name="sort_checklist_unchecked_first">Unerledigte zuerst</string>
+    <string name="sort_checklist_unchecked_first_alpha">Unerledigte zuerst, A → Z</string>
     <string name="sort_checklist_checked_first">Erledigte zuerst</string>
     <string name="sort_checklist_creation_date">Erstellungsdatum ↑</string>
     <string name="sort_checklist_creation_date_desc">Erstellungsdatum ↓</string>
@@ -331,6 +332,87 @@
     <string name="sync_e2ee_blocked_short">Sync pausiert: Der Ordner wurde auf einem anderen Gerät verschlüsselt</string>
     <string name="restore_e2ee_blocked">Dieser Sync-Ordner wurde auf einem anderen Gerät Ende-zu-Ende verschlüsselt. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb wurde nichts wiederhergestellt. Deine lokalen Notizen wurden nicht verändert.</string>
     <string name="sync_e2ee_blocked_long">Ein anderes Gerät hat die Ende-zu-Ende-Verschlüsselung für diesen Sync-Ordner eingeschaltet. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt. Aktualisiere die App oder schalte die Verschlüsselung auf dem anderen Gerät aus.</string>
+    <string name="sync_e2ee_newer_version_short">Der Sync pausiert, weil dieser Ordner ein neueres Verschlüsselungsformat verwendet</string>
+    <string name="sync_e2ee_newer_version_long">Aktualisiere die App, um diesen Ordner zu lesen. Bis dahin bleiben deine Änderungen auf diesem Gerät und die App verändert keine Dateien auf dem Server.</string>
+    <string name="activity_op_sync_marker_restored">Der Sync läuft wieder. Die Verschlüsselungsdatei e2ee.json ist wieder auf dem Server.</string>
+    <string name="activity_op_sync_version_supported">Der Sync läuft wieder. Das Verschlüsselungsformat blockiert den Sync nicht mehr.</string>
+    <string name="activity_op_sync_access_restored">Der Sync läuft wieder. Dieses Gerät kann den Ordner wieder lesen.</string>
+    <string name="activity_op_decrypt_fail">Die Notiz vom Server ließ sich nicht entschlüsseln</string>
+    <plurals name="sync_e2ee_undecryptable_count">
+        <item quantity="one">%1$d Notiz ließ sich nicht entschlüsseln</item>
+        <item quantity="other">%1$d Notizen ließen sich nicht entschlüsseln</item>
+    </plurals>
+    <string name="sync_e2ee_undecryptable_hint">Die App hat die betroffenen Dateien auf dem Server übersprungen. Lokale Kopien bleiben unverändert. Details findest du im Aktivitätsprotokoll.</string>
+    <string name="sync_e2ee_marker_gone_short">Sync pausiert: Die Verschlüsselungsdatei e2ee.json dieses Ordners fehlt</string>
+    <string name="sync_e2ee_marker_gone_long">Dieses Gerät verschlüsselt diesen Sync-Ordner, aber seine Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Damit deine Notizen nicht unverschlüsselt hochgeladen werden, ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt.</string>
+    <!-- 🆕 v2.28.0 (E2EE-Slice 5): Einstellungen für die Verschlüsselung -->
+    <string name="sync_e2ee_locked_short">Sync pausiert: Gib die Passphrase für diesen verschlüsselten Ordner ein</string>
+    <string name="sync_e2ee_locked_long">Dieser Sync-Ordner ist Ende-zu-Ende-verschlüsselt. Gib die Passphrase oder den Wiederherstellungscode unter Einstellungen, Sicherheit ein. Bis dahin ist der Sync pausiert, auf dem Server wird nichts verändert und deine Änderungen bleiben auf diesem Gerät.</string>
+    <string name="sync_e2ee_migrating_short">Sync pausiert: Der Sync-Ordner wird verschlüsselt</string>
+    <string name="sync_e2ee_migrating_long">Bis die Verschlüsselung fertig ist, ist der Sync pausiert. Sie läuft beim nächsten Sync weiter. Hält sie an, steht unter Einstellungen, Sicherheit, warum. Deine Änderungen bleiben auf diesem Gerät.</string>
+    <string name="e2ee_title">Ende-zu-Ende-Verschlüsselung</string>
+    <string name="e2ee_subtitle_on">Ende-zu-Ende-Verschlüsselung an</string>
+    <string name="e2ee_subtitle_off">Ende-zu-Ende-Verschlüsselung aus</string>
+    <string name="e2ee_status_checking">Server wird geprüft…</string>
+    <string name="e2ee_status_no_server">Richte zuerst einen Server ein. Die Verschlüsselung schützt die Notizen auf deinem Sync-Server.</string>
+    <string name="e2ee_status_unreachable">Der Server ist nicht erreichbar. Versuche es wieder, wenn du online bist.</string>
+    <string name="e2ee_status_off">Deine Notizen liegen lesbar auf dem Server. Mit Verschlüsselung verschlüsselt dieses Gerät Notizen, Ordner und Bilder vor dem Hochladen, der Server bekommt nur unlesbare Daten.</string>
+    <string name="e2ee_status_on">Dieser Sync-Ordner ist verschlüsselt. Notizen, Ordner und Bilder werden auf deinen Geräten verschlüsselt, bevor sie hochgeladen werden.</string>
+    <string name="e2ee_status_needs_secret">Dieser Sync-Ordner ist verschlüsselt. Gib die Passphrase oder den Wiederherstellungscode ein, um auf diesem Gerät zu synchronisieren. Deine Notizen auf diesem Gerät bleiben erhalten.</string>
+    <string name="e2ee_status_marker_gone">Die Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Wurde die Verschlüsselung auf einem anderen Gerät ausgeschaltet?</string>
+    <string name="e2ee_status_newer">Dieser Sync-Ordner nutzt ein neueres Verschlüsselungsformat. Aktualisiere die App, um zu synchronisieren.</string>
+    <string name="e2ee_status_migrating">Der Sync-Ordner wird verschlüsselt. Bis das fertig ist, ist der Sync pausiert.</string>
+    <string name="e2ee_busy">Läuft… lass die App geöffnet.</string>
+    <string name="e2ee_turn_on">Verschlüsselung einschalten</string>
+    <string name="e2ee_turn_on_warning">Andere Geräte synchronisieren diesen Ordner erst wieder, wenn du dort die Passphrase eingibst. Ältere App-Versionen und die Desktop-App können verschlüsselte Ordner noch nicht lesen. Die unverschlüsselten Dateien bleiben vorerst auf dem Server.</string>
+    <string name="e2ee_passphrase">Passphrase</string>
+    <string name="e2ee_passphrase_repeat">Passphrase wiederholen</string>
+    <string name="e2ee_passphrase_hint">Niemand kann die Passphrase zurücksetzen, auch nicht der Server-Admin. Du brauchst sie auf jedem Gerät.</string>
+    <string name="e2ee_passphrase_too_short">Mindestens %1$d Zeichen</string>
+    <string name="e2ee_passphrase_mismatch">Die Passphrasen stimmen nicht überein</string>
+    <string name="e2ee_recovery_title">Dein Wiederherstellungscode</string>
+    <string name="e2ee_recovery_text">Schreib diesen Code auf und bewahre ihn sicher auf. Wenn du die Passphrase vergisst, ist er der einzige Weg zu deinen Notizen. Ohne beides sind deine Notizen verloren.</string>
+    <string name="e2ee_recovery_confirm_title">Wiederherstellungscode bestätigen</string>
+    <string name="e2ee_recovery_confirm_text">Gib den Wiederherstellungscode ein, den du aufgeschrieben hast.</string>
+    <string name="e2ee_recovery_mismatch">Das ist nicht der Code von eben</string>
+    <string name="e2ee_recovery_copy">Code kopieren</string>
+    <string name="e2ee_recovery_copied">Kopiert</string>
+    <string name="e2ee_next">Weiter</string>
+    <string name="e2ee_start">Verschlüsseln</string>
+    <string name="e2ee_continue">Fortsetzen</string>
+    <string name="e2ee_cancel_migration">Verschlüsselung abbrechen</string>
+    <string name="e2ee_secret">Passphrase oder Wiederherstellungscode</string>
+    <string name="e2ee_unlock">Entsperren</string>
+    <string name="e2ee_unlocked">Entsperrt. Der Sync läuft wieder.</string>
+    <string name="e2ee_wrong_secret">Passphrase oder Wiederherstellungscode falsch</string>
+    <string name="e2ee_join_not_ready">Das andere Gerät ist mit dem Verschlüsseln noch nicht fertig. Versuche es später noch einmal.</string>
+    <string name="e2ee_verify">Passphrase prüfen</string>
+    <string name="e2ee_verify_subtitle">Stell sicher, dass du die Passphrase oder den Wiederherstellungscode noch kennst</string>
+    <string name="e2ee_verify_ok">Richtig</string>
+    <string name="e2ee_turn_off">Verschlüsselung ausschalten</string>
+    <string name="e2ee_turn_off_subtitle">Legt deine Notizen wieder lesbar auf den Server</string>
+    <string name="e2ee_turn_off_confirm">Deine Notizen, Ordner und Bilder liegen danach wieder lesbar auf dem Server. Andere Geräte fragen nach, bevor sie ohne Verschlüsselung synchronisieren.</string>
+    <string name="e2ee_turned_off">Verschlüsselung ist aus</string>
+    <string name="e2ee_sync_first">Der Sync ist nicht durchgelaufen, die Verschlüsselung bleibt an. Versuche es wieder, wenn der Server erreichbar ist.</string>
+    <string name="e2ee_turn_off_conflicts">Einige Notizen wurden auf zwei Geräten geändert. Löse die Konflikte und versuche es dann noch einmal.</string>
+    <string name="e2ee_marker_gone_yes">Ja, ohne Verschlüsselung synchronisieren</string>
+    <string name="e2ee_marker_gone_hint">Falls nicht, prüfe den Server. Der Sync bleibt pausiert und auf dem Server wird nichts verändert.</string>
+    <string name="e2ee_cleanup">Unverschlüsselte Kopie entfernen</string>
+    <string name="e2ee_cleanup_subtitle">Löscht die alten lesbaren Notizen, Bilder und Markdown-Dateien vom Server</string>
+    <string name="e2ee_cleanup_confirm">Die alte lesbare Kopie deiner Notizen wird vom Server gelöscht. Apps vor Version 2.20 erkennen die Verschlüsselung nicht und laden ihre Notizen wieder lesbar hoch. Aktualisiere sie vorher.</string>
+    <string name="e2ee_cleanup_check">Alle meine Geräte verschlüsseln</string>
+    <string name="e2ee_cleanup_done">Unverschlüsselte Kopie entfernt</string>
+    <string name="e2ee_enabled_done">Verschlüsselung ist an</string>
+    <string name="e2ee_action_failed">Das hat nicht geklappt. Details stehen im Log.</string>
+    <string name="e2ee_aborted">Verschlüsselung abgebrochen. Deine Notizen sind unverändert.</string>
+    <string name="e2ee_stop_network">Der Server ist nicht erreichbar. Die Verschlüsselung läuft beim nächsten Sync weiter.</string>
+    <string name="e2ee_stop_conflict">Einige Notizen wurden auf zwei Geräten geändert. Brich die Verschlüsselung ab, löse die Konflikte und versuche es dann noch einmal.</string>
+    <string name="e2ee_stop_target">Server oder Sync-Ordner wurden geändert. Stell sie zurück, um fortzufahren, oder brich ab.</string>
+    <string name="e2ee_stop_marker">Ein anderes Gerät hat diesen Ordner schon verschlüsselt. Gib dessen Passphrase ein, um beizutreten.</string>
+    <string name="e2ee_stop_ownership">Im verschlüsselten Ordner auf dem Server liegen Dateien, die nicht von diesem Gerät stammen. Es wurde nichts verändert.</string>
+    <string name="e2ee_stop_source">Einige Dateien auf dem Server sind nicht lesbar. Es wurde nichts verändert. Details im Aktivitätsprotokoll.</string>
+    <string name="e2ee_stop_storage">Der Fortschritt konnte auf diesem Gerät nicht gespeichert werden. Es wurde nichts weiter verändert.</string>
+    <string name="e2ee_stop_paused">Die Verschlüsselung ist pausiert und läuft beim nächsten Sync weiter.</string>
     <string name="sync_status_paused">Sync pausiert</string>
     <!-- ============================= -->
     <!-- URL VALIDATION ERRORS         -->
@@ -717,11 +799,13 @@
     <string name="word_counter_description">Zeigt Wörter und Zeichen im Notiz-Editor. Tippen wechselt zu Zeichen, nochmal tippen blendet ihn aus.</string>
     <!-- 🆕 Issue #100: Zeitstempel/Icon auf Notizkarten -->
     <string name="note_card_show_timestamp_toggle">Zeitstempel anzeigen</string>
-    <string name="note_card_show_timestamp_description">Zeigt den Zeitstempel der letzten Bearbeitung auf Notizkarten an.</string>
+    <string name="note_card_show_timestamp_description">Zeigt das Datum auf Notizkarten an.</string>
     <string name="note_card_show_icon_toggle">Notiz-Icon anzeigen</string>
     <string name="note_card_show_icon_description">Zeigt das Typ-Icon und das Pin-Badge auf Notizkarten an.</string>
     <string name="note_card_hide_checked_toggle">Erledigte in Vorschauen ausblenden</string>
     <string name="note_card_hide_checked_description">Checklisten-Vorschauen auf Notizkarten und Widgets zeigen nur offene Einträge und wie viele erledigt sind.</string>
+    <string name="note_card_links_clickable_toggle">Links in Notizkarten öffnen</string>
+    <string name="note_card_links_clickable_description">Ein Tipp auf einen Link in der Kartenvorschau öffnet ihn. Ausgeschaltet sind Links nur hervorgehoben und ein Tipp öffnet die Notiz.</string>
     <!-- 🆕 Bild-Attachments: Kompressionsmodus -->
     <string name="settings_image_compression_title">Bildkompression</string>
     <string name="settings_image_compression_info">Gilt beim Einfügen eines neuen Bilds in eine Notiz. Bereits eingefügte Bilder werden nicht neu verarbeitet.</string>
@@ -874,6 +958,7 @@
     <string name="test_connection_success_md_exists">Server erreichbar. Ordner /%1$s/ gefunden (/%1$s-md/ existiert bereits und wird verwendet).</string>
     <string name="test_connection_success_first_sync">Server erreichbar. Ordner /%1$s/ und /%1$s-md/ werden beim ersten Sync erstellt.</string>
     <string name="test_connection_e2ee_blocked">Server erreichbar, aber /%1$s/ wurde auf einem anderen Gerät verschlüsselt. Der Sync ist pausiert.</string>
+    <string name="test_connection_e2ee_marker_gone">Server erreichbar, aber in /%1$s/ fehlt die Verschlüsselungsdatei e2ee.json. Der Sync ist pausiert.</string>
     <string name="cert_dialog_title">Diesem Zertifikat vertrauen?</string>
     <string name="cert_dialog_message">Der Server nutzt ein Zertifikat, dem dieses Gerät nicht vertraut, zum Beispiel ein selbstsigniertes. Nur vertrauen, wenn der Fingerabdruck des Zertifikats mit dem auf deinem Server übereinstimmt.</string>
     <string name="cert_dialog_changed">Das ist nicht mehr das Zertifikat, dem du zuletzt vertraut hast. Wenn du es auf dem Server nicht ausgetauscht hast, nicht fortfahren.</string>
@@ -1123,6 +1208,8 @@
     <string name="checklist_duplicate_item">Eintrag duplizieren</string>
     <string name="checklist_indent">Einrücken</string>
     <string name="checklist_outdent">Ausrücken</string>
+    <!-- Issue #184: checked entry offered while typing; read by TalkBack before its text -->
+    <string name="checklist_suggestion_checked">Abgehakt, antippen zum Aufhaken</string>
     <string name="checklist_copy_to_checklist">In andere Checkliste kopieren</string>
     <string name="checklist_copy_to_checklist_title">In Checkliste kopieren</string>
     <string name="checklist_copy_to_checklist_empty">Keine anderen Checklisten vorhanden. Erstelle zuerst eine weitere Checkliste.</string>

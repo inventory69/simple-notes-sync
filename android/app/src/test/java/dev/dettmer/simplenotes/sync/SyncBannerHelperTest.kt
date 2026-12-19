@@ -57,6 +57,12 @@ class SyncBannerHelperTest {
         assertEquals("files transferred", buildSyncResultBanner(context, result))
     }
 
+    @Test fun `a decryption warning is visible without transfers`() {
+        every { resources.getQuantityString(R.plurals.sync_e2ee_undecryptable_count, 1, 1) } returns "1 unreadable"
+        val result = SyncResult(isSuccess = true, undecryptableCount = 1)
+        assertEquals("1 unreadable", buildSyncResultBanner(context, result))
+    }
+
     @Test fun `a quiet sync still reports nothing`() {
         assertNull(buildSyncResultBanner(context, SyncResult(isSuccess = true)))
     }

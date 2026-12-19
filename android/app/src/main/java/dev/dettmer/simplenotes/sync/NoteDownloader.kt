@@ -2,6 +2,9 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -53,7 +56,11 @@ internal data class DownloadResult(
     // 🆕 Issue #128: Notizen, deren falsches DELETED_ON_SERVER zurückgenommen wurde.
     val healedCount: Int = 0,
     /** Kopien von Notizen, die auch woanders liegen, und von hier gelöschten. Für [RelocatedNotes.tidy]. */
-    val leftovers: List<ServerCopy> = emptyList()
+    val leftovers: List<ServerCopy> = emptyList(),
+    /** 🆕 v2.28.0 (E2EE-Slice 4): Notizen, die sich nicht entschlüsseln ließen. Nicht geschrieben, nicht gelöscht. */
+    val undecryptableCount: Int = 0,
+    /** 🆕 v2.28.0 (E2EE-Slice 4B): Einzelne Downloads, die scheiterten. Der normale Sync versucht sie beim nächsten Mal. */
+    val failedCount: Int = 0
 )
 
 /**
@@ -74,7 +81,9 @@ internal class NoteDownloader(
     private val connectionManager: ConnectionManager,
     private val markdownSyncManager: MarkdownSyncManager,
     private val ioDispatcher: CoroutineDispatcher,
-    private val folderStore: FolderStore // 🆕 v2.7.0 (Folders)
+    private val folderStore: FolderStore, // 🆕 v2.7.0 (Folders)
+    private val migrating: () -> Boolean = { false },
+    private val e2ee: () -> E2eeState = { E2eeState.Plain } // 🆕 v2.28.0 (E2EE-Slice 4)
 ) {
     companion object {
         private const val TAG = "NoteDownloader"
@@ -82,7 +91,9 @@ internal class NoteDownloader(
         private const val FOLDERS_FILE_NAME = "folders.json" // 🆕 v2.7.0 (Folders): von serverNoteIds ausschließen
         private const val ALL_DELETED_GUARD_THRESHOLD = 10
         private const val MASS_DELETION_GUARD_PERCENT = 50
-        private val UUID_REGEX = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+        /** Nur `<uuid>.json` ist eine Notiz. Auch die Migration lässt alles andere im Klartextordner liegen. */
+        internal val UUID_REGEX = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 
     /** Current configured sync folder name — read fresh from prefs each access. */
@@ -119,6 +130,9 @@ internal class NoteDownloader(
         var folderReconciledCount = 0
         var trashedDownloadedCount = 0
         var healedCount = 0 // 🆕 Issue #128: zurückgenommene Falsch-Trashungen
+        var failedCount = 0
+        val previousFailures = E2eeGate.undecryptableIds(prefs, urlBuilder)
+        val undecryptableIds = mutableSetOf<String>()
         // 🆕 Issue #128: Nur ein nachweislich vollständiges Listing darf Löschungen auslösen.
         // Fällt ein einziger Unterordner aus dem Scan, fehlen dessen Notizen in serverNoteIds —
         // ohne dieses Flag landen sie im Papierkorb, obwohl sie auf dem Server unangetastet sind.
@@ -348,7 +362,9 @@ internal class NoteDownloader(
 
                     // SECONDARY: Timestamp fallback — nur wenn kein E-Tag vorhanden
                     // (Erster Sync oder Server liefert keine E-Tags)
+                    // Nach einem Entschlüsselungsfehler belegt der Zeitstempel keinen erfolgreichen Download.
                     val noETagAndTimestampUnchanged = !forceOverwrite &&
+                        noteId !in previousFailures &&
                         fileExistsLocally &&
                         serverETag == null &&
                         lastSyncTime > 0 &&
@@ -413,9 +429,12 @@ internal class NoteDownloader(
                         Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
                     )
 
+                    // 🆕 v2.28.0 (E2EE-Slice 4): Nicht entschlüsselbar wird zur Failure unten, die ID bleibt in serverNoteIds.
+                    val state = e2ee()
                     val downloader = ParallelDownloader(
                         webdav = webdav,
-                        maxParallelDownloads = maxParallel
+                        maxParallelDownloads = maxParallel,
+                        decode = { id, bytes -> state.open(E2eeCrypto.noteContext(id), bytes).decodeToString() }
                     )
 
                     downloader.onProgress = { completed, total, currentFile ->
@@ -664,6 +683,11 @@ internal class NoteDownloader(
                             }
                             is DownloadTaskResult.Failure -> {
                                 Logger.e(TAG, "   ❌ Download failed: ${result.noteId} - ${result.error.message}")
+                                failedCount++
+                                // Auch ein Netzfehler beim erneuten Versuch hebt die Warnung nicht auf.
+                                if (result.error is E2eeException || result.noteId in previousFailures) {
+                                    undecryptableIds.add(result.noteId)
+                                }
                                 // Fehlerhafte Downloads nicht als verarbeitet markieren
                                 // → werden beim nächsten Sync erneut versucht
                             }
@@ -848,6 +872,14 @@ internal class NoteDownloader(
             listingComplete = false
         }
 
+        if (!listingComplete) undecryptableIds.addAll(previousFailures)
+        if (undecryptableIds != previousFailures) {
+            for (id in undecryptableIds - previousFailures) {
+                ActivityLog.log(ActivityLog.Op.DECRYPT_FAIL, ActivityLog.Src.REMOTE, id = id, title = storage.loadNote(id)?.title)
+            }
+            prefs.edit { putStringSet(Constants.KEY_E2EE_UNDECRYPTABLE_IDS, undecryptableIds) }
+        }
+
         // Save deletion tracker if modified
         if (trackerModified) {
             storage.saveDeletionTracker(deletionTracker)
@@ -860,7 +892,7 @@ internal class NoteDownloader(
         // 🆕 v1.8.0: Server-Deletions erkennen (nach Downloads)
         val allLocalNotes = storage.loadAllNotes()
         val deletedOnServerCount =
-            detectDeletions(serverNoteIds, allLocalNotes, deletionTracker, listingComplete)
+            detectDeletions(serverNoteIds, allLocalNotes, deletionTracker, listingComplete = listingComplete && !migrating())
 
         if (deletedOnServerCount > 0) {
             Logger.d(TAG, "$deletedOnServerCount note(s) detected as deleted on server")
@@ -880,7 +912,9 @@ internal class NoteDownloader(
             newFoldersDiscovered = newFoldersDiscovered,
             deletionDetectionSkipped = !listingComplete,
             healedCount = healedCount,
-            leftovers = leftovers
+            leftovers = leftovers,
+            undecryptableCount = undecryptableIds.size,
+            failedCount = failedCount
         )
     }
 
@@ -913,7 +947,8 @@ internal class NoteDownloader(
             it.syncStatus == SyncStatus.SYNCED && it.folderName?.lowercase() !in localOnlyFolders
         }
 
-        if (deletionDetectionBlocked(serverNoteIds, syncedNotes, localNotes.size, listingComplete)) return 0
+        // Die tatsächliche Vollständigkeit des Scans bleibt in DownloadResult erhalten.
+        if (deletionDetectionBlocked(serverNoteIds, syncedNotes, localNotes.size, listingComplete && !migrating())) return 0
 
         // 🆕 v1.8.0 (IMPL_022): Statistik-Log für Debugging
         Logger.d(
@@ -1063,9 +1098,6 @@ internal class NoteDownloader(
      * Deletes a note from the server (JSON + Markdown).
      * Does NOT delete from local storage!
      *
-     * v1.4.1: Supports v1.2.0 compatibility mode — also checks ROOT folder
-     * for notes created before the /notes/ directory structure.
-     *
      * Moved from WebDavSyncService.deleteNoteFromServer() in v2.0.0 (Commit 21).
      *
      * @param noteId The ID of the note to delete
@@ -1086,7 +1118,7 @@ internal class NoteDownloader(
             var deletedJson = false
             var deletedMd = false
 
-            // v1.4.1: Try to delete JSON from configured sync folder first (standard path)
+            check(PendingServerDeletions.validPath(noteId, folderName))
             // 🔧 v2.0.0 (Issue #44): Use try/delete instead of exists()+delete() to avoid
             // false-negative exists() on servers returning 403 for HEAD on collections.
             val jsonUrl = urlBuilder.getNotesFolderUrl(serverUrl, folderName) + "$noteId.json"
@@ -1095,21 +1127,8 @@ internal class NoteDownloader(
                 deletedJson = true
                 Logger.d(TAG, "🗑️ Deleted from server: $noteId.json (from /$activeSyncFolderName/)")
             } catch (e: java.io.IOException) {
-                if (e.isWebDavNotFound()) {
-                    // v1.4.1: Fallback - check ROOT folder for v1.2.0 compatibility
-                    val rootJsonUrl = serverUrl.trimEnd('/') + "/$noteId.json"
-                    Logger.d(TAG, "🔍 JSON not in /$activeSyncFolderName/, checking ROOT: $rootJsonUrl")
-                    try {
-                        webdav.delete(rootJsonUrl)
-                        deletedJson = true
-                        Logger.d(TAG, "🗑️ Deleted from server: $noteId.json (from ROOT - v1.2.0 compat)")
-                    } catch (e2: java.io.IOException) {
-                        if (!e2.isWebDavNotFound()) throw e2
-                        Logger.d(TAG, "ℹ️ $noteId.json not found on server (already gone)")
-                    }
-                } else {
-                    throw e
-                }
+                // 404 bestätigt das Fehlen nur am beauftragten Pfad.
+                if (!e.isWebDavNotFound()) throw e
             }
 
             // 🆕 v2.14.0: MD-Spiegel nur anfassen, wenn ein MD-Feature aktiv ist — sonst kostet
@@ -1139,14 +1158,6 @@ internal class NoteDownloader(
                 // 🔧 v1.9.0 Fix: Note nicht auf Server = bereits gelöscht = Ziel erreicht
                 Logger.w(TAG, "⚠️ Note $noteId not found on server (treating as already deleted)")
                 return@withContext true
-            }
-
-            // Remove from deletion tracker (was explicitly deleted from server)
-            val deletionTracker = storage.loadDeletionTracker()
-            if (deletionTracker.isDeleted(noteId)) {
-                deletionTracker.removeDeletion(noteId)
-                storage.saveDeletionTracker(deletionTracker)
-                Logger.d(TAG, "🔓 Removed from deletion tracker: $noteId")
             }
 
             // 🆕 v1.9.0 (Opt 5): Content-Hash und E-Tag bei Deletion invalidieren

@@ -25,6 +25,7 @@ import dev.dettmer.simplenotes.models.Folder
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.ui.theme.LocalNewDesign
 import dev.dettmer.simplenotes.ui.theme.NotePreviewLength
+import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import kotlin.math.max
 
 /**
@@ -105,7 +106,7 @@ fun NotesStaggeredGrid(
         } else {
             StaggeredGridCells.Fixed(manualColumns)
         },
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().verticalScrollbar(gridState),
         state = gridState,
         contentPadding = PaddingValues(
             start = 16.dp,
