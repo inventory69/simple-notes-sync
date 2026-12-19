@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +66,7 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsSegmentedRow
 import dev.dettmer.simplenotes.ui.settings.components.SettingsSwitchCard
 import dev.dettmer.simplenotes.ui.settings.components.withoutLeadingEmoji
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.ui.theme.ValueSlider
 import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
@@ -339,7 +339,7 @@ private fun serverAdvancedRows(
             enabled = fieldsEnabled
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Slider(
+                ValueSlider(
                     value = connectionTimeoutSeconds.toFloat(),
                     onValueChange = { viewModel.connection.setConnectionTimeoutSeconds(it.toInt()) },
                     valueRange =
