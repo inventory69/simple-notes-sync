@@ -133,7 +133,7 @@ internal class E2eeMigration(
 
     private suspend fun stopped(error: Exception, stop: MigrationStop): MigrationStatus {
         currentCoroutineContext().ensureActive()
-        Logger.w(TAG, "Stopped at $phase ($stop, ${error.javaClass.simpleName})")
+        Logger.e(TAG, "Stopped at $phase ($stop): ${error.message}", error)
         return MigrationStatus(phase, stop)
     }
 
@@ -219,6 +219,7 @@ internal class E2eeMigration(
     }
 
     private suspend fun resume(job: JsonObject, user: String, resuming: Boolean) {
+        Logger.i(TAG, "${if (resuming) "Resuming" else "Starting"} at $phase")
         bind(job, user)
         val master = checkNotNull(keys.load(server, folder))
         val marker = job["marker"].asString
@@ -504,6 +505,7 @@ internal class E2eeMigration(
         job.addProperty("phase", next.name)
         keys.checkpoint(job.toString())
         phase = next
+        Logger.i(TAG, "Phase $next")
     }
 
     private suspend fun readMarker(): String? = try {
