@@ -186,6 +186,7 @@ class NoteEditorViewModelChecklistTest {
         vm.updateChecklistItemChecked(milk, true)
         vm.updateChecklistItemChecked(milk2, true)
         vm.updateChecklistItemText(row, "m")
+
         fun suggestionsFor(text: String): List<String> {
             vm.updateChecklistItemText(row, text)
             val items = vm.checklistItems.value

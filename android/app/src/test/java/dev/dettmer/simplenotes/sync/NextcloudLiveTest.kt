@@ -114,6 +114,7 @@ class NextcloudLiveTest {
             assertFalse(dav.exists(root + "${skewed.id}.json"))
             assertTrue(dav.exists(root + "readme.txt") && dav.exists(root + "work/${kept.id}.json"))
             val key = checkNotNull(E2eeKeyStore(h.context).load(checkNotNull(SyncUrlBuilder(h.prefs).getServerUrl()), folder))
+
             fun open(name: String, aad: String) = E2eeCrypto.open(key, aad, dav.text(e2ee + name)).decodeToString()
             val copy = Note.fromJson(open("${kept.id}.json", E2eeCrypto.noteContext(kept.id)))
             assertEquals("edited" to "work", copy?.content to copy?.folderName)

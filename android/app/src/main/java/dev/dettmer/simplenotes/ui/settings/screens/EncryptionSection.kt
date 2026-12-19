@@ -324,9 +324,15 @@ private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
         }
     ) {
         Spacer(Modifier.height(8.dp))
-        SecretField(first, { first = it; error = null }, stringResource(R.string.e2ee_passphrase), error != null)
+        SecretField(first, {
+            first = it
+            error = null
+        }, stringResource(R.string.e2ee_passphrase), error != null)
         Spacer(Modifier.height(8.dp))
-        SecretField(second, { second = it; error = null }, stringResource(R.string.e2ee_passphrase_repeat), error != null)
+        SecretField(second, {
+            second = it
+            error = null
+        }, stringResource(R.string.e2ee_passphrase_repeat), error != null)
         error?.let { ErrorLine(it) }
     }
 }
@@ -356,7 +362,10 @@ private fun SecretDialog(
         }
     ) {
         Spacer(Modifier.height(8.dp))
-        SecretField(value, { value = it; error = null }, label, error != null, hidden)
+        SecretField(value, {
+            value = it
+            error = null
+        }, label, error != null, hidden)
         error?.let { ErrorLine(stringResource(it)) }
     }
 }
