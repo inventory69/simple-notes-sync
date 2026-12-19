@@ -1,11 +1,13 @@
 package dev.dettmer.simplenotes.models
 
+import java.text.Collator
+
 /**
  * Shared checklist sorting utility — single source of truth for toggle-based sorting.
  *
  * Used by both [dev.dettmer.simplenotes.widget.NoteWidgetActions.ToggleChecklistItemAction]
  * and [dev.dettmer.simplenotes.ui.editor.NoteEditorViewModel] to ensure consistent
- * sort behavior across all seven sort options after a checklist item toggle.
+ * sort behavior across all sort options after a checklist item toggle.
  *
  * NOTE: This logic mirrors the private sortChecklistItems(items) in NoteEditorViewModel
  * (the toggle path). It does NOT mirror the public sortChecklistItems(option) variant,
@@ -25,6 +27,10 @@ object ChecklistSorter {
         val groups = ChecklistNesting.groups(ChecklistNesting.normalize(items))
         val open = groups.filter { !it.first().isChecked }
         val done = groups.filter { it.first().isChecked }
+        // Sprachrichtig statt nach Zeichencode: „Äpfel“ und „Öl“ stehen bei A und O, nicht hinter Z.
+        // SECONDARY ignoriert Groß/Klein wie vorher lowercase(); wie localeCompare auf dem Desktop.
+        val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+        val byText = compareBy<List<ChecklistItem>, String>(collator) { it.first().text }
         val sorted = when (option) {
             ChecklistSortOption.MANUAL -> {
                 // v1.9.0 (F04): Sort by originalOrder to restore un-checked item's original position
@@ -46,10 +52,8 @@ object ChecklistSorter {
                 open.sortedByDescending { it.first().createdAt } + done.sortedByDescending { it.first().createdAt }
             }
             ChecklistSortOption.CHECKED_FIRST -> done + open
-            ChecklistSortOption.ALPHABETICAL_ASC ->
-                groups.sortedBy { it.first().text.lowercase() }
-            ChecklistSortOption.ALPHABETICAL_DESC ->
-                groups.sortedByDescending { it.first().text.lowercase() }
+            ChecklistSortOption.ALPHABETICAL_ASC -> groups.sortedWith(byText)
+            ChecklistSortOption.ALPHABETICAL_DESC -> groups.sortedWith(byText.reversed())
         }
         return sorted.flatten().mapIndexed { index, item -> item.copy(order = index) }
     }

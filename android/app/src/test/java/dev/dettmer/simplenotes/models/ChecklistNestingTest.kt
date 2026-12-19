@@ -114,6 +114,14 @@ class ChecklistNestingTest {
     }
 
     @Test
+    fun `alphabetical sorts umlauts with their base letter`() {
+        assertEquals(
+            "apfel Öl Pilze Zwiebel",
+            spec(ChecklistSorter.sort(list("Zwiebel Öl apfel Pilze"), ChecklistSortOption.ALPHABETICAL_ASC))
+        )
+    }
+
+    @Test
     fun `sort reassigns order sequentially`() {
         val sorted = ChecklistSorter.sort(list("A* -a1* B"), ChecklistSortOption.MANUAL)
         assertEquals(listOf(0, 1, 2), sorted.map { it.order })
