@@ -1,5 +1,7 @@
 package dev.dettmer.simplenotes.ui.settings.screens
 
+import android.content.ClipData
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -37,10 +40,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -60,6 +66,7 @@ import dev.dettmer.simplenotes.ui.settings.components.GroupHeader
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
 import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroup
+import kotlinx.coroutines.launch
 
 private const val MIN_PASSPHRASE_LENGTH = 10
 private const val CODE_GROUPS_PER_LINE = 3
@@ -204,6 +211,7 @@ private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeD
                     modifier = Modifier.padding(top = 16.dp)
                 )
             }
+            CopyCodeButton(RecoveryCode.format(dialog.code))
         }
         is E2eeDialog.ConfirmCode -> SecretDialog(
             title = stringResource(R.string.e2ee_recovery_confirm_title),
@@ -377,7 +385,9 @@ private fun SecretField(value: String, onChange: (String) -> Unit, label: String
         value = value,
         onValueChange = onChange,
         label = { Text(label, style = LocalTextStyle.current.hyphenated()) },
-        singleLine = true,
+        // Der Code steht davor auf zwei Zeilen und darf hier genauso umbrechen.
+        singleLine = hidden,
+        textStyle = if (hidden) LocalTextStyle.current else LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
         isError = isError,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(
@@ -398,6 +408,29 @@ private fun SecretField(value: String, onChange: (String) -> Unit, label: String
         },
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+/** Zum Ablegen im Passwortmanager. Als sensibel markiert: Android 13+ zeigt ihn dann nicht in der Kopiervorschau. */
+@Composable
+private fun CopyCodeButton(code: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    TextButton(
+        onClick = {
+            scope.launch {
+                val clip = ClipData.newPlainText("", code)
+                // Literal statt ClipDescription.EXTRA_IS_SENSITIVE (erst API 33), so empfiehlt es Android für ältere Versionen.
+                clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                clipboard.setClipEntry(ClipEntry(clip))
+                copied = true
+            }
+        },
+        modifier = Modifier.padding(top = 8.dp)
+    ) {
+        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+        Text(stringResource(if (copied) R.string.e2ee_recovery_copied else R.string.e2ee_recovery_copy))
+    }
 }
 
 @Composable

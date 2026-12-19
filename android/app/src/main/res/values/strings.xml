@@ -377,6 +377,8 @@
     <string name="e2ee_recovery_confirm_title">Confirm the recovery code</string>
     <string name="e2ee_recovery_confirm_text">Type the recovery code you wrote down.</string>
     <string name="e2ee_recovery_mismatch">This is not the code shown before</string>
+    <string name="e2ee_recovery_copy">Copy code</string>
+    <string name="e2ee_recovery_copied">Copied</string>
     <string name="e2ee_next">Next</string>
     <string name="e2ee_start">Encrypt</string>
     <string name="e2ee_continue">Continue</string>

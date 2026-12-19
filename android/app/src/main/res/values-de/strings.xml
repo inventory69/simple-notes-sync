@@ -375,6 +375,8 @@
     <string name="e2ee_recovery_confirm_title">Wiederherstellungscode bestätigen</string>
     <string name="e2ee_recovery_confirm_text">Gib den Wiederherstellungscode ein, den du aufgeschrieben hast.</string>
     <string name="e2ee_recovery_mismatch">Das ist nicht der Code von eben</string>
+    <string name="e2ee_recovery_copy">Code kopieren</string>
+    <string name="e2ee_recovery_copied">Kopiert</string>
     <string name="e2ee_next">Weiter</string>
     <string name="e2ee_start">Verschlüsseln</string>
     <string name="e2ee_continue">Fortsetzen</string>
