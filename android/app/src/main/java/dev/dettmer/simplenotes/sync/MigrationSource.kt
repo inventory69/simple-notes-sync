@@ -74,15 +74,7 @@ internal class MigrationSource(
         val referenced = AssetReferences.extractAllReferenced(local.filterNot { folders.isLocalOnly(it.folderName) }).toMutableSet()
         val tree = sourceTree()
         if (tree == null) check(local.none { it.syncStatus == SyncStatus.SYNCED })
-        val files = tree.orEmpty().flatMap { (folder, entries) ->
-            entries.filterNot { it.isDirectory || folder == null && it.name in METADATA }.map { folder to it }
-        }
-        // Wie der normale Sync: Nur <uuid>.json ist eine Notiz. Fremdes bleibt unberührt im Klartextordner.
-        val (notes, foreign) = files.partition { (_, file) ->
-            file.name.endsWith(".json") && NoteDownloader.UUID_REGEX.matches(file.name.removeSuffix(".json"))
-        }
-        if (foreign.isNotEmpty()) Logger.w(TAG, "Skipping ${foreign.size} foreign file(s) in the source tree")
-        val tasks = notes.map { (folder, file) ->
+        val tasks = noteFiles(tree.orEmpty()).map { (folder, file) ->
             val id = file.name.removeSuffix(".json")
             check(PendingServerDeletions.validPath(id, folder))
             val url = urls.plainFolderUrl(server, folder) + file.name
@@ -107,6 +99,82 @@ internal class MigrationSource(
         }
         return true
     }
+
+    /** Wie der normale Sync: Nur `<uuid>.json` ist eine Notiz. Fremdes bleibt unberührt im Klartextordner. */
+    private fun noteFiles(tree: Map<String?, List<WebDavResource>>): List<Pair<String?, WebDavResource>> {
+        val files = tree.flatMap { (folder, entries) ->
+            entries.filterNot { it.isDirectory || folder == null && it.name in METADATA }.map { folder to it }
+        }
+        val (notes, foreign) = files.partition { (_, file) ->
+            file.name.endsWith(".json") && NoteDownloader.UUID_REGEX.matches(file.name.removeSuffix(".json"))
+        }
+        if (foreign.isNotEmpty()) Logger.w(TAG, "Skipping ${foreign.size} foreign file(s) in the source tree")
+        return notes
+    }
+
+    /** Ordner (`null` = Wurzel) und Datei jeder Notiz in `<sf>/`. Auch fürs Ausschalten (4D). */
+    suspend fun plainNotes(): List<Pair<String?, WebDavResource>> = noteFiles(sourceTree().orEmpty())
+
+    /** Stand jeder Notizdatei in `<sf>/` vor dem letzten Abgleich. Ohne ETag Zeit und Größe. */
+    suspend fun snapshot(): JsonObject = JsonObject().apply {
+        for ((_, file) in noteFiles(sourceTree().orEmpty())) addProperty(comparablePath(file.path).joinToString("/"), file.version())
+    }
+
+    /**
+     * Serverkopien in hier nur lokalen Ordnern („auf Server behalten“). Sie gehen unverändert ins Ziel, nie in den
+     * lokalen Bestand. [exclude]: IDs, die als lokale Notiz übertragen werden.
+     */
+    suspend fun hiddenCopies(exclude: Set<String>): List<Note> {
+        val removal = folders.getServerRemovalQueue().map { it.lowercase() }.toSet()
+        return noteFiles(sourceTree().orEmpty()).mapNotNull { (folder, file) ->
+            val id = file.name.removeSuffix(".json")
+            if (folder == null || !folders.isLocalOnly(folder) || folder.lowercase() in removal || id in exclude) return@mapNotNull null
+            currentCoroutineContext().ensureActive()
+            readNote(id, folder)?.copy(folderName = folder, syncStatus = SyncStatus.SYNCED)
+        }.distinctBy { it.id }
+    }
+
+    /**
+     * Was nach [snapshot] in `<sf>/` ankam, etwa von einem Klartext-Client, der den Marker knapp verpasst hat. Fehlen
+     * zählt nie als Löschung. Eine hier unveränderte Notiz übernimmt die neuere Fassung. Bei Änderungen auf beiden
+     * Seiten bleibt die hiesige, die andere liegt weiter im Klartextordner. Aktualisiert [snapshot].
+     *
+     * @return true, wenn lokal etwas übernommen wurde und noch einmal kopiert werden muss.
+     */
+    suspend fun adoptLate(snapshot: JsonObject): Boolean {
+        val tracker = storage.loadDeletionTracker()
+        var again = false
+        for ((folder, file) in noteFiles(sourceTree().orEmpty())) {
+            val key = comparablePath(file.path).joinToString("/")
+            if (snapshot[key]?.asString == file.version()) continue
+            currentCoroutineContext().ensureActive()
+            val server = readNote(file.name.removeSuffix(".json"), folder)?.copy(folderName = folder)
+            if (server != null && adopt(server, tracker)) again = true
+            snapshot.addProperty(key, file.version())
+        }
+        return again
+    }
+
+    @Suppress("ReturnCount") // Ein Fall je Zeile.
+    private suspend fun adopt(server: Note, tracker: DeletionTracker): Boolean {
+        // Ausgeblendete Serverkopie: Das Kopieren liest sie neu aus der Quelle.
+        if (folders.isLocalOnly(server.folderName)) return true
+        val local = localNote(server.id)
+        if (local == null) {
+            val deletedAt = tracker.getDeletionTimestamp(server.id)
+            if (deletedAt != null && server.updatedAt <= deletedAt) return false
+            storage.saveNote(server.copy(syncStatus = SyncStatus.PENDING))
+            return true
+        }
+        if (local.contentHash() == server.contentHash()) return false
+        if (local.syncStatus != SyncStatus.SYNCED || server.updatedAt <= local.updatedAt) {
+            Logger.w(TAG, "Kept the local version of a note changed on both sides, the other one stays in the plaintext folder")
+            return false
+        }
+        return storage.updateNote(local.id) { onDisk -> server.copy(syncStatus = SyncStatus.PENDING).takeIf { onDisk == local } } != null
+    }
+
+    private fun WebDavResource.version() = etag ?: "${modified?.time}:$contentLength"
 
     private suspend fun sourceTree(): Map<String?, List<WebDavResource>>? {
         dav.listTreeOrNull(root) {}?.let { return it }
@@ -215,7 +283,7 @@ internal class MigrationSource(
         return if (file.exists()) checkedNote(file.readText(), id) else null
     }
 
-    private fun readNote(id: String, folder: String?): Note? = try {
+    fun readNote(id: String, folder: String?): Note? = try {
         check(PendingServerDeletions.validPath(id, folder))
         val bytes = dav.get(urls.plainFolderUrl(server, folder) + "$id.json").use { it.readBytes() }
         checkedNote(bytes.decodeToString(throwOnInvalidSequence = true), id)
@@ -224,20 +292,21 @@ internal class MigrationSource(
         null
     }
 
-    private fun checkedNote(text: String, id: String): Note {
-        val obj = strictJson.fromJson(text, JsonObject::class.java)
-        check(obj.requiredString("id") == id)
-        obj.timestamp("updatedAt")
-        check(obj["title"].asJsonPrimitive.isString && obj["content"].asJsonPrimitive.isString)
-        return checkNotNull(Note.fromJson(text)).also { check(it.id == id) }
-    }
-
     /** DONE: gelöscht oder nachweislich weg. WAIT: später erneut prüfen. NEWER: Der Server hat eine hier unbekannte Fassung. */
     private enum class Removal { DONE, WAIT, NEWER }
 
-    private companion object {
-        val METADATA = setOf(FolderSyncManager.FOLDERS_FILE_NAME, DeletionSyncManager.DELETIONS_FILE_NAME)
+    companion object {
+        private val METADATA = setOf(FolderSyncManager.FOLDERS_FILE_NAME, DeletionSyncManager.DELETIONS_FILE_NAME)
 
-        fun samePath(path: String, url: String) = comparablePath(path) == comparablePath(URI(url).path)
+        private fun samePath(path: String, url: String) = comparablePath(path) == comparablePath(URI(url).path)
+
+        /** Strenger als [Note.fromJson], das bei fehlender ID eine neue vergäbe. */
+        fun checkedNote(text: String, id: String): Note {
+            val obj = strictJson.fromJson(text, JsonObject::class.java)
+            check(obj.requiredString("id") == id)
+            obj.timestamp("updatedAt")
+            check(obj["title"].asJsonPrimitive.isString && obj["content"].asJsonPrimitive.isString)
+            return checkNotNull(Note.fromJson(text)).also { check(it.id == id) }
+        }
     }
 }

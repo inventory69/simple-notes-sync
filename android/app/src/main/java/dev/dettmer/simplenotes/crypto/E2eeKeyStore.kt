@@ -70,6 +70,12 @@ internal class E2eeKeyStore(
         check(prefs.edit().remove(KEY_MIGRATION).remove(KEY_MASTER).remove(KEY_TARGET).commit())
     }
 
+    /** DONE: Nur der Auftrag geht, Schlüssel und Ziel bleiben für den normalen verschlüsselten Sync. */
+    fun finishMigration() {
+        check(migrating)
+        check(prefs.edit().remove(KEY_MIGRATION).commit())
+    }
+
     fun save(masterKey: ByteArray, serverUrl: String, syncFolder: String) {
         check(!migrating)
         val key = checkNotNull(keyProvider.secretKey(create = true)) { "No keystore key" }

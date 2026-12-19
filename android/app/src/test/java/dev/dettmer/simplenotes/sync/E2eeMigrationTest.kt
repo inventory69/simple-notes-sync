@@ -27,10 +27,15 @@ class E2eeMigrationTest {
     private lateinit var h: SyncHarness
     private val marker = "/notes-e2ee/e2ee.json"
 
+    private lateinit var held: String
+
     @Before fun setup() {
         h = SyncHarness()
         h.enableMigration()
+        held = h.holdMigrationInSource()
     }
+
+    private fun hold() = h.dav.respond(held, 507, method = "GET")
 
     @After fun close() = h.close()
 
@@ -50,6 +55,7 @@ class E2eeMigrationTest {
         assertTrue(task.isCancelled)
         assertTrue(h.dav.exists(marker))
         h.dav.afterWrite = null
+        hold()
         h.dav.clearRequests()
         jobPrefs.restart()
         assertEquals(MigrationPhase.SOURCE, start().phase)
@@ -286,7 +292,7 @@ class E2eeMigrationTest {
         assertTrue(h.dav.writes().isEmpty())
     }
 
-    private suspend fun TestScope.abort() = service().abortMigration()
+    private suspend fun TestScope.abort() = service().abortMigration().also { h.dav.respondNormally(held) }
 
     @Test fun abortWithoutOwnershipLeavesTheServerAlone() = runTest {
         h.dav.loseResponse = "MKCOL /notes-e2ee/"
@@ -310,7 +316,8 @@ class E2eeMigrationTest {
         assertFalse(keys.migrating)
         assertNull(keys.load(SyncUrlBuilder(h.prefs).getServerUrl()!!, "notes"))
         assertFalse(service().syncNotes(null).e2eeBlocked)
-        assertEquals(MigrationPhase.SOURCE, start().phase)
+        // Die gehaltene Notiz kennt der Sync jetzt, der Neustart läuft durch.
+        assertEquals(MigrationStop.FINISHED, start().reason)
     }
 
     @Test fun abortOnlyRemovesProvenOwnTraces() = runTest {
@@ -352,7 +359,7 @@ class E2eeMigrationTest {
         }
         for (deep in listOf(true, false)) {
             h.dav.refuseDepthInfinity = !deep
-            assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+            assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
             assertEquals(MigrationStop.ABORTED, abort().reason)
         }
         h.dav.putFile("/notes/work/${java.util.UUID.randomUUID()}.json", "{")
@@ -369,12 +376,12 @@ class E2eeMigrationTest {
         h.dav.putFile("/notes/work/${kept.id}.json", kept.toJson())
         h.dav.putFile("/notes/${gone.id}.json", gone.toJson())
         PendingServerDeletions(h.context).add(listOf(PendingServerDeletions.PendingDeletion(gone.id)))
-        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
         assertFalse(h.dav.exists("/notes/${gone.id}.json"))
         assertEquals(MigrationStop.ABORTED, abort().reason)
         assertFalse(h.dav.exists("/notes-e2ee/"))
         h.dav.refuseDepthInfinity = true
-        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
         assertTrue(h.dav.exists("/notes/work/${kept.id}.json"))
     }
 }

@@ -346,6 +346,10 @@
     <string name="sync_e2ee_undecryptable_hint">The app skipped these server files and kept any local copies unchanged. Check the activity log for details.</string>
     <string name="sync_e2ee_marker_gone_short">Sync paused: the encryption file e2ee.json of this folder is missing</string>
     <string name="sync_e2ee_marker_gone_long">This device encrypts this sync folder, but its encryption file e2ee.json is missing on the server. To keep your notes from being uploaded unencrypted, syncing is paused and nothing on the server is changed. Your notes stay on this device and your changes are kept.</string>
+    <!-- 🆕 v2.28.0 (E2EE-Slice 5): Einstellungen für die Verschlüsselung -->
+    <string name="sync_e2ee_locked_short">Sync paused: enter the passphrase for this encrypted folder</string>
+    <string name="sync_e2ee_locked_long">This sync folder is end-to-end encrypted. Enter the passphrase or the recovery code in Settings, Security. Until then, syncing is paused, nothing on the server is changed and your changes stay on this device.</string>
+    <string name="e2ee_status_migrating">Encrypting the sync folder. Syncing is paused until this is done.</string>
     <string name="sync_status_paused">Sync paused</string>
     <!-- ============================= -->
     <!-- URL VALIDATION ERRORS         -->

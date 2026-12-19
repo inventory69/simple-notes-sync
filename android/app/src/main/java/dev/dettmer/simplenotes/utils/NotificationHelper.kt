@@ -342,7 +342,7 @@ object NotificationHelper {
      * 🆕 v2.20.0 (E2EE-Slice 1): Sync pausiert, weil ein anderes Gerät den Ordner verschlüsselt hat.
      * Nur beim Übergang (E2eeGate.record), auch im Vordergrund. Ohne Berechtigung bleiben Karte und Badge.
      */
-    fun showE2eeBlockedNotification(context: Context, @StringRes text: Int = R.string.sync_e2ee_blocked_long) {
+    fun showE2eeBlockedNotification(context: Context, @StringRes text: Int = R.string.sync_e2ee_locked_long) {
         if (!areNotificationsEnabled(context)) return
 
         val notification = NotificationCompat.Builder(context, WARNINGS_CHANNEL_ID)

@@ -48,6 +48,7 @@ class WebDavSyncServiceE2eeGateTest {
 
     @Test fun activeMigrationBlocksDirectAccessEvenWithoutMarker() = runTest {
         h.enableMigration()
+        h.holdMigrationInSource()
         val service = service()
         val status = service.startMigration("test", dev.dettmer.simplenotes.crypto.RecoveryCode.generate())
         assertEquals(MigrationPhase.SOURCE, status.phase)
@@ -63,7 +64,6 @@ class WebDavSyncServiceE2eeGateTest {
         assertNull(resolver.fetchServerVersion(note.id))
         assertFalse(resolver.useServer(note.id))
         assertFalse(resolver.keepLocal(note.id))
-        assertTrue(runCatching { service.encryptForTest("test") }.isFailure)
         assertTrue(h.dav.requests.isEmpty())
     }
 
@@ -275,7 +275,7 @@ class WebDavSyncServiceE2eeGateTest {
         val result = service().syncNotes(trigger = null)
 
         assertTrue(result.e2eeBlocked)
-        assertEquals(h.context.getString(R.string.sync_e2ee_blocked_short), result.errorMessage)
+        assertEquals(h.context.getString(R.string.sync_e2ee_locked_short), result.errorMessage)
         assertEquals(listOf("GET $MARKER"), h.dav.requests)
     }
 

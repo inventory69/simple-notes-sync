@@ -34,6 +34,7 @@ class MigrationQueueTest {
         h.enableMigration()
         queue = PendingServerDeletions(h.context) { now }
         h.dav.putFile(source, note.toJson())
+        h.holdMigrationInSource()
     }
 
     @After fun close() = h.close()
@@ -332,7 +333,7 @@ class MigrationQueueTest {
         h.prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "notes").apply()
         queue.add(listOf(PendingDeletion(note.id)))
         h.dav.putFile(source, note.copy(updatedAt = now + 1).toJson())
-        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
         assertTrue(h.dav.exists(source))
         assertTrue(queue.getForCurrentTarget().isEmpty())
         assertEquals(1, queue.getAll().size)
@@ -344,7 +345,7 @@ class MigrationQueueTest {
         h.dav.putFile(source, note.copy(updatedAt = now + 3_600_000).toJson())
         h.prefs.edit().putString(ETagCache.jsonETagKey(note.id), h.dav.etag(source)).apply()
         queue.add(listOf(PendingDeletion(note.id)))
-        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
         assertFalse(h.dav.exists(source))
         assertTrue(queue.isEmpty())
     }
@@ -353,7 +354,7 @@ class MigrationQueueTest {
     @Test fun unknownVersionIsKeptAndItsOrderDropped() = runTest {
         h.prefs.edit().putString(ETagCache.jsonETagKey(note.id), "\"stale\"").apply()
         queue.add(listOf(PendingDeletion(note.id)))
-        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED), start())
+        assertEquals(MigrationStatus(MigrationPhase.SOURCE, MigrationStop.SOURCE), start())
         assertTrue(h.dav.exists(source))
         assertTrue(queue.isEmpty())
         val job = com.google.gson.JsonParser.parseString(dev.dettmer.simplenotes.crypto.E2eeKeyStore(h.context).readMigration())

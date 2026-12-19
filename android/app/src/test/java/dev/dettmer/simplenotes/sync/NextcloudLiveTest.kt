@@ -14,6 +14,7 @@ import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
 import io.mockk.every
+import io.mockk.mockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -50,9 +51,17 @@ class NextcloudLiveTest {
 
     @After fun close() {
         if (!::h.isInitialized) return
-        val dav = h.service(Dispatchers.IO).getOrCreateWebDavClient()
-        for (dir in listOf("", "-md", "-e2ee", "-e2ee-assets")) dav?.deleteIfPresent("$url$folder$dir/")
-        h.close()
+        try {
+            // Ein zweiter SyncHarness hebt beim Schließen alle Mocks auf. Ohne Zugangsdaten gäbe es keinen Client, und der
+            // Ordner bliebe still auf dem Server liegen.
+            mockkObject(CredentialStore)
+            every { CredentialStore.getUsername(any()) } returns System.getenv("SNS_NC_USER")
+            every { CredentialStore.getPassword(any()) } returns System.getenv("SNS_NC_PASS")
+            val dav = checkNotNull(h.service(Dispatchers.IO).getOrCreateWebDavClient())
+            for (dir in listOf("", "-md", "-assets", "-e2ee", "-e2ee-assets")) dav.deleteIfPresent("$url$folder$dir/")
+        } finally {
+            h.close()
+        }
     }
 
     private fun WebDavClient.deleteIfPresent(target: String) {
@@ -66,10 +75,16 @@ class NextcloudLiveTest {
     private fun note(title: String, folderName: String? = null, updatedAt: Long = System.currentTimeMillis()) =
         Note(title = title, content = "live test", deviceId = "live", folderName = folderName, updatedAt = updatedAt)
 
-    /** Normale Runde (PUT 201/204, DELETE 204), Fremddateien, Uhr eines anderen Geräts, 4B bis SOURCE und Abbruch. */
-    @Test fun syncThenMigrateToSourceAndAbort() = runBlocking {
+    private fun WebDavClient.text(target: String) = get(target).use { it.readBytes() }
+
+    /**
+     * Normale Runde (PUT 201/204, DELETE 204), Fremddateien, Uhr eines anderen Geräts, dann 4B bis DONE, 4C (zweites Gerät
+     * tritt bei, beide haben geändert) und 4D (aus, Klartext wieder aktuell).
+     */
+    @Test fun syncMigrateJoinAndTurnOff() = runBlocking {
         val service = h.service(Dispatchers.IO)
         val root = "$url$folder/"
+        val e2ee = "$url$folder-e2ee/"
         val skewed = note("skewed", updatedAt = System.currentTimeMillis() + 3_600_000)
         val kept = note("kept", folderName = "work")
         FolderStore(h.context).addFolder("work")
@@ -81,46 +96,53 @@ class NextcloudLiveTest {
         assertTrue(service.syncNotes(null).isSuccess)
         assertNotNull(ETagCache(h.prefs).getJsonETag(skewed.id))
 
-        val dav = checkNotNull(service.getOrCreateWebDavClient())
-        dav.put(root + "readme.txt", "x".toByteArray(), "text/plain")
-        dav.put(root + "work/Thumbs.db", "x".toByteArray(), "application/octet-stream")
-        h.storage.deleteNote(skewed.id)
-        PendingServerDeletions(h.context).add(listOf(PendingDeletion(skewed.id)))
+        val tablet = SyncHarness()
+        try {
+            tablet.prefs.edit().putString(Constants.KEY_SERVER_URL, url).putString(Constants.KEY_SYNC_FOLDER_NAME, folder).apply()
+            every { CredentialStore.getUsername(any()) } returns System.getenv("SNS_NC_USER")
+            every { CredentialStore.getPassword(any()) } returns System.getenv("SNS_NC_PASS")
+            val other = tablet.service(Dispatchers.IO)
+            assertTrue(other.syncNotes(null).isSuccess)
 
-        val paused = MigrationStatus(MigrationPhase.SOURCE, MigrationStop.PAUSED)
-        assertEquals(paused, service.startMigration("live passphrase", RecoveryCode.generate()))
-        assertTrue(dav.exists("$url$folder-e2ee/e2ee.json"))
-        assertFalse(dav.exists(root + "${skewed.id}.json"))
-        assertTrue(dav.exists(root + "readme.txt") && dav.exists(root + "work/${kept.id}.json"))
-        assertTrue(service.syncNotes(null).e2eeBlocked)
-        assertEquals(paused, service.startMigration("ignored", RecoveryCode.generate()))
+            val dav = checkNotNull(service.getOrCreateWebDavClient())
+            dav.put(root + "readme.txt", "x".toByteArray(), "text/plain")
+            dav.put(root + "work/Thumbs.db", "x".toByteArray(), "application/octet-stream")
+            h.storage.deleteNote(skewed.id)
+            PendingServerDeletions(h.context).add(listOf(PendingDeletion(skewed.id)))
 
-        assertEquals(MigrationStop.ABORTED, service.abortMigration().reason)
-        assertFalse(dav.exists("$url$folder-e2ee/"))
-        val ledgerJson = dav.get(root + DeletionSyncManager.DELETIONS_FILE_NAME).use { it.readBytes().decodeToString() }
-        val ledger = DeletionTracker.fromJson(ledgerJson)
-        assertTrue(checkNotNull(ledger).isDeleted(skewed.id))
-        assertTrue(service.syncNotes(null).isSuccess)
-        assertTrue(dav.exists(root + "readme.txt"))
-    }
+            assertEquals(MigrationStop.FINISHED, service.startMigration("live passphrase", RecoveryCode.generate()).reason)
+            assertFalse(dav.exists(root + "${skewed.id}.json"))
+            assertTrue(dav.exists(root + "readme.txt") && dav.exists(root + "work/${kept.id}.json"))
+            val key = checkNotNull(E2eeKeyStore(h.context).load(checkNotNull(SyncUrlBuilder(h.prefs).getServerUrl()), folder))
+            fun open(name: String, aad: String) = E2eeCrypto.open(key, aad, dav.text(e2ee + name)).decodeToString()
+            val copy = Note.fromJson(open("${kept.id}.json", E2eeCrypto.noteContext(kept.id)))
+            assertEquals("edited" to "work", copy?.content to copy?.folderName)
+            val ledger = DeletionTracker.fromJson(open("deletions.json", E2eeCrypto.DELETIONS))
+            assertTrue(checkNotNull(ledger).isDeleted(skewed.id))
+            assertTrue(service.syncNotes(null).isSuccess)
 
-    /** 4A-Debug-Verschlüsselung: Danach liegen die Notizen nur verschlüsselt und entschlüsselbar im E2EE-Ordner. */
-    @Test fun debugEncryptionUploadsDecryptableNotes() = runBlocking {
-        val service = h.service(Dispatchers.IO)
-        val notes = listOf(note("one"), note("two", folderName = "work"))
-        FolderStore(h.context).addFolder("work")
-        notes.forEach { h.storage.saveNote(it) }
-        assertTrue(service.syncNotes(null).isSuccess)
-        assertEquals(notes.size, service.encryptForTest("live passphrase"))
-        assertTrue(service.syncNotes(null).isSuccess)
+            // Das zweite Gerät hat offline geändert und eine Notiz angelegt. Es hält an, tritt bei, nichts geht verloren.
+            val onTablet = tablet.storage.loadNote(kept.id)!!
+            val retitled = onTablet.copy(title = "tablet title", updatedAt = System.currentTimeMillis(), syncStatus = SyncStatus.PENDING)
+            tablet.storage.saveNote(retitled)
+            val fresh = note("fresh")
+            tablet.storage.saveNote(fresh)
+            assertTrue(other.syncNotes(null).e2eeBlocked)
+            other.joinEncryption("live passphrase")
+            assertTrue(other.syncNotes(null).isSuccess)
+            assertTrue(tablet.storage.loadNote(skewed.id)?.isTrashed != false)
+            assertTrue(service.syncNotes(null).isSuccess)
+            assertEquals("tablet title", h.storage.loadNote(kept.id)?.title)
+            assertEquals(fresh.title, h.storage.loadNote(fresh.id)?.title)
 
-        val dav = checkNotNull(service.getOrCreateWebDavClient())
-        val key = checkNotNull(E2eeKeyStore(h.context).load(checkNotNull(SyncUrlBuilder(h.prefs).getServerUrl()), folder))
-        for (note in notes) {
-            val bytes = dav.get("$url$folder-e2ee/${note.id}.json").use { it.readBytes() }
-            val plain = Note.fromJson(E2eeCrypto.open(key, E2eeCrypto.noteContext(note.id), bytes).decodeToString())
-            assertEquals(note.title to note.folderName, plain?.title to plain?.folderName)
+            service.disableEncryption()
+            assertFalse(dav.exists(e2ee))
+            assertTrue(dav.text(root + "work/${kept.id}.json").decodeToString().contains("tablet title"))
+            assertTrue(dav.exists(root + "${fresh.id}.json") && dav.exists(root + "readme.txt"))
+            assertTrue(service.syncNotes(null).isSuccess)
+            assertTrue(other.syncNotes(null).e2eeBlocked)
+        } finally {
+            tablet.close()
         }
-        assertTrue(service.syncNotes(null).isSuccess)
     }
 }

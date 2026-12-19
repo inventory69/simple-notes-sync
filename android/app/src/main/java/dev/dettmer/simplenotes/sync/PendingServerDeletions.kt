@@ -124,6 +124,16 @@ class PendingServerDeletions(
 
     suspend fun isEmpty(): Boolean = mutex.withLock { loadInternal().isEmpty() }
 
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 4C): Löschaufträge aus der Zeit vor dem Beitritt gelten danach für das verschlüsselte Ziel, sonst
+     * blieben dort Notizen liegen, die hier gelöscht wurden. Verschieben gibt es im flachen Layout nicht.
+     */
+    suspend fun retarget(from: String, to: String) = mutex.withLock {
+        val current = loadInternal()
+        val updated = current.filterNot { it.target == from && it.isMove }.map { if (it.target == from) it.copy(target = to) else it }
+        if (updated != current) saveInternal(updated)
+    }
+
     /** Notes-URL des aktiven Ziels, frisch aus den Prefs. `null` = kein Server eingerichtet. */
     private fun currentTarget(): String? {
         val urls = SyncUrlBuilder(context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE))

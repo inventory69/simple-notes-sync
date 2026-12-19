@@ -5,11 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
-import dev.dettmer.simplenotes.crypto.E2eeCrypto
-import dev.dettmer.simplenotes.crypto.E2eeKeyStore
-import dev.dettmer.simplenotes.crypto.E2eeMarker
 import dev.dettmer.simplenotes.crypto.E2eeState
-import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -148,16 +144,19 @@ class WebDavSyncService(
          * @param keepBaseOf 🆕 v2.27.0: Notizen, die ETag und Textstand behalten, siehe [adoptNewTarget].
          */
         fun clearServerCaches(prefs: SharedPreferences, keepBaseOf: Set<String> = emptySet()) {
-            val keep = keepBaseOf.flatMapTo(mutableSetOf()) { listOf(ETagCache.jsonETagKey(it), ETagCache.baseHashKey(it)) }
-            prefs.edit {
-                (prefs.all.keys - keep).filter {
-                    it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
-                }.forEach { key -> remove(key) }
-                remove(Constants.KEY_LAST_SYNC)
-                remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
-                remove(Constants.KEY_E2EE_UNDECRYPTABLE_IDS)
-            }
+            prefs.edit { removeServerCaches(prefs, keepBaseOf) }
             Logger.d(TAG, "🧹 Cleared server caches (E-Tags, content hashes, sync timestamps)")
+        }
+
+        /** 🆕 v2.28.0: Für die Migration, die im selben Schreibvorgang das Ziel umstellt. */
+        internal fun SharedPreferences.Editor.removeServerCaches(prefs: SharedPreferences, keepBaseOf: Set<String> = emptySet()) {
+            val keep = keepBaseOf.flatMapTo(mutableSetOf()) { listOf(ETagCache.jsonETagKey(it), ETagCache.baseHashKey(it)) }
+            (prefs.all.keys - keep).filter {
+                it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
+            }.forEach { key -> remove(key) }
+            remove(Constants.KEY_LAST_SYNC)
+            remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
+            remove(Constants.KEY_E2EE_UNDECRYPTABLE_IDS)
         }
     }
 
@@ -611,45 +610,6 @@ class WebDavSyncService(
         E2eeGate.isLocked(context, webdav, urlBuilder, serverUrl)
     }
 
-    /**
-     * 🧪 v2.28.0 (E2EE-Slice 4A, nur über die Debug-Karte): verschlüsselt das aktuelle Ziel mit [passphrase], bis die
-     * Migration (4B) das richtig kann. Marker zuerst (sperrt alle anderen Geräte), dann Schlüssel, alles PENDING und
-     * Caches leeren wie bei einem Ordnerwechsel, das Layout-Flag zuletzt. Ohne Abarbeiten alter Löschaufträge und
-     * ohne Nachlisten von `<sf>/`, deshalb nur mit einem Wegwerf-Ordner. Läuft zu Ende, auch wenn der Screen geht.
-     *
-     * @return Zahl der Notizen, die der nächste Sync verschlüsselt hochlädt.
-     */
-    internal suspend fun encryptForTest(passphrase: String): Int = withSyncPaused {
-        check(!E2eeGate.migrating(context))
-        withContext(ioDispatcher + NonCancellable) {
-            val webdav = checkNotNull(getOrCreateWebDavClient()) { "No credentials" }
-            val serverUrl = checkNotNull(getServerUrl()) { "No server" }
-            try {
-                val state = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
-                check(state == E2eeState.Plain) { "Sync folder is not plaintext: $state" }
-                val masterKey = E2eeCrypto.randomBytes(E2eeCrypto.KEY_BYTES)
-                val markerUrl = urlBuilder.getE2eeMarkerUrl(serverUrl)
-                val dir = markerUrl.substringBeforeLast('/') + "/"
-                // Klartext aus Slice-3-Tests ließe sich danach nie entschlüsseln (folders.json, deletions.json),
-                // und Bilder gleichen Namens gingen nie verschlüsselt hoch.
-                for (url in listOf(dir, dir.dropLast(1) + SyncUrlBuilder.ASSETS_SUFFIX + "/")) {
-                    check(webdav.listOrNull(url).orEmpty().none { !it.isDirectory }) { "Not empty: $url" }
-                }
-                webdav.createDirectory(dir)
-                webdav.put(markerUrl, E2eeMarker.create(masterKey, passphrase, RecoveryCode.generate()).toByteArray(), "application/json")
-                E2eeKeyStore(context).save(masterKey, serverUrl, urlBuilder.folderName())
-                val count = storage.resetAllSyncStatusToPending()
-                clearServerCaches(prefs)
-                prefs.edit { putString(Constants.KEY_E2EE_LAYOUT_MARKER, markerUrl) }
-                // Alles ist PENDING und passt damit zum neuen Ziel, ein Abgleich (adoptNewTarget) fände nichts.
-                SyncTarget.remember(context, prefs)
-                count
-            } finally {
-                connectionManager.clearSession()
-            }
-        }
-    }
-
     internal var migrationStatus: MigrationStatus? = null
         private set
 
@@ -675,20 +635,67 @@ class WebDavSyncService(
         } else {
             connectionManager.clearSession()
             val client = getOrCreateWebDavClient()?.forMigration()
-            if (client == null) {
+            val serverUrl = getServerUrl()
+            if (client == null || serverUrl == null) {
                 MigrationStatus(null, MigrationStop.TARGET)
             } else {
-                E2eeMigration(context, prefs, storage, client).action()
+                E2eeMigration(context, prefs, storage, client) { noteDownloader.downloadAll(client, serverUrl) }.action()
             }
         }
         migrationStatus = status
         return status
     }
 
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 4C): Dieses Gerät tritt einem von einem anderen Gerät verschlüsselten Ordner bei, siehe
+     * [E2eeSwitch.join]. Danach ein normaler Sync. @return Zahl der Notizen, die er hochlädt, `null` = noch nicht bereit.
+     */
+    internal suspend fun joinEncryption(secret: String): Int? = e2eeSwitch { join(secret) }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 4D): Siehe [E2eeSwitch.disable]. Auch die Antwort auf „Marker fehlt“. */
+    internal suspend fun disableEncryption() = e2eeSwitch { disable() }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Siehe [E2eeSwitch.verify]. */
+    internal suspend fun verifyEncryptionSecret(secret: String) = e2eeSwitch { verify(secret) }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Siehe [E2eeSwitch.removePlaintext]. */
+    internal suspend fun removePlaintextCopy() = e2eeSwitch { removePlaintext() }
+
+    /** 🆕 v2.28.0 (E2EE-Slice 5): Laufende Migration fortsetzen, ohne den normalen Sync danach. */
+    internal suspend fun resumeMigration(): MigrationStatus = migrationPaused { run(null, null) }
+
+    /**
+     * 🆕 v2.28.0 (E2EE-Slice 5): Zustand des Ziels für die Einstellungen, ein GET. `null` = nicht erreichbar oder kein
+     * Server. Schreibt nichts, auch keinen Sperrvermerk.
+     */
+    internal suspend fun e2eeState(): E2eeState? = withContext(ioDispatcher) {
+        try {
+            val client = getOrCreateWebDavClient() ?: return@withContext null
+            val serverUrl = getServerUrl() ?: return@withContext null
+            E2eeGate.state(context, client, urlBuilder, serverUrl)
+        } catch (e: IOException) {
+            Logger.w(TAG, "E2EE state check failed: ${e.message}")
+            null
+        } finally {
+            connectionManager.clearSession()
+        }
+    }
+
+    private suspend fun <T> e2eeSwitch(action: suspend E2eeSwitch.() -> T): T = withSyncPaused {
+        withContext(ioDispatcher) {
+            try {
+                val client = checkNotNull(getOrCreateWebDavClient()) { "No credentials" }
+                E2eeSwitch(context, prefs, storage, client).action()
+            } finally {
+                connectionManager.clearSession()
+            }
+        }
+    }
+
     private fun migrationBlocked() = SyncResult(
         isSuccess = false,
         e2eeBlocked = true,
-        errorMessage = context.getString(R.string.sync_e2ee_blocked_short)
+        errorMessage = context.getString(R.string.e2ee_status_migrating)
     )
 
     fun isOnWiFi(): Boolean = gateChecker.isOnWiFi()
@@ -878,8 +885,8 @@ class WebDavSyncService(
         }
 
         try {
-            if (E2eeGate.migrating(context)) {
-                runMigration()
+            // 🆕 v2.28.0 (E2EE-Slice 4B): Erst nach DONE läuft der normale Sync, dann schon im selben Aufruf.
+            if (E2eeGate.migrating(context) && runMigration().reason != MigrationStop.FINISHED) {
                 return@withContext migrationBlocked()
             }
             // 🆕 v2.28.0: Der Debug-Schalter aus Slice 3 ist weg. Wer ihn an hatte, lädt einmal alles nach <sf>/ hoch,
@@ -1542,7 +1549,7 @@ class WebDavSyncService(
     ): Int {
         // 🆕 v2.20.0 (E2EE-Slice 1): vor dem ersten Request. Deckt auch manualMarkdownSync ab,
         // das zuerst hierher exportiert.
-        if (serverLocked()) throw SyncException(context.getString(R.string.sync_e2ee_blocked_short))
+        if (serverLocked()) throw SyncException(context.getString(R.string.sync_e2ee_locked_short))
         // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keinen MD-Spiegel.
         if (urlBuilder.e2eeLayout) return 0
         return markdownSyncManager.exportAll(serverUrl, username, password, onProgress)
@@ -1819,7 +1826,7 @@ class WebDavSyncService(
      * @return ManualMarkdownSyncResult with export and import counts
      */
     suspend fun manualMarkdownSync(): ManualMarkdownSyncResult = withSyncPaused {
-        if (E2eeGate.migrating(context)) throw SyncException(context.getString(R.string.sync_e2ee_blocked_short))
+        if (E2eeGate.migrating(context)) throw SyncException(context.getString(R.string.e2ee_status_migrating))
         manualMarkdownSyncPaused()
     }
 

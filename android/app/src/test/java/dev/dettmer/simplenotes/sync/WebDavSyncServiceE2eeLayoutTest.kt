@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
+import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -209,42 +210,32 @@ class WebDavSyncServiceE2eeLayoutTest {
         assertTrue(phone.serverNote(filed.id)!!.contains("Abgelegt"))
     }
 
-    /** Klartext aus Slice-3-Tests im E2EE-Ordner ließe sich danach nie entschlüsseln. */
-    @Test fun `encrypting with the test passphrase refuses a folder with leftovers`() = runTest {
-        for (leftover in listOf("/notes-e2ee/folders.json", "/notes-e2ee-assets/a.webp")) {
-            plain()
-            phone.dav.putFile(leftover, "[]")
-
-            val result = runCatching { phone.service(UnconfinedTestDispatcher(testScheduler)).encryptForTest("test passphrase") }
-
-            assertTrue(leftover, result.exceptionOrNull() is IllegalStateException)
-            assertFalse(leftover, phone.dav.exists("/notes-e2ee/e2ee.json"))
-            assertNull(leftover, phone.prefs.getString(Constants.KEY_E2EE_LAYOUT_MARKER, null))
-            phone.dav.deleteFile(leftover)
-        }
-    }
-
-    /** Die Debug-Aktion bis zur Migration (4B): Marker zuerst, danach lädt der Sync alles verschlüsselt hoch. */
-    @Test fun `encrypting with the test passphrase uploads every note encrypted`() = runTest {
+    /** Die Migration (4B) über den Service: Marker zuerst, danach liegt alles verschlüsselt, ein Gerät ohne Schlüssel hält an. */
+    @Test fun `the migration uploads every note encrypted`() = runTest {
         plain()
+        phone.dav.deleteFile("/notes-e2ee/")
+        phone.dav.deleteFile("/notes-e2ee-assets/")
+        phone.enableMigration()
         folders(phone).addFolder(WORK)
         phone.storage.saveNote(loose)
         phone.storage.saveNote(filed)
         sync(phone)
         assertEquals(listOf("/notes/$WORK/"), serverFiles(filed))
-
-        assertEquals(2, phone.service(UnconfinedTestDispatcher(testScheduler)).encryptForTest("test passphrase"))
-        assertTrue(phone.dav.text("/notes-e2ee/e2ee.json").orEmpty().contains("\"simple-notes-e2ee\""))
         phone.dav.clearRequests()
-        sync(phone)
 
+        val status = phone.service(UnconfinedTestDispatcher(testScheduler)).startMigration("test passphrase", RecoveryCode.generate())
+
+        assertEquals(MigrationStop.FINISHED, status.reason)
+        assertEquals("PUT /notes-e2ee/e2ee.json", phone.dav.writes().first { it.startsWith("PUT") })
         listOf(loose, filed).forEach { note ->
             assertEquals(1, phone.dav.requests.count { it == "PUT /notes-e2ee/${note.id}.json" })
             assertEquals("SNC1", phone.dav.bytes("/notes-e2ee/${note.id}.json")!!.copyOf(4).decodeToString())
             assertFolder(phone, note, note.folderName)
         }
-        // Ein Gerät ohne Schlüssel hält an und schreibt nichts
         phone.dav.clearRequests()
+        sync(phone)
+        assertEquals(emptyList<String>(), phone.dav.writes())
+        // Ein Gerät ohne Schlüssel hält an und schreibt nichts
         val result = tablet.service(UnconfinedTestDispatcher(testScheduler)).syncNotes(trigger = null)
         assertTrue(result.e2eeBlocked)
         assertEquals(emptyList<String>(), phone.dav.writes())

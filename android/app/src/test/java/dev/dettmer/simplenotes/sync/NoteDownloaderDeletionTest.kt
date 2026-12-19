@@ -83,6 +83,7 @@ class NoteDownloaderDeletionTest {
         val h = SyncHarness()
         try {
             h.enableMigration()
+            h.holdMigrationInSource()
             val service = h.service(Dispatchers.Unconfined)
             val status = service.startMigration("test", dev.dettmer.simplenotes.crypto.RecoveryCode.generate())
             assertEquals(MigrationPhase.SOURCE, status.phase)

@@ -3,6 +3,8 @@ package dev.dettmer.simplenotes.sync.webdav
 import dev.dettmer.simplenotes.utils.Logger
 import java.io.Closeable
 import java.io.InputStream
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -56,9 +58,17 @@ private val PROPFIND_BODY = """
  * über `.use { }` schließen.
  */
 class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: Boolean = false) : Closeable {
-    /** Keine automatische Wiederholung eines MKCOL oder PUT mit ungewissem Ausgang. */
+    /**
+     * Keine automatische Wiederholung eines MKCOL oder PUT mit ungewissem Ausgang. Deshalb ein eigener Pool, der Leerlauf-
+     * Verbindungen vor dem Server schließt (Apache nach 5 s): Sonst traf eine wiederverwendete, schon geschlossene Verbindung,
+     * etwa nach der Schlüsselableitung auf langsamen Geräten, als „unexpected end of stream“ und hielt die Migration an.
+     */
     internal fun forMigration() = WebDavClient(
-        okHttpClient.newBuilder().retryOnConnectionFailure(false).followRedirects(false).build(),
+        okHttpClient.newBuilder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .connectionPool(ConnectionPool(MIGRATION_MAX_IDLE, MIGRATION_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS))
+            .build(),
         strict = true
     )
 
@@ -66,6 +76,8 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
 
     companion object {
         private const val TAG = "WebDavClient"
+        private const val MIGRATION_MAX_IDLE = 5
+        private const val MIGRATION_KEEP_ALIVE_SECONDS = 2L
     }
 
     @Volatile

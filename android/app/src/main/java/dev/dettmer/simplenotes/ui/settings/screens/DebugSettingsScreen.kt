@@ -42,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.ui.settings.E2eeDebugAction
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
@@ -230,24 +231,29 @@ fun DebugSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavi
                             onClick = { showClearETagCacheDialog = true }
                         )
                     }
-                ) + listOfNotNull<GroupRow>(
-                    // 🧪 v2.28.0 (E2EE-Slice 4A): nur Debug-Builds, Text bewusst fest (kein Weblate), fällt mit 4B weg.
-                    if (BuildConfig.DEBUG) {
+                ) + if (BuildConfig.DEBUG) {
+                    // 🧪 v2.28.0 (E2EE-Slice 4): nur Debug-Builds, Text bewusst fest (kein Weblate), bis Slice 5.
+                    listOf(
+                        E2eeDebugAction.ENCRYPT to ("Encrypt or join (test passphrase)" to
+                            "Starts or resumes the migration into <folder>-e2ee/, or joins one another device finished. " +
+                            "Passphrase: simple-notes-test, the recovery code goes to the log."),
+                        E2eeDebugAction.ABORT to ("Abort the migration" to "Only before the layout switch."),
+                        E2eeDebugAction.DISABLE to ("Turn encryption off" to
+                            "Writes the current notes back as plaintext and deletes <folder>-e2ee/. Sync first.")
+                    ).map { (action, text) ->
                         { pos ->
                             SettingsActionCard(
                                 icon = Icons.Filled.Lock,
-                                title = "Encrypt with test passphrase",
-                                subtitle = "Writes the e2ee.json marker, keeps the key on this device and uploads all notes " +
-                                    "encrypted into <folder>-e2ee/. Other devices stop syncing. Passphrase: simple-notes-test. " +
-                                    "Throwaway sync folder only.",
+                                title = text.first,
+                                subtitle = text.second,
                                 groupPosition = pos,
-                                onClick = { viewModel.debug.encryptWithTestPassphrase() }
+                                onClick = { viewModel.debug.e2ee(action) }
                             )
                         }
-                    } else {
-                        null
                     }
-                )
+                } else {
+                    emptyList()
+                }
             )
 
             SettingsGroup(

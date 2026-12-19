@@ -156,7 +156,8 @@ internal object E2eeGate {
     fun blockedMessage(why: String?, long: Boolean = false): Int = when (why) {
         MARKER_GONE -> if (long) R.string.sync_e2ee_marker_gone_long else R.string.sync_e2ee_marker_gone_short
         NEWER_VERSION -> if (long) R.string.sync_e2ee_newer_version_long else R.string.sync_e2ee_newer_version_short
-        else -> if (long) R.string.sync_e2ee_blocked_long else R.string.sync_e2ee_blocked_short
+        // 🆕 v2.28.0 (E2EE-Slice 5): Diese Version kann entsperren, die alten Texte rieten zum Update.
+        else -> if (long) R.string.sync_e2ee_locked_long else R.string.sync_e2ee_locked_short
     }
 
     @StringRes

@@ -139,6 +139,8 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
 
     internal fun encryptedAssetsUrl(baseUrl: String) = siblingUrl(baseUrl, E2EE_SUFFIX + ASSETS_SUFFIX)
 
+    internal fun plainAssetsUrl(baseUrl: String) = siblingUrl(baseUrl, ASSETS_SUFFIX)
+
     /** URL einer einzelnen Asset-Datei im Geschwister-Ordner (flach, keine Unterordner). */
     fun getAssetUrl(baseUrl: String, assetName: String): String =
         getAssetsUrl(baseUrl) + encodeSegment(assetName)

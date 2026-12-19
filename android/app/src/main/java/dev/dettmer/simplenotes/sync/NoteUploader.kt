@@ -720,10 +720,12 @@ internal class NoteUploader(
      * @param note Die Notiz
      * @return Hex-String des SHA-256-Hash (64 Zeichen)
      */
-    internal fun computeContentHash(note: Note): String {
-        val normalizedNote = note.copy(syncStatus = SyncStatus.SYNCED)
-        val jsonBytes = normalizedNote.toJson().toByteArray()
-        val digest = MessageDigest.getInstance("SHA-256").digest(jsonBytes)
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    internal fun computeContentHash(note: Note): String = note.contentHash()
+}
+
+/** Siehe [NoteUploader.computeContentHash]. Die Migration (4B) merkt sich damit, welche Fassung bestätigt ist. */
+internal fun Note.contentHash(): String {
+    val jsonBytes = copy(syncStatus = SyncStatus.SYNCED).toJson().toByteArray()
+    val digest = MessageDigest.getInstance("SHA-256").digest(jsonBytes)
+    return digest.joinToString("") { "%02x".format(it) }
 }

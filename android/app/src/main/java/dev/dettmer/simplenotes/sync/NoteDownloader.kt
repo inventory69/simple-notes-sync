@@ -58,7 +58,9 @@ internal data class DownloadResult(
     /** Kopien von Notizen, die auch woanders liegen, und von hier gelöschten. Für [RelocatedNotes.tidy]. */
     val leftovers: List<ServerCopy> = emptyList(),
     /** 🆕 v2.28.0 (E2EE-Slice 4): Notizen, die sich nicht entschlüsseln ließen. Nicht geschrieben, nicht gelöscht. */
-    val undecryptableCount: Int = 0
+    val undecryptableCount: Int = 0,
+    /** 🆕 v2.28.0 (E2EE-Slice 4B): Einzelne Downloads, die scheiterten. Der normale Sync versucht sie beim nächsten Mal. */
+    val failedCount: Int = 0
 )
 
 /**
@@ -128,6 +130,7 @@ internal class NoteDownloader(
         var folderReconciledCount = 0
         var trashedDownloadedCount = 0
         var healedCount = 0 // 🆕 Issue #128: zurückgenommene Falsch-Trashungen
+        var failedCount = 0
         val previousFailures = E2eeGate.undecryptableIds(prefs, urlBuilder)
         val undecryptableIds = mutableSetOf<String>()
         // 🆕 Issue #128: Nur ein nachweislich vollständiges Listing darf Löschungen auslösen.
@@ -680,6 +683,7 @@ internal class NoteDownloader(
                             }
                             is DownloadTaskResult.Failure -> {
                                 Logger.e(TAG, "   ❌ Download failed: ${result.noteId} - ${result.error.message}")
+                                failedCount++
                                 // Auch ein Netzfehler beim erneuten Versuch hebt die Warnung nicht auf.
                                 if (result.error is E2eeException || result.noteId in previousFailures) {
                                     undecryptableIds.add(result.noteId)
@@ -909,7 +913,8 @@ internal class NoteDownloader(
             deletionDetectionSkipped = !listingComplete,
             healedCount = healedCount,
             leftovers = leftovers,
-            undecryptableCount = undecryptableIds.size
+            undecryptableCount = undecryptableIds.size,
+            failedCount = failedCount
         )
     }
 

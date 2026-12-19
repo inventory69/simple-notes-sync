@@ -344,6 +344,10 @@
     <string name="sync_e2ee_undecryptable_hint">Die App hat die betroffenen Dateien auf dem Server übersprungen. Lokale Kopien bleiben unverändert. Details findest du im Aktivitätsprotokoll.</string>
     <string name="sync_e2ee_marker_gone_short">Sync pausiert: Die Verschlüsselungsdatei e2ee.json dieses Ordners fehlt</string>
     <string name="sync_e2ee_marker_gone_long">Dieses Gerät verschlüsselt diesen Sync-Ordner, aber seine Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Damit deine Notizen nicht unverschlüsselt hochgeladen werden, ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt.</string>
+    <!-- 🆕 v2.28.0 (E2EE-Slice 5): Einstellungen für die Verschlüsselung -->
+    <string name="sync_e2ee_locked_short">Sync pausiert: Gib die Passphrase für diesen verschlüsselten Ordner ein</string>
+    <string name="sync_e2ee_locked_long">Dieser Sync-Ordner ist Ende-zu-Ende-verschlüsselt. Gib die Passphrase oder den Wiederherstellungscode unter Einstellungen, Sicherheit ein. Bis dahin ist der Sync pausiert, auf dem Server wird nichts verändert und deine Änderungen bleiben auf diesem Gerät.</string>
+    <string name="e2ee_status_migrating">Der Sync-Ordner wird verschlüsselt. Bis das fertig ist, ist der Sync pausiert.</string>
     <string name="sync_status_paused">Sync pausiert</string>
     <!-- ============================= -->
     <!-- URL VALIDATION ERRORS         -->
