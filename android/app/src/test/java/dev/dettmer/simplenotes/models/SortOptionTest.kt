@@ -79,8 +79,8 @@ class SortOptionTest {
     // ═══════════════════════════════════════════════
 
     @Test
-    fun `ChecklistSortOption has all 7 values`() {
-        assertEquals(7, ChecklistSortOption.entries.size)
+    fun `ChecklistSortOption has all 8 values`() {
+        assertEquals(8, ChecklistSortOption.entries.size)
     }
 
     @Test

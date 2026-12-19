@@ -51,6 +51,7 @@ object ChecklistSorter {
                 // v1.11.0: Unchecked newest-first, then checked newest-first
                 open.sortedByDescending { it.first().createdAt } + done.sortedByDescending { it.first().createdAt }
             }
+            ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL -> open.sortedWith(byText) + done.sortedWith(byText)
             ChecklistSortOption.CHECKED_FIRST -> done + open
             ChecklistSortOption.ALPHABETICAL_ASC -> groups.sortedWith(byText)
             ChecklistSortOption.ALPHABETICAL_DESC -> groups.sortedWith(byText.reversed())

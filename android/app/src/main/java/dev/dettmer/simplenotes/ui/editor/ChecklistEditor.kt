@@ -607,6 +607,7 @@ internal fun ChecklistEditor(
             if (dataIndex >= 0) {
                 val hasSeparator = currentSortOption == ChecklistSortOption.MANUAL ||
                     currentSortOption == ChecklistSortOption.UNCHECKED_FIRST ||
+                    currentSortOption == ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL ||
                     currentSortOption == ChecklistSortOption.CREATION_DATE ||
                     currentSortOption == ChecklistSortOption.CREATION_DATE_DESC
                 val unchecked = ChecklistNesting.openRowCount(items)
@@ -626,6 +627,7 @@ internal fun ChecklistEditor(
     val checkedCount = items.size - uncheckedCount
     val shouldShowSeparator = currentSortOption == ChecklistSortOption.MANUAL ||
         currentSortOption == ChecklistSortOption.UNCHECKED_FIRST ||
+        currentSortOption == ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL ||
         currentSortOption == ChecklistSortOption.CREATION_DATE ||
         currentSortOption == ChecklistSortOption.CREATION_DATE_DESC
     val showSeparator = shouldShowSeparator &&

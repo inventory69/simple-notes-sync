@@ -500,7 +500,8 @@ private fun ChecklistCompactView(
 
     val showSeparator = (
         sortOption == ChecklistSortOption.MANUAL ||
-            sortOption == ChecklistSortOption.UNCHECKED_FIRST
+            sortOption == ChecklistSortOption.UNCHECKED_FIRST ||
+            sortOption == ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL
         ) &&
         uncheckedCount > 0 &&
         uncheckedCount < items.size
@@ -631,7 +632,8 @@ private fun ChecklistFullView(note: Note, isLocked: Boolean, glanceId: GlanceId,
 
     val showSeparator = (
         sortOption == ChecklistSortOption.MANUAL ||
-            sortOption == ChecklistSortOption.UNCHECKED_FIRST
+            sortOption == ChecklistSortOption.UNCHECKED_FIRST ||
+            sortOption == ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL
         ) &&
         uncheckedCount > 0 &&
         uncheckedCount < items.size

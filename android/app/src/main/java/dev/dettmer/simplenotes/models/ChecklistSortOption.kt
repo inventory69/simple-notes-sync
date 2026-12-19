@@ -17,6 +17,9 @@ enum class ChecklistSortOption {
     /** Unchecked zuerst, dann Checked */
     UNCHECKED_FIRST,
 
+    /** Unchecked zuerst, beide Abschnitte alphabetisch A→Z (Wunsch per Mail) */
+    UNCHECKED_FIRST_ALPHABETICAL,
+
     /** Checked zuerst, dann Unchecked */
     CHECKED_FIRST,
 

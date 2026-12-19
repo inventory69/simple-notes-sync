@@ -172,6 +172,7 @@
     <string name="sort_checklist_alpha_asc">A → Z</string>
     <string name="sort_checklist_alpha_desc">Z → A</string>
     <string name="sort_checklist_unchecked_first">Unchecked first</string>
+    <string name="sort_checklist_unchecked_first_alpha">Unchecked first, A → Z</string>
     <string name="sort_checklist_checked_first">Checked first</string>
     <string name="sort_checklist_creation_date" tools:ignore="MissingTranslation">Date created ↑</string>
     <string name="sort_checklist_creation_date_desc" tools:ignore="MissingTranslation">Date created ↓</string>

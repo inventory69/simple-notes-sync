@@ -851,6 +851,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     private fun separatorShown(): Boolean = when (_lastChecklistSortOption.value) {
         ChecklistSortOption.MANUAL,
         ChecklistSortOption.UNCHECKED_FIRST,
+        ChecklistSortOption.UNCHECKED_FIRST_ALPHABETICAL,
         ChecklistSortOption.CREATION_DATE,
         ChecklistSortOption.CREATION_DATE_DESC -> true
         else -> false
