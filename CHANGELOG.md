@@ -8,6 +8,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.28.0] - Unreleased
+
+### ✨ New Features
+
+**End-to-End Encryption (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e))
+- New under Settings → Security: encrypt your notes on the server with a passphrase ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Only your devices can read them, the server stores encrypted files
+- Turning it on asks for a passphrase and shows a recovery code. Keep both safe: if you lose both, the notes on the server cannot be decrypted
+- Your notes are copied into a new, encrypted folder on the server. The old unencrypted folder stays there for now. Removing it becomes possible in a later version
+- Other devices join with the passphrase or the recovery code. Turning encryption off writes the notes back unencrypted
+- The desktop app cannot read encrypted notes yet and pauses syncing until a later version. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
+- This is a beta. Please make a backup before trying it
+- Thanks to [@SilentCoderHere](https://github.com/SilentCoderHere) for the request!
+
+**Checked Entries Offered While Typing** ([0131c3d](https://github.com/inventory69/simple-notes-sync/commit/0131c3d))
+- Typing the start of a checked entry into a new checklist row offers that entry below the row ([#184](https://github.com/inventory69/simple-notes-sync/issues/184)). Picking it unchecks the entry instead of adding it twice
+- Thanks to [@Sythelux](https://github.com/Sythelux) for the idea!
+
+**Checklist Sort "Unchecked First, A → Z"** ([79c3c3c](https://github.com/inventory69/simple-notes-sync/commit/79c3c3c))
+- Open entries are sorted alphabetically, checked ones follow below the separator, also alphabetically
+- Entries with sub-items move together with them, like in the other sorts
+
+**Creation Date on Cards** ([7861dca](https://github.com/inventory69/simple-notes-sync/commit/7861dca))
+- When the note list is sorted by date created, the cards show that date instead of the last-edited one
+
+**Links in Note Cards** ([bcbdd4c](https://github.com/inventory69/simple-notes-sync/commit/bcbdd4c))
+- New switch "Open links from note cards" under Settings → Display → Note list → Advanced
+- Turned off, links in card previews are only highlighted and a tap opens the note. It is on by default, so nothing changes unless you turn it off
+
+**Scrollbar** ([ecce1a2](https://github.com/inventory69/simple-notes-sync/commit/ecce1a2))
+- Long notes, the note list and the settings show a scrollbar while you scroll, so you can see where you are
+
+### 🐛 Bug Fixes
+
+**Shared Folders After a Failed Read** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
+- If the server could not deliver the shared folder list or the list of deleted notes, for example after a timeout, the next sync could replace it with this device's state alone. Folders, colors and deletions from other devices are now kept, and the sync tries again next time
+
+**Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
+- In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z
+
+---
+
 ## [2.27.0] - 2026-12-17
 
 ### ✨ New Features
