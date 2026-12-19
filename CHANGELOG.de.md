@@ -8,7 +8,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [2.28.0] - Unveröffentlicht
+## [2.28.0] - 2026-12-19
 
 ### ✨ Neue Funktionen
 
