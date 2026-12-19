@@ -44,11 +44,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -230,7 +234,8 @@ private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeD
             text = stringResource(R.string.e2ee_status_needs_secret),
             label = stringResource(R.string.e2ee_secret),
             confirm = stringResource(R.string.e2ee_unlock),
-            onDismiss = close
+            onDismiss = close,
+            contentType = ContentType.Password
         ) {
             close()
             e2ee.unlock(it)
@@ -240,7 +245,8 @@ private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeD
             text = stringResource(R.string.e2ee_verify_subtitle),
             label = stringResource(R.string.e2ee_secret),
             confirm = stringResource(R.string.e2ee_verify),
-            onDismiss = close
+            onDismiss = close,
+            contentType = ContentType.Password
         ) {
             close()
             e2ee.verify(it)
@@ -317,6 +323,7 @@ private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
     var error by remember { mutableStateOf<String?>(null) }
     val tooShort = stringResource(R.string.e2ee_passphrase_too_short, MIN_PASSPHRASE_LENGTH)
     val mismatch = stringResource(R.string.e2ee_passphrase_mismatch)
+    val autofill = LocalAutofillManager.current
     TextDialog(
         title = stringResource(R.string.e2ee_turn_on),
         text = stringResource(R.string.e2ee_passphrase_hint),
@@ -328,19 +335,23 @@ private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
                 first != second -> mismatch
                 else -> null
             }
-            if (error == null) onConfirm(first)
+            if (error == null) {
+                // Bietet das Speichern im Passwortmanager jetzt an, solange die Felder noch da sind.
+                autofill?.commit()
+                onConfirm(first)
+            }
         }
     ) {
         Spacer(Modifier.height(8.dp))
         SecretField(first, {
             first = it
             error = null
-        }, stringResource(R.string.e2ee_passphrase), error != null)
+        }, stringResource(R.string.e2ee_passphrase), error != null, contentType = ContentType.NewPassword)
         Spacer(Modifier.height(8.dp))
         SecretField(second, {
             second = it
             error = null
-        }, stringResource(R.string.e2ee_passphrase_repeat), error != null)
+        }, stringResource(R.string.e2ee_passphrase_repeat), error != null, contentType = ContentType.NewPassword)
         error?.let { ErrorLine(it) }
     }
 }
@@ -353,6 +364,7 @@ private fun SecretDialog(
     confirm: String,
     onDismiss: () -> Unit,
     hidden: Boolean = true,
+    contentType: ContentType? = null,
     check: (String) -> Int? = { null },
     onConfirm: (String) -> Unit
 ) {
@@ -373,13 +385,20 @@ private fun SecretDialog(
         SecretField(value, {
             value = it
             error = null
-        }, label, error != null, hidden)
+        }, label, error != null, hidden, contentType)
         error?.let { ErrorLine(stringResource(it)) }
     }
 }
 
 @Composable
-private fun SecretField(value: String, onChange: (String) -> Unit, label: String, isError: Boolean, hidden: Boolean = true) {
+private fun SecretField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    isError: Boolean,
+    hidden: Boolean = true,
+    contentType: ContentType? = null
+) {
     var visible by remember { mutableStateOf(!hidden) }
     OutlinedTextField(
         value = value,
@@ -406,7 +425,9 @@ private fun SecretField(value: String, onChange: (String) -> Unit, label: String
         } else {
             null
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (contentType != null) Modifier.semantics { this.contentType = contentType } else Modifier)
     )
 }
 
