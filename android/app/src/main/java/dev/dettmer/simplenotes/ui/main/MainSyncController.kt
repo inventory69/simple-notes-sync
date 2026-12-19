@@ -99,7 +99,9 @@ class MainSyncController(
                 lastError = prefs.getString(Constants.KEY_LAST_SYNC_ERROR, null),
                 lastErrorAt = prefs.getLong(Constants.KEY_LAST_SYNC_ERROR_AT, 0L),
                 now = System.currentTimeMillis(),
-                blockedWhy = E2eeGate.blockedWhy(prefs, urls),
+                // 🆕 v2.28.0: Eine unterbrochene Migration hat Zeitstempel und ETags schon geleert. Ohne das stünde hier
+                // „N Änderungen ausstehend, zuletzt nie“.
+                blockedWhy = if (E2eeGate.migrating(app)) E2eeGate.MIGRATING else E2eeGate.blockedWhy(prefs, urls),
                 undecryptableCount = E2eeGate.undecryptableIds(prefs, urls).size
             )
         }

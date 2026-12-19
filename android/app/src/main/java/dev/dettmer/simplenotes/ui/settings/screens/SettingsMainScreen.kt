@@ -158,13 +158,18 @@ fun SettingsMainScreen(
                 SettingsCard(
                     icon = Icons.Default.Lock,
                     title = stringResource(R.string.settings_security),
-                    subtitle = stringResource(
-                        if (appLockEnabled) {
-                            R.string.settings_security_subtitle_on
+                    subtitle = listOfNotNull(
+                        stringResource(
+                            if (appLockEnabled) R.string.settings_security_subtitle_on else R.string.settings_security_subtitle_off
+                        ),
+                        // 🆕 v2.28.0: Wie der Abschnitt im Sicherheits-Screen nur mit Server und ohne Offline-Modus
+                        if (isServerConfigured && !offlineMode) {
+                            val e2eeOn = viewModel.e2ee.isOnLocally()
+                            stringResource(if (e2eeOn) R.string.e2ee_subtitle_on else R.string.e2ee_subtitle_off)
                         } else {
-                            R.string.settings_security_subtitle_off
+                            null
                         }
-                    ),
+                    ).joinToString(" · "),
                     groupPosition = GroupPosition.LAST,
                     onClick = { onNavigate(SettingsRoute.Security) }
                 )

@@ -92,7 +92,8 @@ fun SyncStatusDialog(
     } else {
         stringResource(R.string.sync_status_never)
     }
-    val lastSyncLine = stringResource(R.string.sync_status_last_sync, lastSync)
+    // Die Migration hat den Zeitstempel geleert, „zuletzt nie“ stimmte nicht.
+    val lastSyncLine = stringResource(R.string.sync_status_last_sync, lastSync).takeIf { summary.blockedWhy != E2eeGate.MIGRATING }
     val body: @Composable ColumnScope.() -> Unit = {
         summary.blockedWhy?.let { BlockedCard(it) }
         if (summary.undecryptableCount > 0) DecryptionCard(summary.undecryptableCount)
@@ -118,13 +119,15 @@ fun SyncStatusDialog(
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(text = title, textAlign = TextAlign.Center)
-                Text(
-                    text = lastSyncLine,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = Dimensions.SpacingSmall)
-                )
+                lastSyncLine?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = Dimensions.SpacingSmall)
+                    )
+                }
             }
         },
         text = {
@@ -157,7 +160,7 @@ private fun SyncStatusSheet(
     state: SyncStatusSummary.State,
     isSyncing: Boolean,
     title: String,
-    lastSyncLine: String,
+    lastSyncLine: String?,
     onDismiss: () -> Unit,
     body: @Composable ColumnScope.() -> Unit
 ) {
@@ -186,11 +189,9 @@ private fun SyncStatusSheet(
                 Spacer(modifier = Modifier.width(Dimensions.SpacingLarge))
                 Column {
                     Text(text = title, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = lastSyncLine,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    lastSyncLine?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             body()

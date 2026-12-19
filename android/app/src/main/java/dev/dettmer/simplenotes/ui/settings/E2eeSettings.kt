@@ -1,0 +1,188 @@
+package dev.dettmer.simplenotes.ui.settings
+
+import com.google.gson.JsonParser
+import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.crypto.E2eeException
+import dev.dettmer.simplenotes.crypto.E2eeKeyStore
+import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.crypto.RecoveryCode
+import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.E2eeGate
+import dev.dettmer.simplenotes.sync.MigrationPhase
+import dev.dettmer.simplenotes.sync.MigrationStatus
+import dev.dettmer.simplenotes.sync.MigrationStop
+import dev.dettmer.simplenotes.sync.SyncUrlBuilder
+import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.utils.ActivityLog
+import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.Logger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * 🆕 v2.28.0 (E2EE-Slice 5): Verschlüsselung des Sync-Ordners einrichten, entsperren, prüfen, ausschalten, bereinigen.
+ * Plan: `project-docs/simple-notes-sync/e2ee/slice-5.md`. Die Arbeit selbst liegt in [WebDavSyncService].
+ */
+internal class E2eeSettings(private val ctx: SettingsContext) {
+    sealed interface Status {
+        data object Checking : Status
+
+        /** Kein Server eingerichtet oder Offline-Modus. */
+        data object NoServer : Status
+
+        data object Unreachable : Status
+
+        data object Off : Status
+
+        data object On : Status
+
+        /** Verschlüsselt, aber hier fehlt der passende Schlüssel: anderes Gerät, Gerätewechsel. Kein Fehler. */
+        data object NeedsSecret : Status
+
+        data object MarkerGone : Status
+
+        data object NewerVersion : Status
+
+        data class Migrating(val phase: MigrationPhase?, val stop: MigrationStop?) : Status
+    }
+
+    private val _status = MutableStateFlow<Status>(Status.Checking)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** Für den Untertitel der Sicherheits-Karte, ohne Netz. Nur das aktuelle Ziel zählt. */
+    fun isOnLocally(): Boolean = SyncUrlBuilder(ctx.prefs).e2eeLayout || E2eeGate.migrating(ctx.app)
+
+    fun refresh() = work { _status.value = load() }
+
+    private suspend fun load(): Status {
+        if (E2eeGate.migrating(ctx.app)) return Status.Migrating(storedPhase(), null)
+        if (ctx.prefs.getBoolean(Constants.KEY_OFFLINE_MODE, false)) return Status.NoServer
+        val service = WebDavSyncService(ctx.app)
+        if (service.getServerUrl() == null) return Status.NoServer
+        return when (service.e2eeState()) {
+            null -> Status.Unreachable
+            E2eeState.Plain -> Status.Off
+            is E2eeState.Unlocked -> Status.On
+            E2eeState.Locked -> Status.NeedsSecret
+            E2eeState.MarkerGone -> Status.MarkerGone
+            E2eeState.NewerVersion -> Status.NewerVersion
+        }
+    }
+
+    private fun storedPhase(): MigrationPhase? = try {
+        MigrationPhase.valueOf(JsonParser.parseString(E2eeKeyStore(ctx.app).readMigration()).asJsonObject["phase"].asString)
+    } catch (e: Exception) {
+        Logger.w(TAG, "Unreadable migration job: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** Neuer Recovery-Code für die Einrichtung, wird erst mit [enable] gültig. */
+    fun newRecoveryCode(): String = RecoveryCode.generate()
+
+    fun enable(passphrase: String, recoveryCode: String) = work {
+        show(WebDavSyncService(ctx.app).startMigration(passphrase, recoveryCode))
+    }
+
+    fun resume() = work { show(WebDavSyncService(ctx.app).resumeMigration()) }
+
+    fun abort() = work {
+        val status = WebDavSyncService(ctx.app).abortMigration()
+        ctx.toast(ctx.string(stopMessage(status.reason)))
+        _status.value = load()
+    }
+
+    /** Beitreten, nach einem Gerätewechsel entsperren oder nach einem neuen Schlüssel neu abgleichen. */
+    fun unlock(secret: String) = work {
+        try {
+            val service = WebDavSyncService(ctx.app)
+            val joined = service.joinEncryption(secret)
+            ctx.toast(ctx.string(if (joined == null) R.string.e2ee_join_not_ready else R.string.e2ee_unlocked))
+            // Sonst stünde „Synchronisierung läuft weiter“ da, bis irgendein Auslöser kommt.
+            if (joined != null) service.syncNotes(ActivityLog.Trigger.SETTINGS)
+        } catch (_: E2eeException) {
+            ctx.toast(ctx.string(R.string.e2ee_wrong_secret))
+        }
+        _status.value = load()
+    }
+
+    fun verify(secret: String) = work {
+        val ok = WebDavSyncService(ctx.app).verifyEncryptionSecret(secret)
+        ctx.toast(ctx.string(if (ok) R.string.e2ee_verify_ok else R.string.e2ee_wrong_secret))
+    }
+
+    /** Erst ein Sync, damit keine offene Änderung im Klartext fehlt. Auch die Antwort auf „Marker fehlt“. */
+    fun disable() = work {
+        val service = WebDavSyncService(ctx.app)
+        if (_status.value != Status.MarkerGone) {
+            if (!service.syncNotes(null).isSuccess) {
+                ctx.toast(ctx.string(R.string.e2ee_sync_first))
+                return@work
+            }
+            // Ein offener Konflikt fehlte im Klartext, E2eeSwitch.disable lehnt dann ab. Hier mit Grund statt „im Log“.
+            if (NotesStorage(ctx.app).loadAllNotes().any { it.syncStatus == SyncStatus.CONFLICT }) {
+                ctx.toast(ctx.string(R.string.e2ee_turn_off_conflicts))
+                return@work
+            }
+        }
+        service.disableEncryption()
+        ctx.toast(ctx.string(R.string.e2ee_turned_off))
+        // Gleicht den Zielwechsel gleich ab. Sonst lehnte ein sofortiges Wiedereinschalten mit TARGET ab.
+        service.syncNotes(ActivityLog.Trigger.SETTINGS)
+        _status.value = load()
+    }
+
+    fun removePlaintext() = work {
+        WebDavSyncService(ctx.app).removePlaintextCopy()
+        ctx.toast(ctx.string(R.string.e2ee_cleanup_done))
+    }
+
+    private suspend fun show(result: MigrationStatus) {
+        if (result.reason == MigrationStop.FINISHED) {
+            ctx.toast(ctx.string(R.string.e2ee_enabled_done))
+        } else {
+            ctx.toast(ctx.string(stopMessage(result.reason)))
+        }
+        _status.value = load().let { if (it is Status.Migrating) it.copy(stop = result.reason) else it }
+    }
+
+    /** Eine Aktion zur Zeit. Fehler landen als Snackbar, der Zustand wird neu gelesen. */
+    private fun work(block: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        ctx.scope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                Logger.e(TAG, "E2EE action failed: ${e.javaClass.simpleName}: ${e.message}")
+                ctx.toast(ctx.string(R.string.e2ee_action_failed))
+                _status.value = load()
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "E2eeSettings"
+
+        /** Was der Nutzer zu einem Halt der Migration wissen muss. */
+        fun stopMessage(stop: MigrationStop?): Int = when (stop) {
+            MigrationStop.NETWORK -> R.string.e2ee_stop_network
+            MigrationStop.CONFLICT -> R.string.e2ee_stop_conflict
+            MigrationStop.TARGET -> R.string.e2ee_stop_target
+            MigrationStop.MARKER -> R.string.e2ee_stop_marker
+            MigrationStop.OWNERSHIP -> R.string.e2ee_stop_ownership
+            MigrationStop.SOURCE -> R.string.e2ee_stop_source
+            MigrationStop.STORAGE -> R.string.e2ee_stop_storage
+            MigrationStop.ABORTED -> R.string.e2ee_aborted
+            MigrationStop.FINISHED -> R.string.e2ee_enabled_done
+            MigrationStop.PAUSED, null -> R.string.e2ee_stop_paused
+        }
+    }
+}

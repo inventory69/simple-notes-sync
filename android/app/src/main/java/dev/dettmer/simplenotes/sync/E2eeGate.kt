@@ -107,6 +107,9 @@ internal object E2eeGate {
     private const val MARKER_GONE = "e2ee_marker_gone"
     private const val NEWER_VERSION = "e2ee_newer_version"
 
+    /** 🆕 v2.28.0: Nur für den Status-Dialog, nie gespeichert. Die Migration hat ihren eigenen Auftrag im [E2eeKeyStore]. */
+    const val MIGRATING = "e2ee_migrating"
+
     /** Nur die Sperre des aktuellen Ziels anzeigen. Vor Slice 4 gab es nur [ACTIVE]. */
     fun blockedWhy(prefs: SharedPreferences, urlBuilder: SyncUrlBuilder): String? {
         val stored = prefs.getString(Constants.KEY_E2EE_BLOCKED_MARKER, null) ?: return null
@@ -156,6 +159,7 @@ internal object E2eeGate {
     fun blockedMessage(why: String?, long: Boolean = false): Int = when (why) {
         MARKER_GONE -> if (long) R.string.sync_e2ee_marker_gone_long else R.string.sync_e2ee_marker_gone_short
         NEWER_VERSION -> if (long) R.string.sync_e2ee_newer_version_long else R.string.sync_e2ee_newer_version_short
+        MIGRATING -> if (long) R.string.sync_e2ee_migrating_long else R.string.sync_e2ee_migrating_short
         // 🆕 v2.28.0 (E2EE-Slice 5): Diese Version kann entsperren, die alten Texte rieten zum Update.
         else -> if (long) R.string.sync_e2ee_locked_long else R.string.sync_e2ee_locked_short
     }

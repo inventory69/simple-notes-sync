@@ -45,6 +45,8 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val activity = context as? FragmentActivity
     val appLockEnabled by viewModel.appLockEnabled.collectAsState()
     val appLockGraceMs by viewModel.appLockGraceMs.collectAsState()
+    val isServerConfigured by viewModel.server.isServerConfigured.collectAsState()
+    val offlineMode by viewModel.server.offlineMode.collectAsState()
     var showNoBiometricDialog by remember { mutableStateOf(false) }
 
     if (showNoBiometricDialog) {
@@ -136,6 +138,8 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 },
                 footer = stringResource(R.string.app_lock_info)
             )
+            // 🆕 v2.28.0 (E2EE-Slice 5): Verschlüsselung braucht einen Server und prüft ihn beim Öffnen per Netz.
+            if (isServerConfigured && !offlineMode) EncryptionSection(viewModel)
         }
     }
 }

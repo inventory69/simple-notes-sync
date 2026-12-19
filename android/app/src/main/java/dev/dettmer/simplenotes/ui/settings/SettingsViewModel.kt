@@ -51,6 +51,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val debug = DebugSettings(ctx)
     val appearance = AppearanceSettings(ctx)
     val editor = EditorSettings(ctx)
+    internal val e2ee = E2eeSettings(ctx) // 🆕 v2.28.0 (E2EE-Slice 5)
 
     // v2.10.0: App lock
     private val _appLockEnabled = MutableStateFlow(AppLock.isEnabled(application))
