@@ -31,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -290,7 +292,7 @@ private fun NoteCardMeta(
             }
             if (showTimestamp) {
                 Text(
-                    text = note.editedAt.toReadableTime(context),
+                    text = note.cardTimestamp(LocalCardOptions.current).toReadableTime(context),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.weight(1f)
@@ -303,6 +305,19 @@ private fun NoteCardMeta(
         }
     }
 }
+
+/**
+ * Kartenoptionen aus der Übersicht: Erstellungs- statt Bearbeitungsdatum, wenn nach „Erstellt“
+ * sortiert wird. Als Local statt als Parameter, damit sie nicht durch NotesPane, NotesList und
+ * NotesStaggeredGrid gereicht werden müssen.
+ */
+@Immutable
+internal data class CardOptions(val showCreatedAt: Boolean = false)
+
+internal val LocalCardOptions = staticCompositionLocalOf { CardOptions() }
+
+/** Datum in der Fußzeile: das, wonach die Liste sortiert ist. */
+internal fun Note.cardTimestamp(options: CardOptions): Long = if (options.showCreatedAt) createdAt else editedAt
 
 /** UI-Beta: die Wolke oben meldet den Gesamtstand, auf der Karte steht nur noch, was abweicht. */
 @Composable

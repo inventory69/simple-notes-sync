@@ -248,7 +248,7 @@ fun NoteCardGrid(
                         if (footerTypeIcon) NoteTypeMark(note.noteType, tint = footerColor, size = 12.dp)
                         if (showTimestamp) {
                             Text(
-                                text = note.editedAt.toReadableTime(context),
+                                text = note.cardTimestamp(LocalCardOptions.current).toReadableTime(context),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = footerColor,
                                 modifier = Modifier.weight(1f)
