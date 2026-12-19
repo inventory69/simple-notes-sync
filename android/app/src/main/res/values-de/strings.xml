@@ -797,7 +797,7 @@
     <string name="word_counter_description">Zeigt Wörter und Zeichen im Notiz-Editor. Tippen wechselt zu Zeichen, nochmal tippen blendet ihn aus.</string>
     <!-- 🆕 Issue #100: Zeitstempel/Icon auf Notizkarten -->
     <string name="note_card_show_timestamp_toggle">Zeitstempel anzeigen</string>
-    <string name="note_card_show_timestamp_description">Zeigt den Zeitstempel der letzten Bearbeitung auf Notizkarten an.</string>
+    <string name="note_card_show_timestamp_description">Zeigt das Datum auf Notizkarten an.</string>
     <string name="note_card_show_icon_toggle">Notiz-Icon anzeigen</string>
     <string name="note_card_show_icon_description">Zeigt das Typ-Icon und das Pin-Badge auf Notizkarten an.</string>
     <string name="note_card_hide_checked_toggle">Erledigte in Vorschauen ausblenden</string>

@@ -803,7 +803,7 @@
     <string name="word_counter_description">Shows words and characters in the note editor. Tap it to switch to characters, tap again to hide it.</string>
     <!-- 🆕 Issue #100: Note card timestamp/icon visibility -->
     <string name="note_card_show_timestamp_toggle">Show timestamp</string>
-    <string name="note_card_show_timestamp_description">Show the last-edited timestamp on note cards.</string>
+    <string name="note_card_show_timestamp_description">Show the date on note cards.</string>
     <string name="note_card_show_icon_toggle">Show note icon</string>
     <string name="note_card_show_icon_description">Show the type icon and pin badge on note cards.</string>
     <string name="note_card_hide_checked_toggle">Hide completed items in previews</string>
