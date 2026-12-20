@@ -47,6 +47,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Umlaute beim Sortieren von Checklisten** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In den Sortierungen A → Z und Z → A stehen Einträge wie „Äpfel“ oder „Öl“ jetzt beim Grundbuchstaben statt hinter Z
 
+**Verschlüsselte Backups mit App-Sperre** ([f87504d](https://github.com/inventory69/simple-notes-sync/commit/f87504d))
+- Mit eingeschalteter App-Sperre konnte ein verschlüsseltes Backup als leere Datei enden, ohne nach dem Passwort zu fragen. Die Passwortabfrage erscheint jetzt nach dem Entsperren, und das Backup wird geschrieben
+
 ---
 
 ## [2.27.0] - 2026-12-17

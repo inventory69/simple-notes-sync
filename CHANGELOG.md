@@ -47,6 +47,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z
 
+**Encrypted Backups With App Lock** ([f87504d](https://github.com/inventory69/simple-notes-sync/commit/f87504d))
+- With the app lock on, an encrypted backup could end up as an empty file without asking for the password. The password prompt now appears after unlocking, and the backup is written
+
 ---
 
 ## [2.27.0] - 2026-12-17

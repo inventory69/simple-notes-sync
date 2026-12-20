@@ -22,6 +22,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** Welcher Dialog gerade offen ist. Passphrase und Code nur im Speicher, nie im Saved State. */
+internal sealed interface E2eeDialog {
+    data object Passphrase : E2eeDialog
+
+    data class ShowCode(val passphrase: String, val code: String) : E2eeDialog
+
+    data class ConfirmCode(val passphrase: String, val code: String) : E2eeDialog
+
+    data object Unlock : E2eeDialog
+
+    data object Verify : E2eeDialog
+
+    data object TurnOff : E2eeDialog
+
+    data object Cleanup : E2eeDialog
+}
+
 /**
  * 🆕 v2.28.0 (E2EE-Slice 5): Verschlüsselung des Sync-Ordners einrichten, entsperren, prüfen, ausschalten, bereinigen.
  * Plan: `project-docs/simple-notes-sync/e2ee/slice-5.md`. Die Arbeit selbst liegt in [WebDavSyncService].
@@ -55,10 +72,22 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
+    // Hier statt im Screen: Die App-Sperre verwirft beim Sperren den ganzen Inhalt. Wer den Code gerade im
+    // Passwortmanager ablegt, finge sonst nach dem Entsperren mit einem neuen Code von vorne an.
+    private val _dialog = MutableStateFlow<E2eeDialog?>(null)
+    val dialog: StateFlow<E2eeDialog?> = _dialog.asStateFlow()
+
+    fun showDialog(dialog: E2eeDialog?) {
+        _dialog.value = dialog
+    }
+
     /** Für den Untertitel der Sicherheits-Karte, ohne Netz. Nur das aktuelle Ziel zählt. */
     fun isOnLocally(): Boolean = SyncUrlBuilder(ctx.prefs).e2eeLayout || E2eeGate.migrating(ctx.app)
 
-    fun refresh() = work { _status.value = load() }
+    /** Nicht bei offenem Dialog: [work] verwirft dessen Bestätigung, solange die Prüfung noch läuft. */
+    fun refresh() {
+        if (_dialog.value == null) work { _status.value = load() }
+    }
 
     private suspend fun load(): Status {
         if (E2eeGate.migrating(ctx.app)) return Status.Migrating(storedPhase(), null)

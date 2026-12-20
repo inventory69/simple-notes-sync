@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.sync.MigrationPhase
+import dev.dettmer.simplenotes.ui.settings.E2eeDialog
 import dev.dettmer.simplenotes.ui.settings.E2eeSettings
 import dev.dettmer.simplenotes.ui.settings.E2eeSettings.Status
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
@@ -76,23 +77,6 @@ private const val MIN_PASSPHRASE_LENGTH = 10
 private const val CODE_GROUPS_PER_LINE = 3
 private const val OFFER_CLEANUP = false
 
-/** Welcher Dialog gerade offen ist. Passphrase und Code nur im Speicher, nie im Saved State. */
-private sealed interface E2eeDialog {
-    data object Passphrase : E2eeDialog
-
-    data class ShowCode(val passphrase: String, val code: String) : E2eeDialog
-
-    data class ConfirmCode(val passphrase: String, val code: String) : E2eeDialog
-
-    data object Unlock : E2eeDialog
-
-    data object Verify : E2eeDialog
-
-    data object TurnOff : E2eeDialog
-
-    data object Cleanup : E2eeDialog
-}
-
 /**
  * 🆕 v2.28.0 (E2EE-Slice 5): Ende-zu-Ende-Verschlüsselung des Sync-Ordners. Ein Zustand je Lage, nie eine Fehlermeldung für
  * „verschlüsselt, Schlüssel fehlt hier“: Das ist nach einem Gerätewechsel der Normalfall.
@@ -103,11 +87,11 @@ fun EncryptionSection(viewModel: SettingsViewModel) {
     val e2ee = viewModel.e2ee
     val status by e2ee.status.collectAsState()
     val busy by e2ee.busy.collectAsState()
-    var dialog by remember { mutableStateOf<E2eeDialog?>(null) }
+    val dialog by e2ee.dialog.collectAsState()
 
     LaunchedEffect(Unit) { e2ee.refresh() }
 
-    dialog?.let { E2eeDialogs(it, e2ee, onChange = { next -> dialog = next }) }
+    dialog?.let { E2eeDialogs(it, e2ee, onChange = e2ee::showDialog) }
 
     // Bündig mit GroupHeader und SettingsHint (34 dp links)
     val textPadding = Modifier.padding(start = 34.dp, end = 32.dp)
@@ -121,7 +105,7 @@ fun EncryptionSection(viewModel: SettingsViewModel) {
         LinearProgressIndicator(modifier = textPadding.fillMaxWidth().padding(vertical = 8.dp))
         Text(text = stringResource(R.string.e2ee_busy), style = MaterialTheme.typography.bodySmall, modifier = textPadding)
     }
-    val rows = actions(status, e2ee) { dialog = it }
+    val rows = actions(status, e2ee, open = e2ee::showDialog)
     if (rows.isNotEmpty()) {
         SettingsGroup(
             title = null,
