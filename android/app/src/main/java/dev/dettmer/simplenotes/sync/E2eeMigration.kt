@@ -51,7 +51,8 @@ private const val MAX_ROUNDS = 3
 
 internal enum class MigrationPhase { PREPARED, CLAIMED, SOURCE, SWITCHING, COPY, VERIFY, PUBLISH, DONE }
 
-internal enum class MigrationStop { PAUSED, ABORTED, TARGET, MARKER, OWNERSHIP, STORAGE, CONFLICT, SOURCE, NETWORK, FINISHED }
+/** [LEFTOVER]: `<sf>-e2ee/` oder `<sf>-e2ee-assets/` ohne Marker, Rest einer früheren Verschlüsselung. Ersetzen nur nach Rückfrage. */
+internal enum class MigrationStop { PAUSED, ABORTED, TARGET, MARKER, OWNERSHIP, LEFTOVER, STORAGE, CONFLICT, SOURCE, NETWORK, FINISHED }
 
 internal data class MigrationStatus(val phase: MigrationPhase?, val reason: MigrationStop)
 
@@ -77,8 +78,8 @@ internal class E2eeMigration(
     private var phase: MigrationPhase? = null
     private var reason = MigrationStop.TARGET
 
-    suspend fun run(passphrase: String?, recovery: String?): MigrationStatus = guarded {
-        execute(passphrase, recovery)
+    suspend fun run(passphrase: String?, recovery: String?, replaceLeftover: Boolean = false): MigrationStatus = guarded {
+        execute(passphrase, recovery, replaceLeftover)
         MigrationStatus(phase, if (phase == MigrationPhase.DONE) MigrationStop.FINISHED else MigrationStop.PAUSED)
     }
 
@@ -115,7 +116,7 @@ internal class E2eeMigration(
         }
     }
 
-    private suspend fun execute(passphrase: String?, recovery: String?) {
+    private suspend fun execute(passphrase: String?, recovery: String?, replaceLeftover: Boolean) {
         val user = checkNotNull(CredentialStore.getUsername(context))
         check(user.isNotEmpty() && server.isNotBlank() && folder.matches(Regex("[a-zA-Z0-9_-]+")))
         val base = URI(server)
@@ -126,7 +127,7 @@ internal class E2eeMigration(
         } else {
             check(!urls.e2eeLayout && !SyncTarget.hasChanged(context, prefs))
             check(!keys.hasTarget(server, folder))
-            prepare(user, checkNotNull(passphrase), checkNotNull(recovery))
+            prepare(user, checkNotNull(passphrase), checkNotNull(recovery), replaceLeftover)
         }
         resume(job, user, resuming)
     }
@@ -199,10 +200,12 @@ internal class E2eeMigration(
         }
     }
 
-    private suspend fun prepare(user: String, passphrase: String, recovery: String): JsonObject {
+    private suspend fun prepare(user: String, passphrase: String, recovery: String, replaceLeftover: Boolean): JsonObject {
         reason = MigrationStop.MARKER
         check(readMarker() == null)
-        checkFree()
+        // Ohne Marker und ohne Auftrag gehört ein Zielordner niemandem mehr, etwa nach dem Ausschalten über „Marker fehlt“.
+        // Er hält Daten unter einem alten Schlüssel, deshalb nur nach Bestätigung.
+        checkFree(MigrationStop.LEFTOVER, replace = replaceLeftover)
         checkSource()
         currentCoroutineContext().ensureActive()
         reason = MigrationStop.STORAGE
@@ -521,9 +524,10 @@ internal class E2eeMigration(
         null
     }
 
-    private suspend fun checkFree() {
+    private suspend fun checkFree(stop: MigrationStop = MigrationStop.OWNERSHIP, replace: Boolean = false) {
         currentCoroutineContext().ensureActive()
-        reason = MigrationStop.OWNERSHIP
+        reason = stop
+        if (replace) listOf(assets, destination).forEach(::deleteIfPresent)
         check(dav.listOrNull(destination) == null && dav.listOrNull(assets) == null)
     }
 

@@ -351,17 +351,31 @@ class E2eeMigrationTest {
         assertFalse(E2eeKeyStore(h.context).migrating)
     }
 
-    /** Ein alter `<sf>-e2ee/` ohne Marker hält vor jedem Schreiben an, und das Log nennt den Schritt statt `null`. */
-    @Test fun leftoverEncryptedFolderStopsAtPreflight() = runTest {
-        h.dav.putFile("/notes-e2ee/${java.util.UUID.randomUUID()}.json", "old ciphertext")
+    /**
+     * Ein alter `<sf>-e2ee/` ohne Marker hält vor jedem Schreiben an, und das Log nennt den Schritt statt `null`. Gelöscht wird
+     * er nur nach Bestätigung, und nie, wenn inzwischen ein Marker da ist.
+     */
+    @Test fun leftoverEncryptedFolderIsReplacedOnlyWhenConfirmed() = runTest {
+        val old = "/notes-e2ee/${java.util.UUID.randomUUID()}.json"
+        h.dav.putFile(old, "old ciphertext")
+        h.dav.putFile("/notes-e2ee-assets/a.png", "old image")
         Logger.enableFileLogging(h.context)
         try {
-            assertEquals(MigrationStatus(null, MigrationStop.OWNERSHIP), start())
+            assertEquals(MigrationStatus(null, MigrationStop.LEFTOVER), start())
         } finally {
             Logger.setFileLoggingEnabled(false)
         }
         assertTrue(h.dav.writes().isEmpty())
-        assertTrue(File(h.context.filesDir, "simplenotes_debug.log").readText().contains("Stopped at preflight (OWNERSHIP)"))
+        assertTrue(File(h.context.filesDir, "simplenotes_debug.log").readText().contains("Stopped at preflight (LEFTOVER)"))
+
+        suspend fun replace() = service().startMigration("test passphrase", RecoveryCode.generate(), replaceLeftover = true)
+        h.dav.putFile(marker, TEST_MARKER)
+        assertEquals(MigrationStop.MARKER, replace().reason)
+        assertTrue(h.dav.writes().none { it.startsWith("DELETE") })
+        h.dav.deleteFile(marker)
+        assertEquals(MigrationPhase.SOURCE, replace().phase)
+        assertFalse(h.dav.exists(old) || h.dav.exists("/notes-e2ee-assets/"))
+        assertTrue(h.dav.exists(marker))
     }
 
     /** Wie der normale Sync: Nur `<uuid>.json` ist eine Notiz. Fremdes bleibt im Klartextordner. */

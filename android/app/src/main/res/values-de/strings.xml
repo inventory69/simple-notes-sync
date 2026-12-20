@@ -410,6 +410,10 @@
     <string name="e2ee_stop_target">Server oder Sync-Ordner wurden geändert. Stell sie zurück, um fortzufahren, oder brich ab.</string>
     <string name="e2ee_stop_marker">Ein anderes Gerät hat diesen Ordner schon verschlüsselt. Gib dessen Passphrase ein, um beizutreten.</string>
     <string name="e2ee_stop_ownership">Im verschlüsselten Ordner auf dem Server liegen Dateien, die nicht von diesem Gerät stammen. Es wurde nichts verändert.</string>
+    <string name="e2ee_stop_leftover">Die alten verschlüsselten Notizen ließen sich nicht vom Server löschen. Versuche es später noch einmal.</string>
+    <string name="e2ee_leftover_title">Alte verschlüsselte Notizen ersetzen?</string>
+    <string name="e2ee_leftover_text">Auf dem Server liegen noch verschlüsselte Notizen aus einer früheren Einrichtung dieses Sync-Ordners. Ihre Verschlüsselungsdatei e2ee.json fehlt, öffnen lassen sie sich nur mit dem alten Schlüssel. Zum Einschalten werden sie vom Server gelöscht. Die Notizen auf diesem Gerät bleiben, wie sie sind.</string>
+    <string name="e2ee_leftover_replace">Löschen und einschalten</string>
     <string name="e2ee_stop_source">Einige Dateien auf dem Server sind nicht lesbar. Es wurde nichts verändert. Details im Aktivitätsprotokoll.</string>
     <string name="e2ee_stop_storage">Der Fortschritt konnte auf diesem Gerät nicht gespeichert werden. Es wurde nichts weiter verändert.</string>
     <string name="e2ee_stop_paused">Die Verschlüsselung ist pausiert und läuft beim nächsten Sync weiter.</string>
