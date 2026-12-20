@@ -220,6 +220,37 @@ class E2eeMigrationFinishTest {
         }
     }
 
+    /** Offene Änderung hier, die Kopie wurde dort verschoben: Der Text bleibt, der Ordner folgt, außer hier wurde selbst verschoben. */
+    @Test fun joiningFollowsAMoveOfTheOtherDeviceUnlessMovedHere() = runTest {
+        val tablet = SyncHarness()
+        try {
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (x, y) = synced(note("x"), note("y"))
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            assertTrue(other.syncNotes(null).isSuccess)
+            tablet.storage.saveNote(x.copy(content = "tablet edit", updatedAt = x.updatedAt + 10, syncStatus = SyncStatus.PENDING))
+            tablet.storage.saveNote(y.copy(folderName = "home", updatedAt = y.updatedAt + 10, syncStatus = SyncStatus.PENDING))
+            PendingServerDeletions(tablet.context).add(listOf(PendingServerDeletions.PendingDeletion(y.id, null, isMove = true)))
+
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            for (n in listOf(x, y)) {
+                h.storage.saveNote(local(n.id).copy(folderName = "work", updatedAt = n.updatedAt + 20, syncStatus = SyncStatus.PENDING))
+            }
+            assertTrue(service().syncNotes(null).isSuccess)
+
+            assertEquals(2, other.joinEncryption(PASSPHRASE))
+            assertTrue(other.syncNotes(null).isSuccess)
+            val joinedX = checkNotNull(tablet.storage.loadNote(x.id))
+            assertEquals("tablet edit" to "work", joinedX.content to joinedX.folderName)
+            assertEquals("home", tablet.storage.loadNote(y.id)?.folderName)
+            assertEquals("tablet edit" to "work", target(x.id)?.let { it.content to it.folderName })
+            assertEquals("home", target(y.id)?.folderName)
+        } finally {
+            tablet.close()
+        }
+    }
+
     /** Gerätewechsel mit offenem Konflikt: Der zweite Beitritt darf ihn nicht still zugunsten dieses Geräts auflösen. */
     @Test fun joiningAgainKeepsAnOpenConflict() = runTest {
         val tablet = SyncHarness()

@@ -25,6 +25,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
 import java.util.Date
 import kotlinx.coroutines.currentCoroutineContext
@@ -70,6 +71,8 @@ internal class E2eeSwitch(
         val ledger = readLedger(destination + DeletionSyncManager.DELETIONS_FILE_NAME, state) ?: return null
         val remote = readAll(state)
         val cache = ETagCache(prefs)
+        // Vor commitJoin: Das Umhängen aufs neue Ziel verwirft die Verschiebe-Aufträge.
+        val moves = PendingServerDeletions(context).getForCurrentTarget().filter { it.isMove }
         val updates = mutableMapOf<String, String?>()
         var uploads = 0
         for (local in storage.loadAllNotes(forceReload = true)) {
@@ -81,7 +84,8 @@ internal class E2eeSwitch(
                 updates[ETagCache.contentHashKey(local.id)] = copy.contentHash()
                 updates[ETagCache.baseHashKey(local.id)] = copy.textHash()
             }
-            val next = joined(local, copy, ledger, cache.getBaseHash(local.id)) ?: local
+            val movedHere = moves.any { it.id == local.id && it.folderName != local.folderName }
+            val next = joined(local, copy, ledger, cache.getBaseHash(local.id), movedHere) ?: local
             if (next != local) storage.updateNote(local.id) { onDisk -> next.takeIf { onDisk == local } }
             if (next.syncStatus == SyncStatus.PENDING || next.syncStatus == SyncStatus.LOCAL_ONLY) uploads++
         }
@@ -102,8 +106,12 @@ internal class E2eeSwitch(
         PendingServerDeletions(context).retarget(urls.plainNotesUrl(server), destination)
     }
 
-    /** Neuer Stand einer lokalen Notiz gegen ihre verschlüsselte Kopie, `null` = bleibt. Gleicher Text wird SYNCED. */
-    private fun joined(local: Note, copy: Note?, ledger: DeletionTracker, baseHash: String?): Note? = when {
+    /**
+     * Neuer Stand einer lokalen Notiz gegen ihre verschlüsselte Kopie, `null` = bleibt. Gleicher Text wird SYNCED. Den Platz
+     * behält, wer selbst verschoben hat ([movedHere]), sonst gilt der der Kopie, nur nicht in den Papierkorb und nicht in
+     * einen hier nur lokalen Ordner. Wie [RelocatedNotes.reconcile] und der Desktop.
+     */
+    private fun joined(local: Note, copy: Note?, ledger: DeletionTracker, baseHash: String?, movedHere: Boolean): Note? = when {
         // Steht sie in der Liste, legt der nächste Sync sie wie sonst in den Papierkorb.
         copy == null -> local.copy(syncStatus = SyncStatus.PENDING)
             .takeIf { local.syncStatus == SyncStatus.SYNCED && !ledger.isDeleted(local.id) }
@@ -113,8 +121,13 @@ internal class E2eeSwitch(
         local.syncStatus == SyncStatus.CONFLICT -> null
         // Nur die andere Seite hat geändert.
         local.syncStatus == SyncStatus.SYNCED -> copy.copy(syncStatus = SyncStatus.SYNCED)
-        else -> mergeRelocated(local, copy, baseHash)?.copy(syncStatus = SyncStatus.PENDING)
-            ?: local.copy(syncStatus = SyncStatus.CONFLICT)
+        else -> mergeRelocated(local, copy, baseHash)?.let { merged ->
+            val stays = movedHere || copy.isTrashed || folders.isLocalOnly(copy.folderName)
+            merged.copy(
+                folderName = if (stays) local.folderName else copy.folderName?.let(FolderNameValidator::sanitize),
+                syncStatus = SyncStatus.PENDING
+            )
+        } ?: local.copy(syncStatus = SyncStatus.CONFLICT)
     }
 
     /** Slice 5, „Prüfen“: Passt [secret] zum Marker und zum Schlüssel dieses Geräts? Schreibt nichts. */
