@@ -8,6 +8,7 @@ import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
 import dev.dettmer.simplenotes.utils.FakeSharedPreferences
+import dev.dettmer.simplenotes.utils.Logger
 import io.mockk.every
 import java.io.File
 import kotlinx.coroutines.job
@@ -348,6 +349,19 @@ class E2eeMigrationTest {
         assertEquals(MigrationStop.ABORTED, abort().reason)
         assertTrue(h.dav.writes().isEmpty())
         assertFalse(E2eeKeyStore(h.context).migrating)
+    }
+
+    /** Ein alter `<sf>-e2ee/` ohne Marker hält vor jedem Schreiben an, und das Log nennt den Schritt statt `null`. */
+    @Test fun leftoverEncryptedFolderStopsAtPreflight() = runTest {
+        h.dav.putFile("/notes-e2ee/${java.util.UUID.randomUUID()}.json", "old ciphertext")
+        Logger.enableFileLogging(h.context)
+        try {
+            assertEquals(MigrationStatus(null, MigrationStop.OWNERSHIP), start())
+        } finally {
+            Logger.setFileLoggingEnabled(false)
+        }
+        assertTrue(h.dav.writes().isEmpty())
+        assertTrue(File(h.context.filesDir, "simplenotes_debug.log").readText().contains("Stopped at preflight (OWNERSHIP)"))
     }
 
     /** Wie der normale Sync: Nur `<uuid>.json` ist eine Notiz. Fremdes bleibt im Klartextordner. */

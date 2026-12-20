@@ -133,7 +133,8 @@ internal class E2eeMigration(
 
     private suspend fun stopped(error: Exception, stop: MigrationStop): MigrationStatus {
         currentCoroutineContext().ensureActive()
-        Logger.e(TAG, "Stopped at $phase ($stop): ${error.message}", error)
+        // Ohne Phase: noch vor dem gespeicherten Auftrag, bei den Vorprüfungen oder beim Lesen des Auftrags.
+        Logger.e(TAG, "Stopped at ${phase ?: "preflight"} ($stop): ${error.message}", error)
         return MigrationStatus(phase, stop)
     }
 
