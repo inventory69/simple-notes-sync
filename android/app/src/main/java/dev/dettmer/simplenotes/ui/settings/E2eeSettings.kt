@@ -30,6 +30,9 @@ internal sealed interface E2eeDialog {
 
     data class ConfirmCode(val passphrase: String, val code: String) : E2eeDialog
 
+    /** Alter verschlüsselter Ordner ohne Marker auf dem Server, Einschalten erst nach Bestätigung ([MigrationStop.LEFTOVER]). */
+    data class ReplaceLeftover(val passphrase: String, val code: String) : E2eeDialog
+
     data object Unlock : E2eeDialog
 
     data object Verify : E2eeDialog
@@ -114,8 +117,16 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     /** Neuer Recovery-Code für die Einrichtung, wird erst mit [enable] gültig. */
     fun newRecoveryCode(): String = RecoveryCode.generate()
 
-    fun enable(passphrase: String, recoveryCode: String) = work {
-        show(WebDavSyncService(ctx.app).startMigration(passphrase, recoveryCode))
+    /** [replace]: Der Nutzer hat bestätigt, dass ein alter verschlüsselter Ordner ohne Marker gelöscht wird. */
+    fun enable(passphrase: String, recoveryCode: String, replace: Boolean = false) = work {
+        _dialog.value = null
+        val result = WebDavSyncService(ctx.app).startMigration(passphrase, recoveryCode, replace)
+        if (result.reason == MigrationStop.LEFTOVER && !replace) {
+            _status.value = load()
+            _dialog.value = E2eeDialog.ReplaceLeftover(passphrase, recoveryCode)
+        } else {
+            show(result)
+        }
     }
 
     fun resume() = work { show(WebDavSyncService(ctx.app).resumeMigration()) }
@@ -207,6 +218,7 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
             MigrationStop.TARGET -> R.string.e2ee_stop_target
             MigrationStop.MARKER -> R.string.e2ee_stop_marker
             MigrationStop.OWNERSHIP -> R.string.e2ee_stop_ownership
+            MigrationStop.LEFTOVER -> R.string.e2ee_stop_leftover
             MigrationStop.SOURCE -> R.string.e2ee_stop_source
             MigrationStop.STORAGE -> R.string.e2ee_stop_storage
             MigrationStop.ABORTED -> R.string.e2ee_aborted

@@ -85,6 +85,21 @@ class DeletionSyncManagerTest {
         assertTrue(listOf("a", "b", "c").all { tracker.isDeleted(it) })
     }
 
+    /** Desktop bis v0.17.0 legte die Datei mit Version 0 an. Sie wird gelesen und als 1 zurückgeschrieben, 2 nicht. */
+    @Test fun `appendAllAndUpload accepts version 0 and writes version 1`() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson("old").replace("\"version\":1", "\"version\":0")))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val upload = manager.appendAllAndUpload(webdav, url(), listOf(DeletionRecord("a", System.currentTimeMillis(), "dev-1")))
+
+        assertTrue(upload.confirmed)
+        assertTrue(upload.tracker.isDeleted("old"))
+        server.takeRequest()
+        assertEquals(1, JSONObject(server.takeRequest().body.readUtf8()).getInt("version"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson("x").replace("\"version\":1", "\"version\":2")))
+        assertTrue(runCatching { manager.downloadRemote(webdav, url()) }.isFailure)
+    }
+
     /** PUT-Fehler sind non-fatal — der gemergte Tracker wird trotzdem zurückgegeben. */
     @Test fun `appendAllAndUpload returns the merged tracker when the PUT fails`() {
         server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson()))

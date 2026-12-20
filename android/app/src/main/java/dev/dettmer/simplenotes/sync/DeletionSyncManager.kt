@@ -44,7 +44,8 @@ internal class DeletionSyncManager(
 
         fun parseLedger(json: JsonElement): DeletionTracker {
             val obj = json.asJsonObject
-            check(obj.timestamp("version") == 1L)
+            // Desktop bis v0.17.0 legte eine neue Datei mit 0 an, sonst gleich. Das nächste Schreiben macht 1 daraus.
+            check(obj.timestamp("version") in 0L..1L)
             val tracker = DeletionTracker()
             for (entry in obj["deletedNotes"].asJsonArray) {
                 val record = entry.asJsonObject

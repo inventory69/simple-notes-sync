@@ -613,8 +613,8 @@ class WebDavSyncService(
     internal var migrationStatus: MigrationStatus? = null
         private set
 
-    internal suspend fun startMigration(passphrase: String, recovery: String): MigrationStatus =
-        migrationPaused { run(passphrase, recovery) }
+    internal suspend fun startMigration(passphrase: String, recovery: String, replaceLeftover: Boolean = false): MigrationStatus =
+        migrationPaused { run(passphrase, recovery, replaceLeftover) }
 
     /** Nur bis SOURCE, siehe [E2eeMigration.abort]. */
     internal suspend fun abortMigration(): MigrationStatus = migrationPaused { abort() }

@@ -220,6 +220,68 @@ class E2eeMigrationFinishTest {
         }
     }
 
+    /** Offene Änderung hier, die Kopie wurde dort verschoben: Der Text bleibt, der Ordner folgt, außer hier wurde selbst verschoben. */
+    @Test fun joiningFollowsAMoveOfTheOtherDeviceUnlessMovedHere() = runTest {
+        val tablet = SyncHarness()
+        try {
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (x, y) = synced(note("x"), note("y"))
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            assertTrue(other.syncNotes(null).isSuccess)
+            tablet.storage.saveNote(x.copy(content = "tablet edit", updatedAt = x.updatedAt + 10, syncStatus = SyncStatus.PENDING))
+            tablet.storage.saveNote(y.copy(folderName = "home", updatedAt = y.updatedAt + 10, syncStatus = SyncStatus.PENDING))
+            PendingServerDeletions(tablet.context).add(listOf(PendingServerDeletions.PendingDeletion(y.id, null, isMove = true)))
+
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            for (n in listOf(x, y)) {
+                h.storage.saveNote(local(n.id).copy(folderName = "work", updatedAt = n.updatedAt + 20, syncStatus = SyncStatus.PENDING))
+            }
+            assertTrue(service().syncNotes(null).isSuccess)
+
+            assertEquals(2, other.joinEncryption(PASSPHRASE))
+            assertTrue(other.syncNotes(null).isSuccess)
+            val joinedX = checkNotNull(tablet.storage.loadNote(x.id))
+            assertEquals("tablet edit" to "work", joinedX.content to joinedX.folderName)
+            assertEquals("home", tablet.storage.loadNote(y.id)?.folderName)
+            assertEquals("tablet edit" to "work", target(x.id)?.let { it.content to it.folderName })
+            assertEquals("home", target(y.id)?.folderName)
+        } finally {
+            tablet.close()
+        }
+    }
+
+    /**
+     * Die Migration hat eine ältere Fassung verschlüsselt, als dieses Gerät danach synchronisiert hat (neuer Schlüssel, späte
+     * Klartext-Änderung). Der neuere Text bleibt als Konflikt, unverändert (x) wie hinter einer eigenen Verschiebung (y).
+     */
+    @Test fun joiningKeepsANewerLocalTextAgainstAnOlderCopy() = runTest {
+        val tablet = SyncHarness()
+        try {
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (x, y) = synced(note("x"), note("y"))
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            assertTrue(other.syncNotes(null).isSuccess)
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            val later = maxOf(x.updatedAt, y.updatedAt) + 10
+            for (n in listOf(x, y)) {
+                val newer = n.copy(content = "tablet newer", updatedAt = later, contentUpdatedAt = later, syncStatus = SyncStatus.SYNCED)
+                tablet.storage.saveNote(if (n == y) newer.copy(folderName = "home", syncStatus = SyncStatus.PENDING) else newer)
+                ETagCache(tablet.prefs).batchUpdate(mapOf(ETagCache.baseHashKey(n.id) to newer.textHash()))
+            }
+
+            assertEquals(0, other.joinEncryption(PASSPHRASE))
+            for (n in listOf(x, y)) {
+                val joined = checkNotNull(tablet.storage.loadNote(n.id))
+                assertEquals("tablet newer" to SyncStatus.CONFLICT, joined.content to joined.syncStatus)
+            }
+            assertEquals("x text", target(x.id)?.content)
+        } finally {
+            tablet.close()
+        }
+    }
+
     /** Gerätewechsel mit offenem Konflikt: Der zweite Beitritt darf ihn nicht still zugunsten dieses Geräts auflösen. */
     @Test fun joiningAgainKeepsAnOpenConflict() = runTest {
         val tablet = SyncHarness()

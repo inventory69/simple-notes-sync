@@ -213,6 +213,13 @@ private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeD
             close()
             e2ee.enable(dialog.passphrase, dialog.code)
         }
+        is E2eeDialog.ReplaceLeftover -> TextDialog(
+            title = stringResource(R.string.e2ee_leftover_title),
+            text = stringResource(R.string.e2ee_leftover_text),
+            confirm = stringResource(R.string.e2ee_leftover_replace),
+            onDismiss = close,
+            onConfirm = { e2ee.enable(dialog.passphrase, dialog.code, replace = true) }
+        )
         E2eeDialog.Unlock -> SecretDialog(
             title = stringResource(R.string.e2ee_unlock),
             text = stringResource(R.string.e2ee_status_needs_secret),

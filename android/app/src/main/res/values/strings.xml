@@ -412,6 +412,10 @@
     <string name="e2ee_stop_target">The server or the sync folder changed. Switch back to continue, or cancel.</string>
     <string name="e2ee_stop_marker">Another device already encrypted this folder. Enter its passphrase to join.</string>
     <string name="e2ee_stop_ownership">The encrypted folder on the server holds files this device didn\'t write. Nothing was changed.</string>
+    <string name="e2ee_stop_leftover">The old encrypted notes couldn\'t be deleted from the server. Try again later.</string>
+    <string name="e2ee_leftover_title">Replace old encrypted notes?</string>
+    <string name="e2ee_leftover_text">The server still holds encrypted notes from an earlier setup of this sync folder. Their encryption file e2ee.json is missing, so only the old key can open them. To turn on encryption, they are deleted from the server. The notes on this device stay as they are.</string>
+    <string name="e2ee_leftover_replace">Delete and turn on</string>
     <string name="e2ee_stop_source">Some files on the server can\'t be read. Nothing was changed. Check the activity log.</string>
     <string name="e2ee_stop_storage">Progress couldn\'t be saved on this device. Nothing more was changed.</string>
     <string name="e2ee_stop_paused">Encryption is paused and continues with the next sync.</string>
