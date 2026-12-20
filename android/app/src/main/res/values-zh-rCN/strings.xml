@@ -933,7 +933,7 @@
     <string name="checklist_scroll_top_on_uncheck_toggle">滚动到取消勾选的项目</string>
     <string name="checklist_scroll_top_on_uncheck_description">取消勾选一个项目，滚动清单到它所处位置。关闭以保持当前位置。</string>
     <string name="note_card_show_timestamp_toggle">显示时间戳</string>
-    <string name="note_card_show_timestamp_description">在笔记卡片上显示最后编辑时间戳。</string>
+    <string name="note_card_show_timestamp_description">在笔记卡片上显示日期。</string>
     <string name="note_card_show_icon_toggle">显示笔记图标</string>
     <string name="note_card_show_icon_description">在笔记卡片上显示类型图标和置顶徽章。</string>
     <string name="theme_mode_subsection">模式</string>
