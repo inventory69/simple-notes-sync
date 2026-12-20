@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,8 +41,11 @@ fun AppLockGate(content: @Composable () -> Unit) {
     }
 
     val locked by AppLock.locked.collectAsState()
+    // Hebt rememberSaveable-Zustand über die Sperre (Dialog-Flags, Launcher-Keys), wie bei einer Drehung.
+    // Sonst endete z. B. ein verschlüsseltes Backup nach der Dateiauswahl als leere Datei ohne Passwortabfrage.
+    val saved = rememberSaveableStateHolder()
     if (!locked) {
-        content()
+        saved.SaveableStateProvider("content") { content() }
         return
     }
 
