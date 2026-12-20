@@ -119,15 +119,34 @@ internal class E2eeSwitch(
         // Ein offener Konflikt bleibt offen, der Nutzer entscheidet. Nach einem früheren Beitritt ist der gemerkte Text schon
         // die Serverfassung, der Merge hielte dann nur diese Seite für geändert und überschriebe die andere.
         local.syncStatus == SyncStatus.CONFLICT -> null
-        // Nur die andere Seite hat geändert.
-        local.syncStatus == SyncStatus.SYNCED -> copy.copy(syncStatus = SyncStatus.SYNCED)
-        else -> mergeRelocated(local, copy, baseHash)?.let { merged ->
-            val stays = movedHere || copy.isTrashed || folders.isLocalOnly(copy.folderName)
-            merged.copy(
-                folderName = if (stays) local.folderName else copy.folderName?.let(FolderNameValidator::sanitize),
-                syncStatus = SyncStatus.PENDING
-            )
-        } ?: local.copy(syncStatus = SyncStatus.CONFLICT)
+        local.syncStatus == SyncStatus.SYNCED -> joinedSynced(local, copy)
+        else -> mergeRelocated(local, copy, baseHash)
+            // Einen älteren fremden Text nicht übernehmen, etwa Klartext von vor einem neuen Schlüssel. Wie der Desktop.
+            ?.takeIf { it.textHash() == local.textHash() || copy.editedAt >= local.editedAt }
+            ?.let { merged ->
+                val stays = movedHere || copy.isTrashed || folders.isLocalOnly(copy.folderName)
+                merged.copy(
+                    folderName = if (stays) local.folderName else copy.folderName?.let(FolderNameValidator::sanitize),
+                    syncStatus = SyncStatus.PENDING
+                )
+            } ?: local.copy(syncStatus = SyncStatus.CONFLICT)
+    }
+
+    /**
+     * Hier seit dem letzten Sync unverändert. Die Kopie stammt aber nicht immer davon ab: Nach einem neuen Schlüssel oder einer
+     * späten Klartext-Änderung kann die Migration eine ältere Fassung verschlüsselt haben. Dann Konflikt statt Verlust.
+     * Wie `reconciled` im Desktop.
+     */
+    private fun joinedSynced(local: Note, copy: Note): Note? {
+        val sameText = local.textHash() == copy.textHash()
+        return when {
+            // Dort in einen Ordner verschoben, den dieses Gerät nicht synct.
+            folders.isLocalOnly(copy.folderName) -> null
+            // Nur Ordner, Farbe oder Anheften sind hier jünger.
+            sameText && copy.updatedAt < local.updatedAt -> local.copy(syncStatus = SyncStatus.PENDING)
+            sameText || copy.editedAt >= local.editedAt -> copy.copy(syncStatus = SyncStatus.SYNCED)
+            else -> local.copy(syncStatus = SyncStatus.CONFLICT)
+        }
     }
 
     /** Slice 5, „Prüfen“: Passt [secret] zum Marker und zum Schlüssel dieses Geräts? Schreibt nichts. */
