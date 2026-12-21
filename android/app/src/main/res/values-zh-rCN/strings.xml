@@ -1219,4 +1219,8 @@
     <string name="note_card_links_clickable_description">点击卡片预览中的链接来打开它。关闭时，链接只是高亮，并且在笔记中点击打开。</string>
     <string name="test_connection_e2ee_marker_gone">可连上服务器，但缺失 /%1$s/ 的加密文件 e2ee.json。同步已暂停。</string>
     <string name="checklist_suggestion_checked">已勾选，点击来取消勾选</string>
+    <string name="e2ee_stop_leftover">无法从服务器删除旧的加密笔记。请稍后再试。</string>
+    <string name="e2ee_leftover_title">替换旧的加密笔记?</string>
+    <string name="e2ee_leftover_text">服务器仍有这个同步文件夹之前配置的加密笔记。它们的加密文件 e2ee.json 缺失， 因此只有旧密钥能打开它们。要打开加密，会从服务器删除这些笔记。这台设备上的笔记会保持原样。</string>
+    <string name="e2ee_leftover_replace">删除并打开</string>
 </resources>
