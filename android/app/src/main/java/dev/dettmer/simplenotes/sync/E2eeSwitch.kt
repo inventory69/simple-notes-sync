@@ -127,6 +127,8 @@ internal class E2eeSwitch(
                 val stays = movedHere || copy.isTrashed || folders.isLocalOnly(copy.folderName)
                 merged.copy(
                     folderName = if (stays) local.folderName else copy.folderName?.let(FolderNameValidator::sanitize),
+                    // Jünger als beide Seiten, sonst hält das andere Gerät seine Fassung für die neuere.
+                    updatedAt = maxOf(local.updatedAt, copy.updatedAt + 1),
                     syncStatus = SyncStatus.PENDING
                 )
             } ?: local.copy(syncStatus = SyncStatus.CONFLICT)
