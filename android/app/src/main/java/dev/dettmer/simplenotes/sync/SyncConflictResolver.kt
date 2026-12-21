@@ -38,7 +38,8 @@ class SyncConflictResolver(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     prefsOverride: SharedPreferences? = null,
     // Testeingriff: sonst baut der ConnectionManager den Client aus dem CredentialStore.
-    private val webdavProvider: (() -> WebDavClient?)? = null
+    private val webdavProvider: (() -> WebDavClient?)? = null,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val prefs: SharedPreferences = prefsOverride
         ?: context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
@@ -54,6 +55,10 @@ class SyncConflictResolver(
      * liefe. Ohne ihn geht das PUT ohne Precondition raus und setzt die lokale Fassung
      * bewusst über die des Servers. Der Content-Hash muss mit, sonst hält der Uploader die
      * Notiz für unverändert und überspringt sie ([NoteUploader] Skip-Logik).
+     *
+     * `updatedAt` rückt auf jetzt, wie in der Desktop-App. War die eigene Bearbeitung die ältere, hielte
+     * das andere Gerät sonst seine Fassung für die neuere und meldete denselben Konflikt noch einmal.
+     * [Note.editedAt] bleibt stehen, der Text hat sich nicht geändert.
      */
     suspend fun keepLocal(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
         !E2eeGate.migrating(context) && keepLocalPaused(noteId)
@@ -64,7 +69,9 @@ class SyncConflictResolver(
         eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
         prefs.edit { remove("content_hash_$noteId") }
         // Erst die Caches leeren, dann PENDING: ein Sync dazwischen lädt sonst mit altem ETag hoch.
-        val note = storage.updateNote(noteId) { it.copy(syncStatus = SyncStatus.PENDING) } ?: return@withContext false
+        val note = storage.updateNote(noteId) {
+            it.copy(syncStatus = SyncStatus.PENDING, updatedAt = maxOf(clock(), it.updatedAt + 1))
+        } ?: return@withContext false
         ActivityLog.log(
             ActivityLog.Op.CONFLICT,
             ActivityLog.Src.LOCAL,

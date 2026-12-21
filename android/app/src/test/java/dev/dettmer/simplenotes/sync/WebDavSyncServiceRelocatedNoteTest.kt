@@ -338,7 +338,7 @@ class WebDavSyncServiceRelocatedNoteTest {
     }
 
     private fun TestScope.resolver(device: SyncHarness) =
-        SyncConflictResolver(device.context, device.storage, UnconfinedTestDispatcher(testScheduler))
+        SyncConflictResolver(device.context, device.storage, UnconfinedTestDispatcher(testScheduler), clock = ::tick)
 
     @Test fun `text changed on both devices is a conflict on the one that syncs second`() = runTest {
         bothEditedAndRenamed(phoneFirst = true)
@@ -372,6 +372,22 @@ class WebDavSyncServiceRelocatedNoteTest {
         repeat(2) { sync(phone, tablet) }
 
         assertActive(RENAMED, "vom Telefon", shown = listOf(RENAMED))
+    }
+
+    // Ohne neuen Zeitstempel hielte das Telefon seine jüngere Fassung für die gültige und meldete den Konflikt erneut.
+    @Test fun `keeping the older edit settles the conflict on the other device too`() = runTest {
+        everywhere()
+        edit(tablet, "vom Tablet")
+        val editedAt = tablet.note()!!.editedAt
+        edit(phone, "vom Telefon")
+        sync(phone, tablet)
+        assertEquals(SyncStatus.CONFLICT, tablet.note()!!.syncStatus)
+
+        assertTrue(resolver(tablet).keepLocal(filed.id))
+        repeat(2) { sync(tablet, phone) }
+
+        assertActive(FOLDER, "vom Tablet", shown = listOf(FOLDER))
+        assertEquals("Auflösen ist keine Bearbeitung", editedAt, phone.note()!!.editedAt)
     }
 
     private suspend fun TestScope.bothEditedAndDeleted() {
