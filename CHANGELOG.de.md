@@ -50,6 +50,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Verschlüsselte Backups mit App-Sperre** ([f87504d](https://github.com/inventory69/simple-notes-sync/commit/f87504d))
 - Mit eingeschalteter App-Sperre konnte ein verschlüsseltes Backup als leere Datei enden, ohne nach dem Passwort zu fragen. Die Passwortabfrage erscheint jetzt nach dem Entsperren, und das Backup wird geschrieben
 
+**Eigene Fassung bei einem Konflikt behalten** ([756d1d6](https://github.com/inventory69/simple-notes-sync/commit/756d1d6))
+- „Meine behalten“ löst den Konflikt jetzt auch auf deinen anderen Geräten, selbst wenn dort zuletzt bearbeitet wurde
+
 ---
 
 ## [2.27.0] - 2026-12-17
