@@ -1147,7 +1147,7 @@
     </plurals>
     <string name="sync_e2ee_undecryptable_hint">本应用跳过了这些服务器文件并且保持任何本地副本未更改。检查活动日志查看细节。</string>
     <string name="sync_e2ee_marker_gone_short">同步已暂停：这个文件夹的加密文件 e2ee.json 缺失</string>
-    <string name="sync_e2ee_marker_gone_long">这个设备加密这个同步文件夹，但服务器上缺失它的加密文件 e2ee.json。为了保持你要上传的笔记不被加密，同步已暂停，并且服务器上未更改任何东西。你的笔记保留在这个设备，并且保持你的更改。</string>
+    <string name="sync_e2ee_marker_gone_long">这个设备加密这个同步文件夹，但服务器上缺失它的加密文件 e2ee.json。为了避免你的笔记以未加密形式上传，同步已暂停，并且服务器上未更改任何东西。你的笔记保留在这个设备，并且保持你的更改。</string>
     <string name="sync_e2ee_locked_short">同步已暂停：为这个加密的文件夹输入密码短语</string>
     <string name="sync_e2ee_locked_long">这个同步文件夹是端到端加密。在设置-安全中输入密码短语或者恢复码，在那之前，暂停同步，服务器上未更改任何东西，并且你的更改保留在这个设备。</string>
     <string name="sync_e2ee_migrating_short">同步已暂停：同步文件夹正在被加密</string>
