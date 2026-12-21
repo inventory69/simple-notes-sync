@@ -246,6 +246,12 @@ class E2eeMigrationFinishTest {
             assertEquals("home", tablet.storage.loadNote(y.id)?.folderName)
             assertEquals("tablet edit" to "work", target(x.id)?.let { it.content to it.folderName })
             assertEquals("home", target(y.id)?.folderName)
+
+            // Das andere Gerät hat zuletzt verschoben. Es muss die zusammengeführte Fassung trotzdem übernehmen.
+            assertTrue(service().syncNotes(null).isSuccess)
+            assertEquals("tablet edit" to "work", local(x.id).let { it.content to it.folderName })
+            assertEquals("home", local(y.id).folderName)
+            assertTrue(listOf(x, y).all { local(it.id).syncStatus == SyncStatus.SYNCED })
         } finally {
             tablet.close()
         }
