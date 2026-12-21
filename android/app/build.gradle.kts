@@ -19,7 +19,7 @@ android {
         applicationId = "dev.dettmer.simplenotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 76  // 🆕 v2.28.0 - E2EE beta, checklist suggestions, card options
+        versionCode = 77  // 🆕 v2.28.0 - E2EE beta, checklist suggestions, card options
         versionName = "2.28.0"  // 🆕 v2.28.0 - E2EE beta, checklist suggestions, card options
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
