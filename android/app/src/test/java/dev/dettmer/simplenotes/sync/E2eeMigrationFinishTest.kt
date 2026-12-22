@@ -360,6 +360,42 @@ class E2eeMigrationFinishTest {
         assertTrue(notes.none { it.isTrashed })
     }
 
+    /** Die Klartext-Dateien schreibt das ausschaltende Gerät neu, ihr ETag passt also bei keiner Notiz. */
+    @Test fun turningOffElsewhereKeepsAnOpenEditAndOnlyAsksWhenBothChangedTheText() = runTest {
+        val tablet = SyncHarness()
+        try {
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (x, y) = synced(note("x"), note("y", "work"))
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            other.joinEncryption(PASSPHRASE)
+            assertTrue(other.syncNotes(null).isSuccess)
+            for (n in listOf(x, y)) {
+                tablet.storage.updateNote(n.id) {
+                    it.copy(content = "tablet edit", updatedAt = it.updatedAt + 10, syncStatus = SyncStatus.PENDING)
+                }
+            }
+            h.storage.updateNote(y.id) { it.copy(content = "phone edit", updatedAt = it.updatedAt + 5, syncStatus = SyncStatus.PENDING) }
+            assertTrue(service().syncNotes(null).isSuccess)
+            service().disableEncryption()
+
+            assertTrue(other.syncNotes(null).e2eeBlocked)
+            other.disableEncryption()
+            assertTrue(other.syncNotes(null).isSuccess)
+
+            assertEquals(SyncStatus.SYNCED, tablet.storage.loadNote(x.id)?.syncStatus)
+            assertEquals("tablet edit", Note.fromJson(h.dav.text("/notes/${x.id}.json")!!)?.content)
+            assertEquals(SyncStatus.CONFLICT, tablet.storage.loadNote(y.id)?.syncStatus)
+            assertEquals("tablet edit", tablet.storage.loadNote(y.id)?.content)
+            assertEquals("phone edit", Note.fromJson(h.dav.text("/notes/work/${y.id}.json")!!)?.content)
+            assertTrue(service().syncNotes(null).isSuccess)
+            assertEquals("tablet edit", local(x.id).content)
+        } finally {
+            tablet.close()
+        }
+    }
+
     /** Gerätewechsel: Prefs samt Layout-Flag zurückgespielt, Schlüssel nicht (Backup-Ausschluss). Der Code reicht. */
     @Test fun restoredDeviceUnlocksWithTheRecoveryCodeAndKeepsItsEdit() = runTest {
         val (note) = synced(note("kept"))

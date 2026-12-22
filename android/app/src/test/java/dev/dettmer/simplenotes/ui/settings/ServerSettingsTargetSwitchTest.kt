@@ -199,6 +199,34 @@ class ServerSettingsTargetSwitchTest {
         assertTrue(h.dav.text("/archive/${note.id}.json")!!.contains("Tablet"))
     }
 
+    /** Dort wurde seitdem nur die Farbe geändert. Die Änderung muss trotzdem die jüngere sein, sonst übergehen sie andere Geräte. */
+    @Test fun `an unsynced edit is uploaded when the new folder still has the last synced text`() {
+        val theirs = note.copy(color = "#FF0000", updatedAt = note.updatedAt + 5000, syncStatus = SyncStatus.SYNCED)
+        h.dav.putFile("/archive/${note.id}.json", theirs.toJson())
+        save(note.copy(content = "Telefon", updatedAt = note.updatedAt + 2000, syncStatus = SyncStatus.PENDING))
+
+        migrateTo("archive")
+        sync()
+
+        assertNotesKept()
+        val uploaded = Note.fromJson(h.dav.text("/archive/${note.id}.json")!!)!!
+        assertEquals("Telefon", uploaded.content)
+        assertTrue(uploaded.updatedAt > theirs.updatedAt)
+    }
+
+    @Test fun `an unsynced edit asks when the version in the new folder cannot be read`() {
+        h.dav.putFile("/archive/${note.id}.json", note.copy(syncStatus = SyncStatus.SYNCED).toJson())
+        h.dav.respond("/archive/${note.id}.json", 500, method = "GET")
+        save(note.copy(content = "Telefon", updatedAt = note.updatedAt + 2000, syncStatus = SyncStatus.PENDING))
+
+        migrateTo("archive")
+        runBlocking { WebDavSyncService(h.context).syncNotes(trigger = null) }
+
+        assertEquals(SyncStatus.CONFLICT, load(note)!!.syncStatus)
+        assertEquals("Telefon", load(note)!!.content)
+        assertFalse(h.dav.text("/archive/${note.id}.json")!!.contains("Telefon"))
+    }
+
     @Test fun `a failed listing of the new folder changes nothing and is made up for later`() {
         migrateTo("archive")
         h.dav.respond("/archive/", 500)

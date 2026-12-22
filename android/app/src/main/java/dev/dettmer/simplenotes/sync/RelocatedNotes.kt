@@ -158,6 +158,35 @@ internal class RelocatedNotes(
         }.toMap()
     }
 
+    /**
+     * 🆕 v2.28.0: Nach einem Zielwechsel passt der gemerkte ETag auch dann nicht, wenn am neuen Ziel noch der letzte
+     * gemeinsame Text liegt, etwa nach dem Ausschalten der Verschlüsselung. Hat ihn dort niemand geändert, gilt ab jetzt
+     * der ETag von dort, und die offene Änderung ([edited]) lädt normal hoch. Sonst macht der Preflight daraus den Konflikt.
+     *
+     * Nur Kopien am selben Platz, die anderen übernimmt [reconcile]. Im E2EE-Layout schreibt der Beitritt die ETags.
+     * Kostet ein GET je Notiz in [edited].
+     */
+    // ponytail: GETs nacheinander, wie in [reconcile]. Viele werden es nur nach einer langen Zeit offline.
+    suspend fun adoptUnchanged(webdav: WebDavClient, serverUrl: String, edited: Map<Note, ServerCopy>) {
+        if (urlBuilder.e2eeLayout) return
+        val etags = mutableMapOf<String, String?>()
+        for ((note, copy) in edited.filter { (note, copy) -> copy.folder == note.folderName }) {
+            val remote = try {
+                fetch(webdav, serverUrl, copy)
+            } catch (e: IOException) {
+                Logger.w(TAG, "⚠️ Could not read ${note.id} at the new target: ${e.message}")
+                null
+            }
+            if (remote == null || remote.textHash() !in setOf(eTagCache.getBaseHash(note.id), note.textHash())) continue
+            // Jünger als beide Seiten, sonst hält ein anderes Gerät seine Fassung für die neuere.
+            storage.updateNote(note.id) { onDisk ->
+                onDisk.copy(updatedAt = remote.updatedAt + 1).takeIf { onDisk.updatedAt <= remote.updatedAt }
+            }
+            etags[ETagCache.jsonETagKey(note.id)] = copy.etag
+        }
+        if (etags.isNotEmpty()) eTagCache.batchUpdate(etags)
+    }
+
     private suspend fun reconcile(
         webdav: WebDavClient,
         serverUrl: String,

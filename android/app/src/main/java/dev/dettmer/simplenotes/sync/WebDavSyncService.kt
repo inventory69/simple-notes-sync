@@ -432,8 +432,8 @@ class WebDavSyncService(
      * derselbe Server nur eine neue Adresse bekommt.
      *
      * Passt der ETag noch, ist es dieselbe Datei und der Download fällt weg. Behalten wird er auch bei einer hier
-     * geänderten Notiz: Liegt auf dem neuen Ziel eine andere Fassung, gibt das einen Konflikt, statt sie blind zu
-     * überschreiben.
+     * geänderten Notiz: Liegt auf dem neuen Ziel ein anderer Text, gibt das einen Konflikt, statt ihn blind zu
+     * überschreiben. Ist es noch der zuletzt gemeinsame, lädt die Änderung hoch ([RelocatedNotes.adoptUnchanged]).
      *
      * Scheitert das Listing, scheitert der Sync, und der nächste gleicht erneut ab.
      */
@@ -445,6 +445,12 @@ class WebDavSyncService(
             notes.getValue(id).syncStatus.holdsLocalEdit || etagsMatch(copy.etag, eTagCache.getJsonETag(id))
         }
         clearServerCaches(prefs, keepBaseOf.keys)
+        val edited = keepBaseOf.mapKeys { (id, _) -> notes.getValue(id) }.filter { (note, copy) ->
+            val known = eTagCache.getJsonETag(note.id)
+            // Ein offener Konflikt bleibt offen. Ohne gemerkten ETag lädt die Notiz ohnehin hoch.
+            note.syncStatus == SyncStatus.PENDING && known != null && !etagsMatch(copy.etag, known)
+        }
+        relocatedNotes.adoptUnchanged(webdav, serverUrl, edited)
         val count = storage.resetAllSyncStatusToPending(except = present.keys)
         Logger.i(TAG, "🔀 Sync target changed: ${present.size} notes already there, $count queued for upload")
     }
