@@ -53,6 +53,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Eigene Fassung bei einem Konflikt behalten** ([756d1d6](https://github.com/inventory69/simple-notes-sync/commit/756d1d6))
 - „Meine behalten“ löst den Konflikt jetzt auch auf deinen anderen Geräten, selbst wenn dort zuletzt bearbeitet wurde
 
+**Notizen auf einem Gerät verschoben, auf dem anderen bearbeitet** ([29e67ac](https://github.com/inventory69/simple-notes-sync/commit/29e67ac))
+- Verschiebst du eine Notiz auf einem Gerät in einen anderen Ordner und bearbeitest sie auf einem anderen, bleibt deine Bearbeitung jetzt auch erhalten, wenn beim Sync die Verbindung abbricht. Haben beide Geräte den Text geändert, wählst du die Fassung
+
 ---
 
 ## [2.27.0] - 2026-12-17

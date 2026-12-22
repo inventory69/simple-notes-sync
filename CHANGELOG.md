@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Keeping Your Version in a Conflict** ([756d1d6](https://github.com/inventory69/simple-notes-sync/commit/756d1d6))
 - Choosing "Keep mine" now settles the conflict on your other devices too, even if their edit was the newer one
 
+**Notes Moved on One Device and Edited on Another** ([29e67ac](https://github.com/inventory69/simple-notes-sync/commit/29e67ac))
+- If you move a note to another folder on one device and edit it on another, your edit is now kept even if the connection drops during the sync. If both devices changed the text, you choose the version
+
 ---
 
 ## [2.27.0] - 2026-12-17
