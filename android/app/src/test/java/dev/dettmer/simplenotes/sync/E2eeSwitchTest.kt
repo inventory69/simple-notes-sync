@@ -1,0 +1,160 @@
+package dev.dettmer.simplenotes.sync
+
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeKeyStore
+import dev.dettmer.simplenotes.crypto.RecoveryCode
+import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.AssetStore
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Ausschalten (4D) nach einem Abbruch, neben einem schreibenden Gerät und auf eigenwilligen Servern. Sonst [E2eeMigrationFinishTest]. */
+class E2eeSwitchTest {
+    private lateinit var h: SyncHarness
+
+    @Before fun setup() {
+        h = SyncHarness()
+        h.enableMigration()
+    }
+
+    @After fun close() = h.close()
+
+    private fun TestScope.service() = h.service(UnconfinedTestDispatcher(testScheduler))
+
+    private suspend fun TestScope.start() = service().startMigration("test passphrase", RecoveryCode.generate())
+
+    private fun key() = checkNotNull(E2eeKeyStore(h.context).load(SyncUrlBuilder(h.prefs).getServerUrl()!!, "notes"))
+
+    private suspend fun local(id: String) = checkNotNull(h.storage.loadNote(id))
+
+    private suspend fun TestScope.synced(vararg notes: Note): List<Note> {
+        notes.forEach { h.storage.saveNote(it) }
+        assertTrue(service().syncNotes(null).isSuccess)
+        return notes.toList()
+    }
+
+    private fun note(title: String, folder: String? = null) =
+        Note(title = title, content = "$title text", deviceId = "test", folderName = folder)
+
+    private fun assetStore() = AssetStore(h.context, freeBytes = { Long.MAX_VALUE / 2 })
+
+    /** Ein anderes Gerät schreibt in den verschlüsselten Ordner. */
+    private fun writeElsewhere(note: Note) {
+        val json = note.copy(syncStatus = SyncStatus.SYNCED).toJson().toByteArray()
+        h.dav.putFile("/notes-e2ee/${note.id}.json", E2eeCrypto.seal(key(), E2eeCrypto.noteContext(note.id), json))
+    }
+
+    private fun plain(path: String) = h.dav.text(path)?.let { Note.fromJson(it) }
+
+    /** hacdias v6 lässt nach einem abgerissenen PUT eine gekürzte Datei liegen. */
+    @Test fun turningOffAgainReplacesAnImageLeftHalfWrittenByAnEarlierAttempt() = runTest {
+        val asset = assetStore().saveAsset("png bytes".toByteArray(), "png")
+        synced(note("a").copy(content = "![](.assets/$asset)"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        // Das Bild gibt es nur noch verschlüsselt auf dem Server.
+        assetStore().deleteAsset(asset)
+        h.dav.putFile("/notes-assets/$asset", "png")
+
+        service().disableEncryption()
+
+        assertEquals("png bytes", h.dav.text("/notes-assets/$asset"))
+        assertFalse(h.dav.exists("/notes-e2ee/") || h.dav.exists("/notes-e2ee-assets/"))
+    }
+
+    @Test fun turningOffAgainReplacesADeletionListLeftHalfWrittenByAnEarlierAttempt() = runTest {
+        synced(note("a"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.dav.putFile("/notes/deletions.json", """{"version":1,"dele""")
+
+        service().disableEncryption()
+
+        assertTrue(service().syncNotes(null).isSuccess)
+    }
+
+    @Test fun turningOffLeavesACompleteImageAloneAndSkipsALostOne() = runTest {
+        val images = listOf("one", "two").map { assetStore().saveAsset(it.toByteArray(), "png") }
+        synced(note("a").copy(content = images.joinToString(" ") { "![](.assets/$it)" }))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        val (kept, lost) = images
+        assetStore().deleteAsset(lost)
+        h.dav.putFile("/notes-assets/$kept", "one")
+        h.dav.deleteFile("/notes-e2ee-assets/$lost")
+        h.dav.clearRequests()
+
+        service().disableEncryption()
+
+        assertEquals(emptyList<String>(), h.dav.writes().filter { it.startsWith("PUT /notes-assets/") })
+        assertEquals("one", h.dav.text("/notes-assets/$kept"))
+        assertFalse(SyncUrlBuilder(h.prefs).e2eeLayout)
+    }
+
+    @Test fun turningOffPicksUpWhatAnotherDeviceWritesMeanwhile() = runTest {
+        val (edited, moved, same) = synced(note("edited"), note("moved", "work"), note("same"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        val fresh = note("fresh", "new")
+        h.dav.afterWrite = {
+            // Alles ist gelesen und geschrieben, es fehlen nur noch das Aufräumen und das DELETE.
+            if (it == "PUT /notes/deletions.json") {
+                h.dav.afterWrite = null
+                writeElsewhere(edited.copy(content = "tablet edit", updatedAt = edited.updatedAt + 1))
+                writeElsewhere(moved.copy(folderName = "home", updatedAt = moved.updatedAt + 1))
+                writeElsewhere(fresh)
+            }
+        }
+        h.dav.clearRequests()
+
+        service().disableEncryption()
+
+        assertFalse(h.dav.exists("/notes-e2ee/"))
+        assertEquals("tablet edit", plain("/notes/${edited.id}.json")?.content)
+        assertEquals("home", plain("/notes/home/${moved.id}.json")?.folderName)
+        assertFalse(h.dav.exists("/notes/work/${moved.id}.json"))
+        assertEquals(fresh.content, plain("/notes/new/${fresh.id}.json")?.content)
+        assertEquals(1, h.dav.writes().count { it == "PUT /notes/${same.id}.json" })
+        assertTrue(service().syncNotes(null).isSuccess)
+        assertEquals(setOf(edited.id, moved.id, same.id, fresh.id), h.storage.loadAllNotes().map { it.id }.toSet())
+        assertEquals("tablet edit", local(edited.id).content)
+    }
+
+    @Test fun turningOffGivesUpWhileAnotherDeviceKeepsWriting() = runTest {
+        val (note) = synced(note("busy"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        var edits = 0L
+        h.dav.afterWrite = {
+            if (it == "PUT /notes/deletions.json") {
+                edits++
+                writeElsewhere(note.copy(content = "edit $edits", updatedAt = note.updatedAt + edits))
+            }
+        }
+
+        assertTrue(runCatching { service().disableEncryption() }.isFailure)
+
+        h.dav.afterWrite = null
+        assertTrue(SyncUrlBuilder(h.prefs).e2eeLayout)
+        assertTrue(h.dav.exists("/notes-e2ee/e2ee.json"))
+        assertTrue(service().syncNotes(null).isSuccess)
+        assertEquals("edit $edits", local(note.id).content)
+    }
+
+    @Test fun turningOffKeepsANoteWhoseFolderOnlyChangedItsCase() = runTest {
+        h.dav.ignoreCase = true
+        val (note) = synced(note("a", "work"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.storage.saveNote(note.copy(folderName = "Work", updatedAt = note.updatedAt + 1, syncStatus = SyncStatus.PENDING))
+        assertTrue(service().syncNotes(null).isSuccess)
+
+        service().disableEncryption()
+
+        assertEquals("Work", plain("/notes/work/${note.id}.json")?.folderName)
+        assertTrue(service().syncNotes(null).isSuccess)
+        assertEquals(listOf(note.id), h.storage.loadAllNotes().filter { !it.isTrashed }.map { it.id })
+    }
+}

@@ -6,6 +6,7 @@ import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
@@ -90,6 +91,9 @@ class NextcloudLiveTest {
         FolderStore(h.context).addFolder("work")
         h.storage.saveNote(skewed)
         h.storage.saveNote(kept)
+        val images = AssetStore(h.context, freeBytes = { Long.MAX_VALUE / 2 })
+        val image = images.saveAsset("png bytes".toByteArray(), "png")
+        h.storage.saveNote(note("picture").copy(content = "![](.assets/$image)"))
         assertTrue(service.syncNotes(null).isSuccess)
         val edited = h.storage.loadNote(kept.id)!!.copy(content = "edited", updatedAt = System.currentTimeMillis())
         h.storage.saveNote(edited.copy(syncStatus = SyncStatus.PENDING))
@@ -136,7 +140,11 @@ class NextcloudLiveTest {
             assertEquals("tablet title", h.storage.loadNote(kept.id)?.title)
             assertEquals(fresh.title, h.storage.loadNote(fresh.id)?.title)
 
+            // Rest eines abgebrochenen Ausschaltens. Ganz liegt das Bild nur noch verschlüsselt auf dem Server.
+            images.deleteAsset(image)
+            dav.put("$url$folder-assets/$image", "png".toByteArray(), "image/png")
             service.disableEncryption()
+            assertEquals("png bytes", dav.text("$url$folder-assets/$image").decodeToString())
             assertFalse(dav.exists(e2ee))
             assertTrue(dav.text(root + "work/${kept.id}.json").decodeToString().contains("tablet title"))
             assertTrue(dav.exists(root + "${fresh.id}.json") && dav.exists(root + "readme.txt"))

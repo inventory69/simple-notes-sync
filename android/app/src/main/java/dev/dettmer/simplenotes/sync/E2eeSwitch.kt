@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.sync
 import android.content.Context
 import android.content.SharedPreferences
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
@@ -22,6 +23,7 @@ import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
 import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
+import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -225,9 +227,29 @@ internal class E2eeSwitch(
         Logger.i(TAG, "Encryption turned off")
     }
 
+    /**
+     * Alles lesbar zurückschreiben, bis sich `<sf>-e2ee/` dabei nicht mehr ändert. Was ein anderes Gerät nach dem Lesen
+     * hochlädt, ginge sonst mit dem DELETE verloren.
+     */
     private suspend fun restorePlain(state: E2eeState) {
-        val listed = dav.list(destination)
-        val markerTime = checkNotNull(listed.single { !it.isDirectory && it.name == MARKER_NAME }.modified)
+        var listed = encryptedFiles()
+        var written = emptyMap<String, Note>()
+        repeat(MAX_ROUNDS) {
+            written = writePlain(state, listed, written)
+            // ponytail: zwischen diesem Nachsehen und dem DELETE bleiben Millisekunden, WebDAV hat dafür keine Sperre.
+            val now = encryptedFiles()
+            if (now == listed) return
+            Logger.i(TAG, "The encrypted folder changed meanwhile, another round")
+            listed = now
+        }
+        error("Another device keeps changing notes")
+    }
+
+    private fun encryptedFiles() = dav.list(destination).filterNot { it.isDirectory }.toSet()
+
+    /** Eine Runde. [written]: Stand der vorigen, unveränderte Notizen werden nicht noch einmal geschrieben. */
+    private suspend fun writePlain(state: E2eeState, listed: Set<WebDavResource>, written: Map<String, Note>): Map<String, Note> {
+        val markerTime = checkNotNull(listed.single { it.name == MARKER_NAME }.modified)
         val notes = readAll(state).mapValues { it.value.first }
         val folderList = dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
         val ledger = readLedger(destination + DeletionSyncManager.DELETIONS_FILE_NAME, state) ?: DeletionTracker()
@@ -237,7 +259,7 @@ internal class E2eeSwitch(
         restoreAssets(notes.values, state)
 
         for (dir in notes.values.mapNotNull { it.folderName }.distinct()) dav.createDirectory(urls.plainFolderUrl(server, dir))
-        for (note in notes.values) {
+        for (note in notes.values.filter { it != written[it.id] }) {
             currentCoroutineContext().ensureActive()
             dav.put(urls.plainFolderUrl(server, note.folderName) + "${note.id}.json", note.toJson().toByteArray(), "application/json")
         }
@@ -245,24 +267,53 @@ internal class E2eeSwitch(
             dav.put(plain + FolderSyncManager.FOLDERS_FILE_NAME, Gson().toJson(folderList).toByteArray(), "application/json")
         }
         val plainLedgerUrl = plain + DeletionSyncManager.DELETIONS_FILE_NAME
-        val merged = DeletionSyncManager.merge(readLedger(plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker(), ledger.deletedNotes)
+        val merged = DeletionSyncManager.merge(readPlainLedger(plainLedgerUrl) ?: DeletionTracker(), ledger.deletedNotes)
         dav.put(plainLedgerUrl, merged.toJson().toByteArray(), "application/json")
         removeStalePlain(notes, markerTime)
+        return notes
+    }
+
+    /** Unlesbar heißt: von einem abgebrochenen Versuch halb geschrieben. Die Einträge stehen auch in der verschlüsselten Liste. */
+    private fun readPlainLedger(url: String): DeletionTracker? = try {
+        readLedger(url, E2eeState.Plain)
+    } catch (e: JsonParseException) {
+        Logger.w(TAG, "Replacing an unreadable deletions.json: ${e.message}")
+        null
+    } catch (e: IllegalStateException) {
+        Logger.w(TAG, "Replacing an invalid deletions.json: ${e.message}")
+        null
     }
 
     private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState) {
         val assets = urls.plainAssetsUrl(server)
         if (dav.listOrNull(assets) == null) dav.createDirectory(assets)
-        val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
-        for (name in AssetReferences.extractAllReferenced(notes.toList()) - present) {
+        val present = sizes(assets)
+        val sealed = sizes(urls.encryptedAssetsUrl(server))
+        // Der Name allein genügt nicht: Ein abgebrochener PUT kann eine halbe Datei hinterlassen.
+        val complete = present.filter { (name, size) -> size + E2eeCrypto.MIN_SEALED_BYTES == sealed[name] }.keys
+        for (name in AssetReferences.extractAllReferenced(notes.toList()) - complete) {
             currentCoroutineContext().ensureActive()
-            val local = AssetStore(context).getAssetFile(name)
-            val bytes = if (local.isFile) {
-                local.readBytes()
-            } else {
-                state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
-            }
+            val bytes = assetBytes(name, state) ?: continue
             dav.put(assets + name, bytes, "application/octet-stream")
+        }
+    }
+
+    private fun sizes(url: String): Map<String, Long> =
+        dav.listOrNull(url).orEmpty().filterNot { it.isDirectory }.associate { it.name to it.contentLength }
+
+    /** `null`: hier nicht da und auf dem Server weg oder beschädigt. Verschlüsselt käme das Bild auch nicht wieder. */
+    private fun assetBytes(name: String, state: E2eeState): ByteArray? {
+        val local = AssetStore(context).getAssetFile(name)
+        if (local.isFile) return local.readBytes()
+        return try {
+            state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
+        } catch (e: E2eeException) {
+            Logger.w(TAG, "Image $name is damaged, continuing without it: ${e.message}")
+            null
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+            Logger.w(TAG, "Image $name is gone, continuing without it")
+            null
         }
     }
 
@@ -270,9 +321,17 @@ internal class E2eeSwitch(
         // Kopien an alten Plätzen und Notizen von vor der Verschlüsselung, die es nicht mehr gibt. Was ein alter Client erst
         // danach in den Klartextordner schrieb, bleibt und kommt als Notiz zurück.
         val emptied = mutableSetOf<String>()
-        for ((dir, file) in MigrationSource(context, prefs, storage, dav).plainNotes()) {
+        val plain = MigrationSource(context, prefs, storage, dav).plainNotes()
+        val places = plain.mapTo(mutableSetOf()) { (dir, file) -> dir to file.name }
+        for ((dir, file) in plain) {
             val current = notes[file.name.removeSuffix(".json")]
-            val stale = if (current != null) current.folderName != dir else file.modified?.let { it <= markerTime } == true
+            val stale = if (current != null) {
+                // Nur wenn auch der richtige Platz im Listing steht. Wo „Work“ und „work“ derselbe Ordner sind, wäre es sonst
+                // die gerade geschriebene Datei.
+                current.folderName != dir && current.folderName to file.name in places
+            } else {
+                file.modified?.let { it <= markerTime } == true
+            }
             if (!stale) continue
             deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
             if (dir != null) emptied += dir
@@ -317,5 +376,8 @@ internal class E2eeSwitch(
 
     private companion object {
         const val MARKER_NAME = "e2ee.json"
+
+        /** Wie oft das Ausschalten neu schreibt, wenn ein anderes Gerät dabei weiter Notizen ändert. */
+        const val MAX_ROUNDS = 3
     }
 }
