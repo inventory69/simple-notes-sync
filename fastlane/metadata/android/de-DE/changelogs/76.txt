@@ -1,6 +1,6 @@
 🦔 v2.28.0 - Verschlüsselung (Beta)
 
-• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, Desktop folgt
+• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit), auch am Desktop. Vorher Backup
 • Erledigte Einträge beim Tippen angeboten
 • Sortierung: Unerledigte zuerst, A → Z
 • Karten zeigen bei Sortierung danach das Erstelldatum

@@ -1,6 +1,6 @@
 🦔 v2.28.0 - Encryption beta
 
-• Beta: end-to-end encryption (Settings → Security). Back up first, desktop follows later
+• Beta: end-to-end encryption (Settings → Security), also on desktop. Back up first
 • Checked entries are offered again while typing
 • Checklist sort: unchecked first, A → Z
 • Cards show the creation date when sorted by it

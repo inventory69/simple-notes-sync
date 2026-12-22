@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Turning it on asks for a passphrase and shows a recovery code. Keep both safe: if you lose both, the notes on the server cannot be decrypted
 - Your notes are copied into a new, encrypted folder on the server. The old unencrypted folder stays there for now. Removing it becomes possible in a later version
 - Other devices join with the passphrase or the recovery code. Turning encryption off writes the notes back unencrypted
-- The desktop app cannot read encrypted notes yet and pauses syncing until a later version. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
+- The desktop app can join too, starting with the version released together with this one. Older desktop versions cannot read encrypted notes. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
 - This is a beta. Please make a backup before trying it
 - Thanks to [@SilentCoderHere](https://github.com/SilentCoderHere) for the request!
 

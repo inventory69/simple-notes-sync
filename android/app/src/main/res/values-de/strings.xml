@@ -364,7 +364,7 @@
     <string name="e2ee_status_migrating">Der Sync-Ordner wird verschlüsselt. Bis das fertig ist, ist der Sync pausiert.</string>
     <string name="e2ee_busy">Läuft… lass die App geöffnet.</string>
     <string name="e2ee_turn_on">Verschlüsselung einschalten</string>
-    <string name="e2ee_turn_on_warning">Andere Geräte synchronisieren diesen Ordner erst wieder, wenn du dort die Passphrase eingibst. Ältere App-Versionen und die Desktop-App können verschlüsselte Ordner noch nicht lesen. Die unverschlüsselten Dateien bleiben vorerst auf dem Server.</string>
+    <string name="e2ee_turn_on_warning">Andere Geräte synchronisieren diesen Ordner erst wieder, wenn du dort die Passphrase eingibst. Ältere Versionen der App und der Desktop-App können verschlüsselte Ordner nicht lesen, aktualisiere sie deshalb zuerst. Die unverschlüsselten Dateien bleiben vorerst auf dem Server.</string>
     <string name="e2ee_passphrase">Passphrase</string>
     <string name="e2ee_passphrase_repeat">Passphrase wiederholen</string>
     <string name="e2ee_passphrase_hint">Niemand kann die Passphrase zurücksetzen, auch nicht der Server-Admin. Du brauchst sie auf jedem Gerät.</string>

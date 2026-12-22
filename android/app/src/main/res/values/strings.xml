@@ -366,7 +366,7 @@
     <string name="e2ee_status_migrating">Encrypting the sync folder. Syncing is paused until this is done.</string>
     <string name="e2ee_busy">Working… keep the app open.</string>
     <string name="e2ee_turn_on">Turn on encryption</string>
-    <string name="e2ee_turn_on_warning">Other devices stop syncing this folder until you enter the passphrase there. Older app versions and the desktop app can\'t read encrypted folders yet. The unencrypted files stay on the server for now.</string>
+    <string name="e2ee_turn_on_warning">Other devices stop syncing this folder until you enter the passphrase there. Older versions of the app and the desktop app can\'t read encrypted folders, so update them first. The unencrypted files stay on the server for now.</string>
     <string name="e2ee_passphrase">Passphrase</string>
     <string name="e2ee_passphrase_repeat">Repeat passphrase</string>
     <string name="e2ee_passphrase_hint">Nobody can reset the passphrase, not even the server admin. You need it on every device.</string>

@@ -17,7 +17,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Beim Einschalten legst du eine Passphrase fest und bekommst einen Wiederherstellungscode. Bewahre beide gut auf: Verlierst du beide, lassen sich die Notizen auf dem Server nicht entschlüsseln
 - Deine Notizen werden in einen neuen, verschlüsselten Ordner auf dem Server kopiert. Der alte, unverschlüsselte Ordner bleibt vorerst dort. Ihn zu entfernen geht in einer späteren Version
 - Weitere Geräte treten mit der Passphrase oder dem Wiederherstellungscode bei. Beim Ausschalten werden die Notizen wieder unverschlüsselt geschrieben
-- Die Desktop-App kann verschlüsselte Notizen noch nicht lesen und pausiert den Sync bis zu einer späteren Version. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
+- Auch die Desktop-App kann beitreten, ab der Version, die zusammen mit dieser erscheint. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
 - Das ist eine Beta. Mach bitte vor dem Ausprobieren ein Backup
 - Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
 
