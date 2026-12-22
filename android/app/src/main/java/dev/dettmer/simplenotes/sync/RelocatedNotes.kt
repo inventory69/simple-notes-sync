@@ -41,15 +41,17 @@ internal fun Note.textHash(): String {
  * sind unabhängig, also zählt der Text der Seite, die ihn seit [baseHash] geändert hat. Farbe, Anheften
  * und Archiv kommen wie bei jedem Upload von [local].
  *
+ * @param descends [remote] ist sicher aus dem gemeinsamen Stand entstanden. Sonst kann [local] seitdem oben gewesen sein,
+ *   und sein unveränderter Text ist nicht der ältere: Dann ersetzt der fremde ihn nicht.
  * @return [local] mit dem gültigen Text, `null`, wenn beide Seiten ihn geändert haben oder der gemeinsame
  *   Stand unbekannt ist. Dann muss der Nutzer entscheiden.
  */
-internal fun mergeRelocated(local: Note, remote: Note, baseHash: String?): Note? {
+internal fun mergeRelocated(local: Note, remote: Note, baseHash: String?, descends: Boolean = true): Note? {
     val mine = local.textHash()
     val theirs = remote.textHash()
     return when {
         theirs == baseHash || theirs == mine -> local
-        mine == baseHash -> local.copy(
+        mine == baseHash && descends -> local.copy(
             title = remote.title,
             content = remote.content,
             noteType = remote.noteType,
@@ -62,7 +64,76 @@ internal fun mergeRelocated(local: Note, remote: Note, baseHash: String?): Note?
 }
 
 /** Eine Notizdatei auf dem Server, [folder] `null` = Root. */
-internal data class ServerCopy(val noteId: String, val folder: String?, val etag: String?, val modified: Long)
+internal data class ServerCopy(val noteId: String, val folder: String?, val etag: String?, val modified: Long) {
+    fun isIn(etags: List<String>) = etags.any { etagsMatch(it, etag) }
+}
+
+/**
+ * Alle Dateien der gesuchten Notizen auf dem Server, auch zwei zu derselben: Wurde sie verschoben, bleibt die alte liegen,
+ * bis das Gerät sie aufräumt.
+ *
+ * @param failed Ordner, deren Listing scheiterte. Über sie gibt es kein Urteil, ohne die Wurzel (`null`) über keinen.
+ */
+internal class NoteFiles(
+    private val files: Map<String, List<ServerCopy>> = emptyMap(),
+    private val failed: Map<String?, IOException> = emptyMap()
+) {
+    val failure: IOException? get() = failed.values.firstOrNull()
+
+    fun of(noteId: String): List<ServerCopy> = files[noteId].orEmpty()
+
+    fun at(noteId: String, folder: String?): ServerCopy? = of(noteId).find { it.folder == folder }
+
+    /** Sicher bekannt, dass die Datei der Notiz dort fehlt. */
+    fun lacks(noteId: String, folder: String?) = null !in failed && folder !in failed && at(noteId, folder) == null
+
+    /** Je Notiz die neueste, wie beim Download. */
+    fun newest(): Map<String, ServerCopy> = files.mapValues { (_, copies) -> copies.maxBy { it.modified } }
+}
+
+/**
+ * Sucht die Dateien der Notizen [ids] in allen Ordnern. Kostet ein PROPFIND, auf Servern ohne `Depth: infinity` eines je
+ * Ordner. Im E2EE-Layout zählt nur die Wurzel.
+ */
+internal fun WebDavClient.findNoteFiles(
+    urlBuilder: SyncUrlBuilder,
+    connectionManager: ConnectionManager?,
+    serverUrl: String,
+    ids: Set<String>
+): NoteFiles {
+    val baseUrl = urlBuilder.getNotesUrl(serverUrl)
+    val failed = mutableMapOf<String?, IOException>()
+    fun list(folder: String?, url: String): List<WebDavResource> = try {
+        // null = 404: Ordner fehlt (z. B. neu benannt), damit auch jede Datei darin.
+        listOrNull(url).orEmpty()
+    } catch (e: Exception) {
+        Logger.w("NoteFiles", "⚠️ Listing failed for folder=$folder: ${e.message}")
+        failed[folder] = e as? IOException ?: IOException(e)
+        emptyList()
+    }
+    if (urlBuilder.e2eeLayout) return NoteFiles(list(null, baseUrl).notesIn(null, ids).groupBy { it.noteId }, failed)
+
+    val tree = if (connectionManager?.deepPropfindRefused == true) {
+        null
+    } else {
+        listTreeOrNull(baseUrl) { connectionManager?.deepPropfindRefused = true }
+    }
+    val root = tree?.get(null) ?: list(null, baseUrl)
+    val found = root.notesIn(null, ids).toMutableList()
+    for (dir in root.filter { it.isDirectory && it.name.isNotBlank() && !baseUrl.trimEnd('/').endsWith("/" + it.name) }) {
+        val folder = FolderNameValidator.sanitize(dir.name) ?: continue
+        found += (tree?.get(dir.name) ?: list(folder, urlBuilder.getNotesFolderUrl(serverUrl, folder))).notesIn(folder, ids)
+    }
+    return NoteFiles(found.groupBy { it.noteId }, failed)
+}
+
+private fun List<WebDavResource>.notesIn(folder: String?, ids: Set<String>) =
+    filter { !it.isDirectory && it.name.removeSuffix(".json") in ids }
+        .map { ServerCopy(it.name.removeSuffix(".json"), folder, it.etag, it.modified?.time ?: 0L) }
+
+/** Fassungen, die dieses Gerät hatte: der letzte gemeinsame Stand und was seine Uploads an alten Plätzen ersetzt haben ([moves]). */
+internal fun ETagCache.knownVersions(noteId: String, moves: List<PendingDeletion>): List<String> =
+    listOfNotNull(getJsonETag(noteId)) + moves.filter { it.id == noteId }.mapNotNull { it.etag }
 
 /** Was [RelocatedNotes.reconcile] für den Upload einer Notiz entschieden hat. */
 internal sealed interface Reconciled {
@@ -86,48 +157,75 @@ internal class RelocatedNotes(
     private val eTagCache: ETagCache,
     private val urlBuilder: SyncUrlBuilder,
     private val folderStore: FolderStore,
-    private val connectionManager: ConnectionManager,
     private val pendingDeletions: PendingServerDeletions,
     private val markdownSyncManager: MarkdownSyncManager,
     private val markdownEnabled: () -> Boolean,
     private val e2ee: () -> E2eeState = { E2eeState.Plain } // 🆕 v2.28.0 (E2EE-Slice 4)
 ) {
     /**
-     * Vor dem Upload: [missing] sind schon einmal gesyncte Notizen, deren Datei am Zielpfad fehlt. Liegt
-     * anderswo eine Fassung, die dieses Gerät nicht kennt, wird sie eingearbeitet statt überschrieben:
+     * Vor dem Upload: [notes] sind schon einmal gesyncte Notizen, [files] ihre Dateien auf dem Server. Liegt in einem
+     * anderen Ordner eine neuere Fassung, die dieses Gerät nicht kennt, wird sie eingearbeitet statt überschrieben:
      * [mergeRelocated] entscheidet über den Text, für den Platz gilt der eigene, wenn die Notiz hier
      * verschoben wurde, sonst folgt sie der Server-Fassung. In den Papierkorb folgt eine Bearbeitung nicht.
      *
-     * Kostet ein Listing des ganzen Baums, wenn [missing] nicht leer ist, plus ein GET je fremder Fassung.
+     * 🔧 v2.28.0: Auch wenn die eigene Datei noch da ist. Hat das andere Gerät sie nach dem Verschieben nicht aufgeräumt
+     * (Netz weg, App beendet), ginge die Änderung sonst dort hinein und mit dem Aufräumen verloren.
+     *
+     * Notizen ohne Eintrag im Ergebnis lädt der Upload hoch wie sie sind. Kostet ein GET je fremder Fassung.
      */
     // ponytail: GETs nacheinander. Viele werden es nur, wenn zwei Geräte denselben großen Ordner bearbeiten.
-    suspend fun reconcile(webdav: WebDavClient, serverUrl: String, missing: List<Note>): Map<String, Reconciled> {
+    suspend fun reconcile(webdav: WebDavClient, serverUrl: String, notes: List<Note>, files: NoteFiles): Map<String, Reconciled> {
         // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout hat jede Notiz nur einen Platz. Fehlt sie dort, ist sie
         // serverseitig gelöscht, nicht umgezogen, und wird hochgeladen wie bisher.
-        if (missing.isEmpty() || urlBuilder.e2eeLayout) return emptyMap()
-        val copies = try {
-            listCopies(webdav, serverUrl, missing.mapTo(mutableSetOf()) { it.id })
-        } catch (e: IOException) {
-            // Ohne Listing ist offen, ob anderswo eine fremde Fassung liegt. Der Download danach
-            // listet dieselbe URL und scheitert dann ebenso.
-            Logger.w(TAG, "⚠️ Listing for relocated notes failed: ${e.message}")
-            return missing.associate { it.id to Reconciled.Postponed(UploadTaskResult.Failure(it.id, e)) }
-        }
-        val moves = pendingDeletions.getForCurrentTarget().filter { it.isMove }
-        return missing.associate { note ->
-            val copy = copies[note.id]
-            note.id to when {
-                // Nirgends mehr, oder nur hier verschoben: hochladen, die alte Kopie steht in der Queue.
-                copy == null || etagsMatch(copy.etag, eTagCache.getJsonETag(note.id)) -> Reconciled.Upload(note)
-                else -> try {
-                    val remote = fetch(webdav, serverUrl, copy)
-                    val movedHere = moves.any { it.id == note.id && it.folderName != note.folderName }
-                    if (remote == null) Reconciled.Upload(note) else reconcile(webdav, serverUrl, note, copy, remote, movedHere)
-                } catch (e: IOException) {
-                    Logger.w(TAG, "⚠️ Could not read the moved copy of ${note.id}: ${e.message}")
-                    Reconciled.Postponed(UploadTaskResult.Failure(note.id, e))
-                }
+        if (notes.isEmpty() || urlBuilder.e2eeLayout) return emptyMap()
+        // Vor dem ersten PUT: Bricht der Lauf danach ab, weiß der nächste, welche Fassungen er löschen darf.
+        pendingDeletions.rememberReplaced(
+            notes.flatMap { note ->
+                val known = eTagCache.getJsonETag(note.id)
+                files.of(note.id).filter { it.folder != note.folderName && etagsMatch(it.etag, known) }
             }
+        )
+        val moves = pendingDeletions.getForCurrentTarget().filter { it.isMove }.groupBy { it.id }
+        return notes.mapNotNull { note ->
+            outcomeFor(webdav, serverUrl, note, files, moves[note.id].orEmpty())?.let { note.id to it }
+        }.toMap()
+    }
+
+    private suspend fun outcomeFor(
+        webdav: WebDavClient,
+        serverUrl: String,
+        note: Note,
+        files: NoteFiles,
+        moves: List<PendingDeletion>
+    ): Reconciled? {
+        val base = eTagCache.getJsonETag(note.id)
+        val known = eTagCache.knownVersions(note.id, moves)
+        // Zurück an einem Platz, den ein früherer Umzug noch nicht geräumt hat: Dort liegt unsere alte Fassung, keine fremde.
+        files.at(note.id, note.folderName)
+            ?.takeIf { own -> moves.any { it.folderName == own.folder && etagsMatch(it.etag, own.etag) } }
+            ?.let { eTagCache.batchUpdate(mapOf(ETagCache.jsonETagKey(note.id) to it.etag)) }
+
+        // Nur die neueste Datei zählt, bei gleicher Zeit die unbekannte. Eine ältere ist der Rest eines Umzugs, den das
+        // Gerät aufräumt, das ihn gemacht hat.
+        val settled = known + eTagCache.getLeftovers(note.id)
+        val foreign = files.of(note.id)
+            .maxWithOrNull(compareBy<ServerCopy> { it.modified }.thenBy { !it.isIn(settled) })
+            ?.takeIf { it.folder != note.folderName && !it.isIn(settled) }
+        val failure = files.failure
+        return when {
+            foreign != null -> try {
+                val descends = files.of(note.id).none { etagsMatch(it.etag, base) }
+                val movedHere = moves.any { it.folderName != note.folderName }
+                fetch(webdav, serverUrl, foreign)?.let { reconcile(webdav, serverUrl, note, foreign, it, movedHere, descends) }
+            } catch (e: IOException) {
+                Logger.w(TAG, "⚠️ Could not read the moved copy of ${note.id}: ${e.message}")
+                Reconciled.Postponed(UploadTaskResult.Failure(note.id, e))
+            }
+            // Ohne vollständiges Listing ist offen, ob anderswo eine fremde Fassung liegt. Der Download danach
+            // listet dieselbe URL und scheitert dann ebenso.
+            failure != null && (moves.isNotEmpty() || files.lacks(note.id, note.folderName)) ->
+                Reconciled.Postponed(UploadTaskResult.Failure(note.id, failure))
+            else -> null
         }
     }
 
@@ -193,9 +291,10 @@ internal class RelocatedNotes(
         note: Note,
         copy: ServerCopy,
         remote: Note,
-        movedHere: Boolean
+        movedHere: Boolean,
+        descends: Boolean = true
     ): Reconciled {
-        val merged = mergeRelocated(note, remote, eTagCache.getBaseHash(note.id))
+        val merged = mergeRelocated(note, remote, eTagCache.getBaseHash(note.id), descends)
         val stays = movedHere || remote.isTrashed || folderStore.isLocalOnly(copy.folder)
         val target = if (stays) note.folderName else copy.folder
         val next = (merged ?: note).copy(folderName = target, updatedAt = maxOf(note.updatedAt, remote.updatedAt + 1))
@@ -204,19 +303,22 @@ internal class RelocatedNotes(
         } ?: return Reconciled.Postponed(UploadTaskResult.Skipped(note.id, "changed locally meanwhile"))
 
         // Räumt Step 4.5 auf, sobald die Notiz an ihrem Platz oben ist. Flach gibt es keinen alten Platz.
-        if (target != copy.folder && !urlBuilder.e2eeLayout) {
-            pendingDeletions.add(listOf(PendingDeletion(note.id, copy.folder, isMove = true)))
+        // Im Konflikt gilt die fremde Fassung erst als bekannt, wenn der Nutzer entschieden hat ([SyncConflictResolver]).
+        val elsewhere = target != copy.folder && !urlBuilder.e2eeLayout
+        if (elsewhere) {
+            pendingDeletions.add(listOf(PendingDeletion(note.id, copy.folder, isMove = true, etag = copy.etag.takeIf { merged != null })))
         }
         Logger.i(TAG, "🔀 ${note.id}: server copy moved, text ${if (merged == null) "differs on both sides" else "merged"}")
         if (merged == null) return Reconciled.Conflict(next)
 
         if (target != copy.folder && markdownEnabled()) markdownSyncManager.deleteCopyIn(webdav, serverUrl, copy.folder, remote)
         eTagCache.batchUpdate(
-            mapOf(
-                ETagCache.jsonETagKey(note.id) to copy.etag,
-                ETagCache.baseHashKey(note.id) to remote.textHash(),
-                ETagCache.contentHashKey(note.id) to null
-            )
+            buildMap {
+                // Die Datei am eigenen Platz behält ihren ETag, die fremde kennt ab jetzt die Queue.
+                if (!elsewhere) put(ETagCache.jsonETagKey(note.id), copy.etag)
+                put(ETagCache.baseHashKey(note.id), remote.textHash())
+                put(ETagCache.contentHashKey(note.id), null)
+            }
         )
         return Reconciled.Upload(next)
     }
@@ -225,9 +327,10 @@ internal class RelocatedNotes(
      * Nach dem Download: Räumt ältere Zweitkopien weg. Ältere Versionen ließen sie liegen, wenn eine Notiz
      * auf zwei Geräten zugleich umzog, und nach dem endgültigen Löschen kam die Notiz aus ihnen zurück.
      *
-     * Eine Kopie, deren Text jünger ist als der gültige, bleibt: Sie kann der einzige Rest einer
-     * überschriebenen Bearbeitung sein. Ihr ETag wird gemerkt, damit sie den Leerlauf-Sync nichts kostet,
-     * und gelöscht wird sie mit ihrer Notiz.
+     * 🔧 v2.28.0: Eine Kopie mit anderem Text bleibt, auch eine ältere: Sie kann der einzige Rest einer Bearbeitung sein,
+     * die dieses Gerät nie hatte. Aufräumen darf sie nur das Gerät, das sie ersetzt hat ([PendingDeletion.etag]). Ihr ETag
+     * wird gemerkt, damit sie den Leerlauf-Sync nichts kostet. Löscht der Nutzer die Notiz endgültig, gilt das auch für
+     * ihre Kopien, sonst käme sie aus ihnen zurück.
      */
     suspend fun tidy(webdav: WebDavClient, serverUrl: String, leftovers: List<ServerCopy>) {
         // Eine Zweitkopie gibt es im E2EE-Layout nicht. Ein Rest wäre die einzige Datei der Notiz.
@@ -244,10 +347,12 @@ internal class RelocatedNotes(
     private fun tidy(webdav: WebDavClient, serverUrl: String, note: Note?, noteId: String, copies: List<ServerCopy>) {
         // Hier ändert sich gerade noch etwas, oder die gültige Fassung ist nicht die lokale.
         if (note != null && (note.syncStatus != SyncStatus.SYNCED || copies.any { it.folder == note.folderName })) return
+        // Ohne Löschvermerk fehlt nur die Datei hier, die Notiz ist nicht gelöscht.
+        if (note == null && !storage.isNoteDeleted(noteId)) return
         val known = eTagCache.getLeftovers(noteId)
         val kept = copies.filterNot { copy ->
             val judged = known.any { etagsMatch(it, copy.etag) }
-            // Geprüft und behalten, oder die Notiz ist weg und diese Kopie hat hier nie jemand gesehen.
+            // Geprüft und behalten, oder die Notiz ist gelöscht und diese Kopie hat hier nie jemand gesehen.
             if (judged == (note != null)) return@filterNot false
             val old = fetch(webdav, serverUrl, copy)
             (note == null || old?.isOutdatedBy(note) == true) && delete(webdav, serverUrl, copy, old)
@@ -257,8 +362,7 @@ internal class RelocatedNotes(
         if (remembered != known) eTagCache.setLeftovers(noteId, remembered)
     }
 
-    private fun Note.isOutdatedBy(current: Note) =
-        updatedAt <= current.updatedAt && (editedAt <= current.editedAt || textHash() == current.textHash())
+    private fun Note.isOutdatedBy(current: Note) = updatedAt <= current.updatedAt && textHash() == current.textHash()
 
     private fun delete(webdav: WebDavClient, serverUrl: String, copy: ServerCopy, content: Note?): Boolean {
         try {
@@ -270,28 +374,6 @@ internal class RelocatedNotes(
         if (content != null && markdownEnabled()) markdownSyncManager.deleteCopyIn(webdav, serverUrl, copy.folder, content)
         return true
     }
-
-    /** Neueste Kopie je ID, wie beim Download. */
-    fun listCopies(webdav: WebDavClient, serverUrl: String, ids: Set<String>): Map<String, ServerCopy> {
-        val baseUrl = urlBuilder.getNotesUrl(serverUrl)
-        val tree = if (connectionManager.deepPropfindRefused) {
-            null
-        } else {
-            webdav.listTreeOrNull(baseUrl) { connectionManager.deepPropfindRefused = true }
-        }
-        val root = tree?.get(null) ?: webdav.listOrNull(baseUrl).orEmpty()
-        val found = root.notesIn(null, ids).toMutableList()
-        root.filter { it.isDirectory && it.name.isNotBlank() && !baseUrl.trimEnd('/').endsWith("/" + it.name) }.forEach { dir ->
-            val folder = FolderNameValidator.sanitize(dir.name) ?: return@forEach
-            found += (tree?.get(dir.name) ?: webdav.listOrNull(urlBuilder.getNotesFolderUrl(serverUrl, folder)).orEmpty())
-                .notesIn(folder, ids)
-        }
-        return found.groupBy { it.noteId }.mapValues { (_, copies) -> copies.maxBy { it.modified } }
-    }
-
-    private fun List<WebDavResource>.notesIn(folder: String?, ids: Set<String>) =
-        filter { !it.isDirectory && it.name.removeSuffix(".json") in ids }
-            .map { ServerCopy(it.name.removeSuffix(".json"), folder, it.etag, it.modified?.time ?: 0L) }
 
     private fun fetch(webdav: WebDavClient, serverUrl: String, copy: ServerCopy): Note? {
         val bytes = e2ee().open(E2eeCrypto.noteContext(copy.noteId), webdav.get(jsonUrl(serverUrl, copy)).use { it.readBytes() })

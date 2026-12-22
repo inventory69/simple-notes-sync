@@ -8,6 +8,7 @@ import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -66,6 +67,7 @@ class SyncConflictResolver(
 
     private suspend fun keepLocalPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         if (storage.loadNote(noteId) == null) return@withContext false
+        PendingServerDeletions(context).forgetReplaced(noteId)
         eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
         prefs.edit { remove("content_hash_$noteId") }
         // Erst die Caches leeren, dann PENDING: ein Sync dazwischen lädt sonst mit altem ETag hoch.
@@ -95,8 +97,7 @@ class SyncConflictResolver(
      *
      * Der Ordner wird aus der lokalen Notiz übernommen: Die Zuordnung ist eine Eigenschaft
      * des Ablageorts, keine des Inhalts — sie kommt aus dem Pfad, unter dem die Datei liegt,
-     * nicht aus der JSON. Nur im E2EE-Layout steht sie im Body und kommt von dort. Ist die Notiz hier umgezogen, liegt die Server-Fassung noch an einem der
-     * Plätze, die der Sync danach aufräumt ([PendingServerDeletions]).
+     * nicht aus der JSON. Nur im E2EE-Layout steht sie im Body und kommt von dort.
      *
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
      */
@@ -104,8 +105,8 @@ class SyncConflictResolver(
         if (E2eeGate.migrating(context)) null else fetchWithPlace(noteId)?.first
     }
 
-    /** Dazu, ob sie am Platz der lokalen Notiz liegt. */
-    private suspend fun fetchWithPlace(noteId: String): Pair<Note, Boolean>? = withContext(ioDispatcher) {
+    /** Dazu die Datei, aus der sie stammt, falls die nicht am Platz der lokalen Notiz liegt. */
+    private suspend fun fetchWithPlace(noteId: String): Pair<Note, ServerCopy?>? = withContext(ioDispatcher) {
         val local = storage.loadNote(noteId) ?: return@withContext null
         val serverUrl = prefs.getString(Constants.KEY_SERVER_URL, null)
         if (serverUrl.isNullOrBlank()) {
@@ -117,8 +118,7 @@ class SyncConflictResolver(
             return@withContext null
         }
 
-        val oldPlaces = PendingServerDeletions(context).getForCurrentTarget().filter { it.id == noteId && it.isMove }.map { it.folderName }
-        var inPlace = true
+        var elsewhere: ServerCopy? = null
         val remote = try {
             // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt → die Klartext-Datei ist veraltet und
             // darf die lokale Änderung nicht ersetzen. Fail-closed, „Meine behalten" bleibt.
@@ -128,9 +128,10 @@ class SyncConflictResolver(
                 Logger.w(TAG, "🔒 Server version not fetched: sync folder is end-to-end encrypted ($state)")
                 null
             } else {
-                val here = readNote(webdav, serverUrl, local.folderName, noteId, state)
-                inPlace = here != null
-                here ?: oldPlaces.firstNotNullOfOrNull { readNote(webdav, serverUrl, it, noteId, state) }
+                val foreign = foreignFile(webdav, serverUrl, local)
+                elsewhere = foreign?.takeIf { it.folder != local.folderName }
+                // Nicht mit `?:`: `folder = null` ist die Wurzel, dort liegt der Papierkorb.
+                readNote(webdav, serverUrl, if (foreign != null) foreign.folder else local.folderName, noteId, state)
             }
         } catch (e: java.io.IOException) {
             Logger.e(TAG, "❌ Failed to fetch server version of $noteId: ${e.message}")
@@ -140,8 +141,24 @@ class SyncConflictResolver(
         }
         remote?.let {
             val folder = if (urlBuilder.e2eeLayout) it.folderName?.let(FolderNameValidator::sanitize) else local.folderName
-            it.copy(folderName = folder) to inPlace
+            it.copy(folderName = folder) to elsewhere
         }
+    }
+
+    /**
+     * Wo die fremde Fassung liegt: die neueste Datei, die dieses Gerät nicht kennt. Hat eine Seite verschoben, können auch
+     * die eigene oder die gemeinsame noch daliegen. `null` = am Platz der Notiz, im E2EE-Layout gibt es nur den.
+     */
+    private suspend fun foreignFile(webdav: WebDavClient, serverUrl: String, local: Note): ServerCopy? {
+        if (urlBuilder.e2eeLayout) return null
+        val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, setOf(local.id))
+        val moves = PendingServerDeletions(context).getForCurrentTarget().filter { it.isMove }
+        val known = eTagCache.knownVersions(local.id, moves) + eTagCache.getLeftovers(local.id)
+        val copies = files.of(local.id)
+        val foreign = copies.filterNot { it.isIn(known) }.maxByOrNull { it.modified }
+        // Lieber keine Fassung zeigen als die eigene unter falschem Namen.
+        if (foreign == null) files.failure?.let { throw it }
+        return foreign ?: files.at(local.id, local.folderName) ?: copies.maxByOrNull { it.modified }
     }
 
     /** `null` bei 404. Nicht entschlüsselbar: [dev.dettmer.simplenotes.crypto.E2eeException], wie ein Lesefehler. */
@@ -154,17 +171,27 @@ class SyncConflictResolver(
     }
 
     /**
-     * "Server nehmen": Die Server-Fassung gewinnt. Liegt sie noch am alten Platz der Notiz, muss sie
-     * an den neuen hoch (PENDING), bevor der Sync den alten aufräumt.
+     * "Server nehmen": Die Server-Fassung gewinnt. Liegt sie an einem anderen Platz als die Notiz, muss sie
+     * an deren Platz hoch (PENDING), bevor der Sync den anderen aufräumt.
      */
     suspend fun useServer(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
         !E2eeGate.migrating(context) && useServerPaused(noteId)
     }
 
     private suspend fun useServerPaused(noteId: String): Boolean = withContext(ioDispatcher) {
-        val (remote, inPlace) = fetchWithPlace(noteId) ?: return@withContext false
+        val (remote, elsewhere) = fetchWithPlace(noteId) ?: return@withContext false
 
-        storage.saveNote(remote.copy(syncStatus = if (inPlace) SyncStatus.SYNCED else SyncStatus.PENDING))
+        if (elsewhere == null) {
+            storage.saveNote(remote.copy(syncStatus = SyncStatus.SYNCED))
+        } else {
+            // Sie ersetzt am Platz der Notiz eine Fassung, die jünger sein kann. Andere Geräte hielten ihre sonst für die neuere.
+            val replaced = storage.loadNote(noteId)?.updatedAt ?: 0L
+            storage.saveNote(remote.copy(syncStatus = SyncStatus.PENDING, updatedAt = maxOf(replaced, remote.updatedAt) + 1))
+        }
+        // Erst jetzt ist sie übernommen, der Sync darf genau diese Fassung dort löschen.
+        elsewhere?.let {
+            PendingServerDeletions(context).add(listOf(PendingDeletion(noteId, it.folder, isMove = true, etag = it.etag)))
+        }
         // Der gecachte ETag bleibt bewusst stehen: er ist jetzt veraltet, der nächste Sync lädt
         // die Notiz deshalb einmal nach und frischt ihn dabei auf. Ein GET zu viel ist billiger
         // als ein falsch gesetzter ETag, der eine echte Server-Änderung überspringen ließe.

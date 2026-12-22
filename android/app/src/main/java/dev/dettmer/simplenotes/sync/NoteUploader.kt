@@ -127,21 +127,21 @@ internal class NoteUploader(
 
         // 🆕 v2.16.0: Stand des Servers holen, BEVOR irgendetwas geschrieben wird — sonst
         // gewinnt, wer als Zweiter synct, und der Download sieht den Konflikt nie.
-        val serverSnapshot = fetchServerSnapshot(webdav, serverUrl, changedNotes)
+        val syncedBefore = changedNotes.filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
+        val serverFiles = fetchServerFiles(webdav, serverUrl, syncedBefore)
 
-        // Fehlt die Datei einer schon gesyncten Notiz am Zielpfad, ist sie umgezogen. Kennt der Server
-        // dabei eine neuere Fassung, wird die zuerst eingearbeitet.
+        // Liegt eine schon gesyncte Notiz auf dem Server woanders in einer neueren Fassung, wird die zuerst eingearbeitet.
         // 🆕 v2.28.0 (E2EE-Slice 4): Im E2EE-Layout bleibt die Datei liegen, wenn die andere Seite verschiebt. Dann
         // zählt, ob sich die Server-Fassung seit dem letzten Abgleich geändert hat.
         val reconciled = relocatedNotes
-            ?.reconcile(webdav, serverUrl, changedNotes.filter { eTagCache.getJsonETag(it.id) != null && serverSnapshot.lacks(it) })
+            ?.reconcile(webdav, serverUrl, syncedBefore, serverFiles)
             .orEmpty() + relocatedNotes
             ?.takeIf { urlBuilder.e2eeLayout }
             ?.reconcileFlat(
                 webdav,
                 serverUrl,
-                changedNotes.filter { isStaleAgainstServer(it, eTagCache.getJsonETag(it.id), serverSnapshot) }
-                    .associateWith { serverSnapshot.etagOf(it).orEmpty() }
+                syncedBefore.filter { isStaleAgainstServer(it, eTagCache.getJsonETag(it.id), serverFiles) }
+                    .associateWith { serverFiles.inPlace(it)?.etag.orEmpty() }
             )
             .orEmpty()
         val pendingNotes = changedNotes.mapNotNull { note ->
@@ -202,7 +202,7 @@ internal class NoteUploader(
                             markdownDirExists = markdownDirExists,
                             mdExportMutex = mdExportMutex,
                             mdFailed = mdFailed,
-                            serverSnapshot = serverSnapshot // 🆕 v2.16.0
+                            serverFiles = serverFiles // 🆕 v2.16.0
                         )
 
                         // Progress-Update thread-safe via AtomicInteger
@@ -379,7 +379,7 @@ internal class NoteUploader(
         markdownDirExists: Boolean,
         mdExportMutex: Mutex,
         mdFailed: MutableMap<String, Exception>,
-        serverSnapshot: ServerSnapshot
+        serverFiles: NoteFiles
     ): UploadTaskResult {
         val maxRetries = 2
         val retryDelayMs = 500L
@@ -396,7 +396,7 @@ internal class NoteUploader(
 
                 // Skip (Inhalt unverändert) und Konflikt (Server hat sich bewegt) werden beide
                 // entschieden, BEVOR irgendetwas geschrieben wird.
-                preflight(note, cachedETag, serverSnapshot)?.let { return it }
+                preflight(note, cachedETag, serverFiles)?.let { return it }
 
                 val noteToUpload = note.copy(syncStatus = SyncStatus.SYNCED)
                 val jsonBytes = e2ee().seal(E2eeCrypto.noteContext(note.id), noteToUpload.toJson().toByteArray())
@@ -408,7 +408,7 @@ internal class NoteUploader(
                 // der Download sie überhaupt zu sehen bekommt.
                 // Datei fehlt am Zielpfad (verschoben, Ordner umbenannt): den alten ETag als
                 // If-Match lehnen Apache und sabre/dav (Nextcloud) mit 412 ab.
-                val ifMatchETag = cachedETag.takeUnless { serverSnapshot.lacks(note) }
+                val ifMatchETag = cachedETag.takeUnless { serverFiles.lacks(note.id, urlBuilder.serverFolder(note.folderName)) }
                 val putEtag = try {
                     putWithPrecondition(webdav, noteUrl, jsonBytes, ifMatchETag)
                 } catch (e: WebDavException) {
@@ -468,7 +468,7 @@ internal class NoteUploader(
     private suspend fun preflight(
         note: Note,
         cachedETag: String?,
-        serverSnapshot: ServerSnapshot
+        serverFiles: NoteFiles
     ): UploadTaskResult? {
         val currentHash = computeContentHash(note)
         val cachedHash = prefs.getString("content_hash_${note.id}", null)
@@ -486,75 +486,34 @@ internal class NoteUploader(
         }
 
         // 🆕 v2.16.0: Der eigentliche Konfliktschutz — vor dem ersten geschriebenen Byte.
-        if (isStaleAgainstServer(note, cachedETag, serverSnapshot)) {
+        if (isStaleAgainstServer(note, cachedETag, serverFiles)) {
             return markConflict(note, why = "server_etag_changed")
         }
         return null
     }
 
     /**
-     * 🆕 v2.16.0: Stand des Servers vor dem Upload, so weit er günstig zu haben ist.
-     *
-     * @param folders Ordner, deren Listing **erfolgreich** war → Note-ID → ETag der Server-Datei. Nur für
-     *   die darf aus einer fehlenden ID geschlossen werden, dass die Datei serverseitig nicht existiert.
-     *   Ein fehlgeschlagenes Listing darf niemals einen Upload blockieren.
-     */
-    private data class ServerSnapshot(
-        val folders: Map<String?, Map<String, String?>> = emptyMap(),
-        /** Ordner → Platz auf dem Server, im E2EE-Layout immer die Wurzel ([SyncUrlBuilder.serverFolder]). */
-        private val placeOf: (String?) -> String? = { it }
-    ) {
-        /** Der Platz der Notiz wurde erfolgreich gelistet. */
-        fun listed(note: Note) = placeOf(note.folderName) in folders
-
-        /** Sicher bekannt, dass die Datei der Notiz an ihrem Platz auf dem Server fehlt. */
-        fun lacks(note: Note) = folders[placeOf(note.folderName)]?.containsKey(note.id) == false
-
-        /** ETag am Platz der Notiz. Um Kopien an anderen Plätzen kümmert sich [RelocatedNotes]. */
-        fun etagOf(note: Note) = folders[placeOf(note.folderName)]?.get(note.id)
-    }
-
-    /**
-     * 🆕 v2.16.0: Holt die aktuellen Server-ETags der Ordner, in denen etwas hochzuladen ist.
+     * 🆕 v2.16.0: Holt vor dem Upload die Dateien der Notizen, die schon einmal oben waren ([notes]).
      *
      * Der eigentliche Schutz gegen "wer als Zweiter synct, gewinnt" — und zwar server**unabhängig**:
      * `If-Match` wertet der in `server/README.md` empfohlene Server (hacdias/webdav) beim PUT
      * gar nicht aus, ein falscher Wert kommt dort als `201` zurück. Der Vergleich muss deshalb
      * hier passieren, mit Daten, die jeder WebDAV-Server liefert.
      *
-     * Kosten: ein PROPFIND je Ordner, der eine hochzuladende Notiz **mit** gecachtem ETag
-     * enthält. Der No-Op-Sync erreicht diese Stelle gar nicht (früher Ausstieg oben), und ein
-     * Erst-Upload lauter neuer Notizen listet ebenfalls nichts — ohne gecachten ETag gibt es
-     * nichts zu vergleichen.
+     * 🔧 v2.28.0: Aus allen Ordnern statt nur aus dem der Notiz, dort sieht man ein Verschieben nicht
+     * ([RelocatedNotes.reconcile]). Kosten: ein PROPFIND, auf Servern ohne `Depth: infinity` eines je Ordner.
+     * Der No-Op-Sync erreicht diese Stelle gar nicht (früher Ausstieg oben), und ein Erst-Upload lauter
+     * neuer Notizen listet ebenfalls nichts: Ohne gecachten ETag gibt es nichts zu vergleichen.
      */
-    private fun fetchServerSnapshot(
-        webdav: WebDavClient,
-        serverUrl: String,
-        pendingNotes: List<Note>
-    ): ServerSnapshot {
-        // Nach Platz statt Ordnername: im E2EE-Layout ein PROPFIND für alle Ordner statt eines je Ordner.
-        val foldersToCheck = pendingNotes
-            .filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
-            .map { urlBuilder.serverFolder(it.folderName) }
-            .toSet()
-        if (foldersToCheck.isEmpty()) return ServerSnapshot()
-
-        val listed = mutableMapOf<String?, Map<String, String?>>()
-        for (folder in foldersToCheck) {
-            val resources = try {
-                // null = 404: Ordner fehlt (z. B. neu benannt), damit auch jede Datei darin.
-                webdav.listOrNull(urlBuilder.getNotesFolderUrl(serverUrl, folder)).orEmpty()
-            } catch (e: Exception) {
-                Logger.w(TAG, "⚠️ Pre-upload listing failed for folder=$folder: ${e.message}")
-                null
-            } ?: continue
-            listed[folder] = resources
-                .filter { !it.isDirectory && it.name.endsWith(".json") }
-                .associate { it.name.removeSuffix(".json") to it.etag }
+    private fun fetchServerFiles(webdav: WebDavClient, serverUrl: String, notes: List<Note>): NoteFiles =
+        if (notes.isEmpty()) {
+            NoteFiles()
+        } else {
+            webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, notes.mapTo(mutableSetOf()) { it.id })
         }
-        Logger.d(TAG, "🔍 Pre-upload snapshot: ${listed.values.sumOf { it.size }} server file(s) in ${listed.size} folder(s)")
-        return ServerSnapshot(listed, urlBuilder::serverFolder)
-    }
+
+    /** Die Datei am Platz der Notiz, im E2EE-Layout in der Wurzel. Um Dateien an anderen Plätzen kümmert sich [RelocatedNotes]. */
+    private fun NoteFiles.inPlace(note: Note): ServerCopy? = at(note.id, urlBuilder.serverFolder(note.folderName))
 
     /**
      * 🆕 v2.16.0: Steht auf dem Server eine Fassung, die diese Änderung nicht kennt?
@@ -562,14 +521,13 @@ internal class NoteUploader(
      * Nur dann `true`, wenn das sicher entscheidbar ist. Jeder Zweifelsfall lässt den Upload
      * laufen wie bisher — ein blockierter Upload wäre schlimmer als der fehlende Schutz.
      */
-    private fun isStaleAgainstServer(note: Note, cachedETag: String?, snapshot: ServerSnapshot): Boolean {
+    private fun isStaleAgainstServer(note: Note, cachedETag: String?, files: NoteFiles): Boolean {
         // Ohne gecachten ETag gibt es keinen Bezugspunkt: neue Notiz, oder der Cache wurde
         // geleert (clearServerCaches). Beides ist kein Konflikt.
         if (cachedETag.isNullOrBlank()) return false
-        // Ordner nicht (erfolgreich) gelistet → kein Urteil.
-        if (!snapshot.listed(note)) return false
-        // Datei serverseitig nicht vorhanden → es gibt nichts zu überschreiben.
-        val serverETag = snapshot.etagOf(note) ?: return false
+        // Datei serverseitig nicht vorhanden → es gibt nichts zu überschreiben. Oder ihr Ordner ließ sich nicht
+        // listen → kein Urteil.
+        val serverETag = files.inPlace(note)?.etag ?: return false
         // Formattolerant: PUT-Header und PROPFIND-getetag unterscheiden sich in W/ und Quotes.
         return !etagsMatch(serverETag, cachedETag)
     }
@@ -675,7 +633,7 @@ internal class NoteUploader(
      * 🆕 v2.16.0: Die Server-Fassung ist neuer als die, auf der diese Änderung aufsetzt.
      * Lokale Fassung behalten und markieren — der Nutzer entscheidet (siehe Konflikt-Dialog).
      */
-    private suspend fun markConflict(note: Note, why: String = "if_match_412"): UploadTaskResult {
+    suspend fun markConflict(note: Note, why: String = "if_match_412"): UploadTaskResult {
         Logger.w(TAG, "   ⚠️ Conflict on upload ($why): ${note.id} — server copy differs")
         if (note.syncStatus != SyncStatus.CONFLICT) {
             setStatusUnlessChangedLocally(note, SyncStatus.CONFLICT)

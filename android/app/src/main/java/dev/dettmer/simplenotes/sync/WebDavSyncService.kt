@@ -17,6 +17,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
+import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -229,7 +230,6 @@ class WebDavSyncService(
         eTagCache = eTagCache,
         urlBuilder = urlBuilder,
         folderStore = folderStore,
-        connectionManager = connectionManager,
         pendingDeletions = PendingServerDeletions(context),
         markdownSyncManager = markdownSyncManager,
         markdownEnabled = ::markdownFeaturesEnabled,
@@ -440,7 +440,9 @@ class WebDavSyncService(
     private suspend fun adoptNewTarget(webdav: WebDavClient, serverUrl: String) {
         val notes = storage.loadAllNotes(forceReload = true).associateBy { it.id }
         // Nur-lokale Ordner überspringt auch der Download, dort zählt eine Notiz nicht als vorhanden.
-        val present = relocatedNotes.listCopies(webdav, serverUrl, notes.keys).filterValues { !folderStore.isLocalOnly(it.folder) }
+        val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, notes.keys)
+        files.failure?.let { throw it }
+        val present = files.newest().filterValues { !folderStore.isLocalOnly(it.folder) }
         val keepBaseOf = present.filter { (id, copy) ->
             notes.getValue(id).syncStatus.holdsLocalEdit || etagsMatch(copy.etag, eTagCache.getJsonETag(id))
         }
@@ -1363,7 +1365,9 @@ class WebDavSyncService(
             val pending = queue.prepare(urlBuilder.getNotesUrl(serverUrl), DeviceIdGenerator.getDeviceId(context))
             if (pending.isEmpty()) return PendingDeletionsOutcome(0, null)
             val local = storage.loadAllNotes().associateBy { it.id }
-            val done = pending.mapNotNull { entry -> processDeletion(queue, entry, local[entry.id]) }
+            val done = pending.mapNotNull { entry ->
+                if (keepsForeignEdit(webdav, serverUrl, entry, local[entry.id])) null else processDeletion(queue, entry, local[entry.id])
+            }
             // Moves und Notizen, die hier in einem nur lokalen Ordner weiterleben, räumen nur einen Pfad. Im Ledger
             // tilgten andere Geräte sie endgültig, ohne Eintrag legen sie sie in den Papierkorb.
             val pathOnly = done.filter { it.isMove || local[it.id]?.let { note -> folderStore.isLocalOnly(note.folderName) } == true }
@@ -1390,6 +1394,31 @@ class WebDavSyncService(
             Logger.w(TAG, "Pending deletions failed (${e.javaClass.simpleName})")
             PendingDeletionsOutcome(0, null)
         }
+    }
+
+    /**
+     * 🆕 v2.28.0: Hat ein anderes Gerät die Datei am alten Platz geändert, seit unser Upload sie ersetzt hat? Dann bleibt sie
+     * liegen, und die Notiz wird zum Konflikt. Auch `true`, wenn das gerade nicht festzustellen ist.
+     *
+     * Kostet ein PROPFIND je verschobener Notiz. Ein Listing je Ordner wäre billiger, aber bei einem großen Ordner schon
+     * alt, bis die letzte Datei an der Reihe ist.
+     */
+    // ponytail: zwischen Nachsehen und DELETE bleiben Millisekunden, `If-Match` schlösse sie nur auf Servern, die es dort auswerten.
+    private suspend fun keepsForeignEdit(webdav: WebDavClient, serverUrl: String, entry: PendingDeletion, local: Note?): Boolean {
+        // Im E2EE-Layout ist die Datei am „alten Platz“ die gültige. In allen anderen Fällen löscht processDeletion
+        // sie nicht, oder die Notiz selbst ist gelöscht.
+        if (entry.etag == null || urlBuilder.e2eeLayout) return false
+        if (local?.syncStatus != SyncStatus.SYNCED || local.folderName == entry.folderName) return false
+        val current = try {
+            webdav.list(urlBuilder.getNotesFolderUrl(serverUrl, entry.folderName) + "${entry.id}.json", 0).firstOrNull()?.etag
+        } catch (e: IOException) {
+            if (e.isWebDavNotFound()) return false
+            Logger.w(TAG, "⚠️ Old file of ${entry.id} not checked, next sync tries again: ${e.message}")
+            return true
+        }
+        if (etagsMatch(current, entry.etag)) return false
+        noteUploader.markConflict(local, why = "moved_and_edited")
+        return true
     }
 
     private suspend fun processDeletion(queue: PendingServerDeletions, entry: PendingDeletion, local: Note?): PendingDeletion? {

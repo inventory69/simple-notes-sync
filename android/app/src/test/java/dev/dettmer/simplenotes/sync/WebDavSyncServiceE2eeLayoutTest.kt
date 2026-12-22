@@ -174,6 +174,41 @@ class WebDavSyncServiceE2eeLayoutTest {
         assertOnServerOnce(filed)
     }
 
+    /** Beide Seiten ändern den Text, das Telefon verschiebt dazu. Alt und neu sind dieselbe Datei, aufzuräumen gibt es nichts. */
+    private fun movedAndEditedOnBoth(tabletLast: Boolean) = runTest {
+        suspend fun edit(device: SyncHarness, text: String, at: Long) = device.storage.updateNote(filed.id) {
+            it.copy(content = text, updatedAt = at, contentUpdatedAt = at, syncStatus = SyncStatus.PENDING)
+        }
+        everywhere()
+        val base = filed.updatedAt
+        NoteMutations(phone.storage, folders(phone), PendingServerDeletions(phone.context), clock = { base + 1 })
+            .moveNotes(listOf(filed.id), JOB)
+        edit(phone, "Phone", base + 2)
+        edit(tablet, "Tablet", if (tabletLast) base + 3 else base + 1)
+
+        sync(phone)
+        repeat(2) { sync(tablet, phone) }
+
+        assertOnServerOnce(filed)
+        assertTrue(phone.serverNote(filed.id).orEmpty().contains("Phone"))
+        assertEquals(SyncStatus.CONFLICT, tablet.storage.loadNote(filed.id)!!.syncStatus)
+        assertEquals("Tablet", tablet.storage.loadNote(filed.id)!!.content)
+
+        val resolver = SyncConflictResolver(tablet.context, tablet.storage, UnconfinedTestDispatcher(testScheduler))
+        assertEquals("Phone", resolver.fetchServerVersion(filed.id)!!.content)
+        assertTrue(resolver.keepLocal(filed.id))
+        repeat(2) { sync(tablet, phone) }
+        for (device in listOf(phone, tablet)) {
+            assertFolder(device, filed, JOB)
+            assertEquals("Tablet", device.storage.loadNote(filed.id)!!.content)
+        }
+        assertOnServerOnce(filed)
+    }
+
+    @Test fun `the later edit of a note moved elsewhere is not lost`() = movedAndEditedOnBoth(tabletLast = true)
+
+    @Test fun `the earlier edit of a note moved elsewhere is not lost`() = movedAndEditedOnBoth(tabletLast = false)
+
     /** Scheitert der Abgleich einmal, bleibt der Verschiebe-Eintrag, sonst gewänne im nächsten Lauf der alte Ordner. */
     @Test fun `a move survives a failed first reconcile`() = runTest {
         everywhere()

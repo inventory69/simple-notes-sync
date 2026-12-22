@@ -47,7 +47,10 @@ class PendingServerDeletions(
         @SerializedName("target") val target: String? = null,
         @SerializedName("queuedAt") val queuedAt: Long? = null,
         @SerializedName("deviceId") val deviceId: String? = null,
-        @SerializedName("confirmed") val confirmed: Boolean = false
+        @SerializedName("confirmed") val confirmed: Boolean = false,
+        // 🆕 v2.28.0: nur bei [isMove]: die Fassung am alten Platz, die der Upload am neuen ersetzt hat. Liegt dort eine
+        // andere, hat ein anderes Gerät sie geändert. `null` = unbekannt, dann räumt der Sync ungeprüft auf.
+        @SerializedName("etag") val etag: String? = null
     ) {
         fun record() = DeletionRecord(id, checkNotNull(queuedAt), checkNotNull(deviceId))
     }
@@ -62,13 +65,18 @@ class PendingServerDeletions(
         val tagged = usable.map { it.copy(target = target, queuedAt = now, deviceId = null, confirmed = false) }
         // Ein Eintrag je Server-Pfad: Verschoben und dann endgültig gelöscht liegt die Kopie noch am
         // alten Platz. Die Art gilt für die ganze Notiz, eine echte Löschung gewinnt: Bloße Moves
-        // blieben sonst liegen, wenn die Notiz nie wieder hochgeht.
+        // blieben sonst liegen, wenn die Notiz nie wieder hochgeht. Beim ETag gilt der zuletzt bekannte.
         val merged = (current + tagged)
             .groupBy { it.id to it.target }
             .flatMap { (_, group) ->
                 val real = group.firstOrNull { !it.isMove }
-                group.distinctBy { it.folderName }.map {
-                    if (it.isMove && real != null) real.copy(folderName = it.folderName, confirmed = false) else it
+                group.groupBy { it.folderName }.map { (folder, same) ->
+                    val first = same.first()
+                    when {
+                        real == null -> first.copy(etag = same.mapNotNull { it.etag }.lastOrNull())
+                        first.isMove -> real.copy(folderName = folder, confirmed = false)
+                        else -> first
+                    }
                 }
             }
         saveInternal(merged)
@@ -119,6 +127,22 @@ class PendingServerDeletions(
         val idSet = noteIds.toSet()
         val current = loadInternal()
         val updated = current.map { if (it.id in idSet) it.copy(isMove = true, deviceId = null, confirmed = false) else it }
+        if (updated != current) saveInternal(updated)
+    }
+
+    /** Vor dem Upload: Was er an den alten Plätzen ersetzt ([files]). Nur diese Fassungen löscht das Aufräumen danach. */
+    internal suspend fun rememberReplaced(files: List<ServerCopy>) = updateCurrentTarget { entry ->
+        val replaced = files.find { entry.isMove && it.noteId == entry.id && it.folder == entry.folderName }
+        if (replaced == null) entry else entry.copy(etag = replaced.etag)
+    }
+
+    /** „Meine behalten“: An den alten Plätzen ist jede Fassung überholt, auch die fremde aus dem Konflikt. */
+    suspend fun forgetReplaced(noteId: String) = updateCurrentTarget { if (it.id == noteId) it.copy(etag = null) else it }
+
+    private suspend fun updateCurrentTarget(change: (PendingDeletion) -> PendingDeletion) = mutex.withLock {
+        val current = loadInternal()
+        val target = currentTarget()
+        val updated = current.map { if (it.target == target) change(it) else it }
         if (updated != current) saveInternal(updated)
     }
 
@@ -193,6 +217,7 @@ class PendingServerDeletions(
             for (field in listOf("isMove", "confirmed")) {
                 if (obj.has(field)) check(obj[field].asJsonPrimitive.isBoolean)
             }
+            if (obj.has("etag")) check(obj["etag"].asJsonPrimitive.isString)
             if (obj.has("queuedAt")) obj.timestamp("queuedAt")
             gson.fromJson(obj, PendingDeletion::class.java)
         }

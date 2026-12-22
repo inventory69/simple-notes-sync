@@ -191,6 +191,34 @@ class PendingServerDeletionsTest {
         assertEquals(listOf("https://dav.example/notes/"), store.getAll().map { it.target })
     }
 
+    private suspend fun etags() = store.getAll().associate { it.folderName to it.etag }
+
+    @Test fun `a move remembers the version it replaced until it is forgotten`() = runBlocking {
+        fun move(folder: String, etag: String? = null) = PendingServerDeletions.PendingDeletion("x", folder, isMove = true, etag = etag)
+        store.add(listOf(move("A"), move("B")))
+        store.rememberReplaced(listOf(ServerCopy("x", "A", "\"1\"", 0L), ServerCopy("y", "B", "\"9\"", 0L)))
+        assertEquals(mapOf("A" to "\"1\"", "B" to null), etags())
+
+        store.add(listOf(move("A"))) // noch einmal verschoben, der alte Platz ist derselbe
+        assertEquals("\"1\"", etags()["A"])
+        store.rememberReplaced(listOf(ServerCopy("x", "A", "\"2\"", 0L)))
+        assertEquals("\"2\"", etags()["A"])
+        store.add(listOf(move("A", etag = "\"3\"")))
+        assertEquals("\"3\"", etags()["A"])
+
+        store.forgetReplaced("x")
+        assertEquals(mapOf("A" to null, "B" to null), etags())
+    }
+
+    @Test fun `a real delete does not depend on the replaced version`() = runBlocking {
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", "A", isMove = true, etag = "\"1\"")))
+        store.add(listOf(PendingServerDeletions.PendingDeletion("x", "B")))
+        store.rememberReplaced(listOf(ServerCopy("x", "A", "\"1\"", 0L)))
+
+        assertEquals(mapOf("A" to null, "B" to null), etags())
+        assertTrue(store.getAll().none { it.isMove })
+    }
+
     // Liste, Papierkorb und Verschieben rufen die Queue ohne Fehlerbehandlung auf. Streng liest nur die Migration.
     @Test fun `unsafe paths and broken files never fail the caller`() = runBlocking {
         store.add(listOf(PendingServerDeletions.PendingDeletion("a/b"), PendingServerDeletions.PendingDeletion("note.v2", "Ordner")))
