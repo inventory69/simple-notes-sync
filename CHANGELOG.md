@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Notes Moved on One Device and Edited on Another** ([29e67ac](https://github.com/inventory69/simple-notes-sync/commit/29e67ac))
 - If you move a note to another folder on one device and edit it on another, your edit is now kept even if the connection drops during the sync. If both devices changed the text, you choose the version
 
+**Notes Deleted on One Device and Edited on Another** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac))
+- If you delete a note permanently on one device and edit it on another before both have synced, your edit is now kept and the note comes back with the new text
+
 ---
 
 ## [2.27.0] - 2026-12-17
