@@ -414,7 +414,7 @@ internal class NoteUploader(
                 } catch (e: WebDavException) {
                     // 412 heißt: auf dem Server steht eine Fassung, die diese Änderung nicht kennt.
                     // Kein Retry — der nächste Versuch bekäme dieselbe Antwort.
-                    if (e.statusCode == HTTP_PRECONDITION_FAILED) return markConflict(note)
+                    if (e.statusCode == HTTP_PRECONDITION_FAILED) return preconditionFailed(webdav, serverUrl, note, e)
                     throw e
                 }
                 Logger.d(TAG, "      ✅ Upload successful")
@@ -654,6 +654,21 @@ internal class NoteUploader(
     } catch (e: IOException) {
         Logger.w(TAG, "⚠️ Re-check after 412 failed: ${e.message}")
         false
+    }
+
+    /**
+     * Nextcloud antwortet auch dann mit 412, wenn die Datei samt Ordner fehlt. Ist im E2EE-Layout der Marker weg, hat ein
+     * anderes Gerät ausgeschaltet: kein Konflikt, die Notiz bleibt PENDING, und `syncNotes` beendet den Lauf.
+     */
+    private suspend fun preconditionFailed(
+        webdav: WebDavClient,
+        serverUrl: String,
+        note: Note,
+        error: WebDavException
+    ): UploadTaskResult {
+        if (!E2eeGate.markerGone(webdav, urlBuilder, serverUrl)) return markConflict(note)
+        onMissingServerDir()
+        return UploadTaskResult.Failure(note.id, error)
     }
 
     /**

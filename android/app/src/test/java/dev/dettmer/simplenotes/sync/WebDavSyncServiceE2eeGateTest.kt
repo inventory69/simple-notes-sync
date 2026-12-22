@@ -2,9 +2,11 @@ package dev.dettmer.simplenotes.sync
 
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.backup.RestoreMode
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.noteimport.NotesImportWizard
+import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.NotificationHelper
@@ -345,7 +347,118 @@ class WebDavSyncServiceE2eeGateTest {
         assertEquals(note, h.storage.loadNote(note.id))
     }
 
+    // ── Der Lauf ist schon durchs Gate, wenn ein anderes Gerät ausschaltet und aufräumt ──
+
+    /** Nur beim ersten Mal und unmittelbar bevor [request] bearbeitet wird. */
+    private fun justBefore(request: String, action: () -> Unit) {
+        h.dav.beforeRequest = {
+            if (it == request) {
+                h.dav.beforeRequest = null
+                action()
+            }
+        }
+    }
+
+    /** Wie `E2eeSwitch.disable()` auf dem anderen Gerät. */
+    private fun turnOffElsewhere() {
+        h.dav.deleteFile("/notes-e2ee/")
+        h.dav.deleteFile(ASSETS)
+    }
+
+    private suspend fun assertStoppedWithoutTrace(result: SyncResult, open: Note) {
+        assertEquals(emptyList<String>(), h.dav.requests.filter { it.startsWith("MKCOL") })
+        // Schon ein leerer Rest löst beim nächsten Einschalten die Frage nach alten verschlüsselten Notizen aus.
+        assertFalse(h.dav.exists("/notes-e2ee/"))
+        assertFalse(h.dav.exists(ASSETS))
+        assertEquals(open, h.storage.loadNote(open.id))
+        assertFalse(ActivityLog.Op.CONFLICT in ops())
+        assertTrue(result.e2eeBlocked)
+        assertEquals(h.context.getString(R.string.sync_e2ee_marker_gone_short), result.errorMessage)
+        assertEquals("e2ee_marker_gone", E2eeGate.blockedWhy(h.prefs, SyncUrlBuilder(h.prefs)))
+    }
+
+    @Test fun `turned off elsewhere during a sync - a new note does not bring the folders back`() = runTest {
+        h.encrypt()
+        h.dav.putFile("${ASSETS}old.png", "x")
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+        val fresh = Note(title = "Neu", content = "x", deviceId = "test", syncStatus = SyncStatus.PENDING)
+        h.storage.saveNote(fresh)
+        justBefore("PUT /notes-e2ee/${fresh.id}.json", ::turnOffElsewhere)
+
+        val result = service().syncNotes(trigger = null)
+
+        assertStoppedWithoutTrace(result, open = fresh)
+        assertEquals(SyncStatus.SYNCED, h.storage.loadNote(note.id)?.syncStatus)
+    }
+
+    /** Mit `If-Match` antwortet Nextcloud 412 statt 404. Geändert hat die Notiz dort niemand. */
+    @Test fun `turned off elsewhere during a sync - an edited note is no conflict`() = runTest {
+        h.encrypt()
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+        val edited = note.copy(content = "neu", updatedAt = note.updatedAt + 1)
+        h.storage.saveNote(edited)
+        justBefore("PUT /notes-e2ee/${note.id}.json", ::turnOffElsewhere)
+
+        val result = service().syncNotes(trigger = null)
+
+        assertStoppedWithoutTrace(result, open = edited)
+    }
+
+    @Test fun `turned off elsewhere during a sync - the image folder is not created again`() = runTest {
+        h.encrypt()
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+        AssetStore(h.context, freeBytes = { Long.MAX_VALUE / 2 }).saveAssetAs("png".toByteArray(), IMAGE)
+        val fresh = Note(title = "Bild", content = "![](.assets/$IMAGE)", deviceId = "test", syncStatus = SyncStatus.PENDING)
+        h.storage.saveNote(fresh)
+        justBefore("HEAD $ASSETS", ::turnOffElsewhere)
+
+        val result = service().syncNotes(trigger = null)
+
+        assertStoppedWithoutTrace(result, open = fresh)
+    }
+
+    @Test fun `edited elsewhere during a sync stays a conflict while the marker is there`() = runTest {
+        h.encrypt()
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+        h.storage.updateNote(note.id) { it.copy(content = "neu", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        val path = "/notes-e2ee/${note.id}.json"
+        val theirs = note.copy(content = "anderswo", updatedAt = note.updatedAt + 2, syncStatus = SyncStatus.SYNCED)
+        justBefore("PUT $path") {
+            h.dav.putFile(path, E2eeCrypto.seal(TEST_KEY, E2eeCrypto.noteContext(note.id), theirs.toJson().toByteArray()))
+        }
+
+        val result = service().syncNotes(trigger = null)
+
+        assertTrue(result.isSuccess)
+        assertEquals(SyncStatus.CONFLICT, h.storage.loadNote(note.id)?.syncStatus)
+        assertEquals("anderswo", Note.fromJson(h.serverNote(note.id)!!)!!.content)
+    }
+
+    /** Dort wird der fehlende Ordner im selben Lauf neu angelegt, und die Prüfung bleibt bei einem Request. */
+    @Test fun `in the plain layout a lost folder and a 412 cost no second marker check`() = runTest {
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+        h.storage.updateNote(note.id) { it.copy(content = "neu", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        val fresh = Note(title = "Neu", content = "x", deviceId = "test", syncStatus = SyncStatus.PENDING)
+        h.storage.saveNote(fresh)
+        h.dav.clearRequests()
+        // Nur ein Upload zur selben Zeit, sonst wäre offen, welcher PUT zuerst ankommt.
+        h.prefs.edit().putInt(Constants.KEY_MAX_PARALLEL_CONNECTIONS, 1).apply()
+        h.dav.beforeRequest = {
+            if (it.startsWith("PUT /notes/")) {
+                h.dav.beforeRequest = null
+                h.dav.deleteFile("/notes/")
+            }
+        }
+
+        assertTrue(service().syncNotes(trigger = null).isSuccess)
+
+        assertTrue(h.dav.exists("/notes/${fresh.id}.json"))
+        assertEquals(1, h.dav.requests.count { it == "GET $MARKER" })
+    }
+
     private companion object {
         const val MARKER = "/notes-e2ee/e2ee.json"
+        const val ASSETS = "/notes-e2ee-assets/"
+        const val IMAGE = "0123456789abcdef.png"
     }
 }

@@ -90,6 +90,13 @@ internal object E2eeGate {
     }
 
     /**
+     * Mitten im Lauf, nur wenn der Server etwas nicht (mehr) hat: Hat ein anderes Gerät seit der ersten Prüfung
+     * ausgeschaltet und aufgeräumt? Im Klartext ohne Request. Prüffehler werfen wie bei [fetchMarker].
+     */
+    fun markerGone(webdav: WebDavClient, urlBuilder: SyncUrlBuilder, serverUrl: String): Boolean =
+        urlBuilder.e2eeLayout && fetchMarker(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl)) == null
+
+    /**
      * Direktpfade außerhalb des Syncs: frisch prüfen, **fail-closed** (Prüffehler = gesperrt),
      * weil dort kein nächster Lauf nachfasst. Schreibt keinen Zustand.
      */

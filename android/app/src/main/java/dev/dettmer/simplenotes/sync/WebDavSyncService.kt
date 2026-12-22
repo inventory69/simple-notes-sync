@@ -870,6 +870,21 @@ class WebDavSyncService(
         }
     }
 
+    /** Prüft den Marker und merkt sich das Ergebnis. @return `null` = weiter, sonst das Ergebnis, mit dem der Lauf endet. */
+    private fun passE2eeGate(webdav: WebDavClient, serverUrl: String): SyncResult? {
+        val state = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
+        E2eeGate.record(context, prefs, urlBuilder.getE2eeMarkerUrl(serverUrl), state)
+        if (!state.canSync) {
+            return SyncResult(
+                isSuccess = false,
+                e2eeBlocked = true,
+                errorMessage = context.getString(E2eeGate.blockedMessage(state))
+            )
+        }
+        runState = state
+        return null
+    }
+
     // Abbau: TECH_DEBT_ROADMAP.md Slice 4
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private suspend fun syncNotesInternal(): SyncResult = withContext(ioDispatcher) {
@@ -945,17 +960,7 @@ class WebDavSyncService(
                 // Bewusst ohne Cache: ein einziger Lauf reicht, um in einen toten Ordner zu schreiben.
                 // Prüffehler werfen → normaler Fehlerpfad unten, nichts geschrieben.
                 // 🆕 v2.28.0 (Slice 4): Mit passendem Schlüssel weiter, alles Weitere verschlüsselt ([e2ee]).
-                val markerUrl = urlBuilder.getE2eeMarkerUrl(serverUrl)
-                val e2eeState = E2eeGate.state(context, webdav, urlBuilder, serverUrl)
-                E2eeGate.record(context, prefs, markerUrl, e2eeState)
-                if (!e2eeState.canSync) {
-                    return@withContext SyncResult(
-                        isSuccess = false,
-                        e2eeBlocked = true,
-                        errorMessage = context.getString(E2eeGate.blockedMessage(e2eeState))
-                    )
-                }
-                runState = e2eeState
+                passE2eeGate(webdav, serverUrl)?.let { return@withContext it }
 
                 var syncedCount = 0
                 var conflictCount = 0
@@ -1019,10 +1024,14 @@ class WebDavSyncService(
                     // 404/409 das Flag gelöscht. Im selben Lauf anlegen und alles einmal nachschieben, sonst
                     // meldete dieser Sync Erfolg und erst der nächste lud hoch. Fehlte nur ein Unterordner,
                     // legt ensure nichts an und es bleibt bei einem Versuch.
-                    if (uploadResult.failedCount > 0 &&
-                        !connectionManager.notesDirEnsured &&
-                        ensureNotesDirectoryExists(webdav, notesUrl)
-                    ) {
+                    val folderLost = uploadResult.failedCount > 0 && !connectionManager.notesDirEnsured
+                    // Im E2EE-Layout liegt der Marker in diesem Ordner. Ein anderes Gerät hat dann ausgeschaltet, und
+                    // neu angelegt stünde der Ordner ohne Marker da. Im Klartext keine zweite Prüfung.
+                    // ponytail: zwischen Prüfung und MKCOL bleibt ein Fenster von einem Request.
+                    if (folderLost && urlBuilder.e2eeLayout) {
+                        passE2eeGate(webdav, serverUrl)?.let { return@withContext it }
+                    }
+                    if (folderLost && ensureNotesDirectoryExists(webdav, notesUrl)) {
                         resetAfterFolderRecreated()
                         serverAssets = assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
                         uploadReferencedAssets(webdav, serverUrl, referencedAssets, serverAssets).let {

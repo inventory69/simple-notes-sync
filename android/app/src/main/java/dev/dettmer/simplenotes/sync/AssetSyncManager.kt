@@ -66,6 +66,8 @@ internal class AssetSyncManager(
                 }
             }
             if (!dirExists) {
+                // Ein anderes Gerät hat eben ausgeschaltet. Schon ein leerer Ordner gälte dort als alte Verschlüsselung.
+                if (E2eeGate.markerGone(webdav, urlBuilder, serverUrl)) return
                 webdav.createDirectory(url)
                 Logger.d(TAG, "📁 Created -assets/ directory")
             }

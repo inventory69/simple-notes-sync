@@ -158,6 +158,9 @@ internal class FakeWebDav : Dispatcher() {
     private val forced = mutableMapOf<String, Triple<Int, String, String?>>()
     var loseResponse: String? = null
     var afterWrite: ((String) -> Unit)? = null
+
+    /** Läuft, bevor der Request bearbeitet wird: Was hier passiert, kam ihm zuvor. */
+    var beforeRequest: ((String) -> Unit)? = null
     private var etagCounter = 0
 
     /** Vorsprung der Serveruhr für neue Änderungszeiten, ersetzt Warten im Test. */
@@ -222,6 +225,7 @@ internal class FakeWebDav : Dispatcher() {
         val method = request.method.orEmpty()
         val path = request.requestUrl?.encodedPath ?: "/"
         requests += "$method $path"
+        beforeRequest?.invoke("$method $path")
         forcedResponse(path, method)?.let { return it }
         return response(request, method, path).also { response ->
             if (method in WRITE_METHODS) afterWrite?.invoke("$method $path")
