@@ -48,8 +48,8 @@ class PendingServerDeletions(
         @SerializedName("queuedAt") val queuedAt: Long? = null,
         @SerializedName("deviceId") val deviceId: String? = null,
         @SerializedName("confirmed") val confirmed: Boolean = false,
-        // 🆕 v2.28.0: nur bei [isMove]: die Fassung am alten Platz, die der Upload am neuen ersetzt hat. Liegt dort eine
-        // andere, hat ein anderes Gerät sie geändert. `null` = unbekannt, dann räumt der Sync ungeprüft auf.
+        // 🆕 v2.28.0: die Fassung am alten Platz, die der Upload am neuen ersetzt hat. Liegt dort eine andere, hat ein
+        // anderes Gerät sie geändert. `null` = unbekannt, dann räumt der Sync nach dem Verschieben ungeprüft auf.
         @SerializedName("etag") val etag: String? = null
     ) {
         fun record() = DeletionRecord(id, checkNotNull(queuedAt), checkNotNull(deviceId))
@@ -74,7 +74,7 @@ class PendingServerDeletions(
                     val first = same.first()
                     when {
                         real == null -> first.copy(etag = same.mapNotNull { it.etag }.lastOrNull())
-                        first.isMove -> real.copy(folderName = folder, confirmed = false)
+                        first.isMove -> real.copy(folderName = folder, confirmed = false, etag = first.etag)
                         else -> first
                     }
                 }

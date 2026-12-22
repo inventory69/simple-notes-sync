@@ -1365,7 +1365,17 @@ class WebDavSyncService(
             val pending = queue.prepare(urlBuilder.getNotesUrl(serverUrl), DeviceIdGenerator.getDeviceId(context))
             if (pending.isEmpty()) return PendingDeletionsOutcome(0, null)
             val local = storage.loadAllNotes().associateBy { it.id }
-            val done = pending.mapNotNull { entry ->
+            // 🆕 v2.28.0: Lebt die Notiz hier in einem nur lokalen Ordner weiter, landet sie auf anderen Geräten im Papierkorb,
+            // dort geht kein Text verloren. Ohne gecachten ETag fehlt der Bezugspunkt (Server ohne ETags, „Meine behalten“).
+            val purges = pending.filter { !it.isMove && !it.confirmed && local[it.id] == null && eTagCache.getJsonETag(it.id) != null }
+            val spared = if (purges.isEmpty()) {
+                emptySet()
+            } else {
+                // Ein Listing für alle, auch wenn der ganze Papierkorb geleert wird.
+                val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, purges.mapTo(mutableSetOf()) { it.id })
+                relocatedNotes.spareUnseenEdits(webdav, serverUrl, purges, files)
+            }
+            val done = pending.filterNot { it.id in spared }.mapNotNull { entry ->
                 if (keepsForeignEdit(webdav, serverUrl, entry, local[entry.id])) null else processDeletion(queue, entry, local[entry.id])
             }
             // Moves und Notizen, die hier in einem nur lokalen Ordner weiterleben, räumen nur einen Pfad. Im Ledger

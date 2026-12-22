@@ -152,10 +152,14 @@ class SyncConflictResolver(
     private suspend fun foreignFile(webdav: WebDavClient, serverUrl: String, local: Note): ServerCopy? {
         if (urlBuilder.e2eeLayout) return null
         val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, setOf(local.id))
-        val moves = PendingServerDeletions(context).getForCurrentTarget().filter { it.isMove }
-        val known = eTagCache.knownVersions(local.id, moves) + eTagCache.getLeftovers(local.id)
+        val moves = PendingServerDeletions(context).getForCurrentTarget().filter { it.isMove && it.id == local.id }
+        val known = eTagCache.knownVersions(local.id, moves)
+        val leftovers = eTagCache.getLeftovers(local.id)
         val copies = files.of(local.id)
-        val foreign = copies.filterNot { it.isIn(known) }.maxByOrNull { it.modified }
+        // Eine geprüfte Zweitkopie ist nicht der Grund für den Konflikt, außer an einem Platz, den dieses Gerät räumen soll.
+        val foreign = copies
+            .filter { copy -> !copy.isIn(known) && (!copy.isIn(leftovers) || moves.any { it.folderName == copy.folder }) }
+            .maxByOrNull { it.modified }
         // Lieber keine Fassung zeigen als die eigene unter falschem Namen.
         if (foreign == null) files.failure?.let { throw it }
         return foreign ?: files.at(local.id, local.folderName) ?: copies.maxByOrNull { it.modified }

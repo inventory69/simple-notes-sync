@@ -324,6 +324,51 @@ internal class RelocatedNotes(
     }
 
     /**
+     * 🆕 v2.28.0: Vor dem endgültigen Löschen ([orders]): Bearbeiten schlägt Löschen, wie bei der Migration. Steht in einer
+     * Datei der Notiz ein Text, den dieses Gerät nie hatte, lebt sie weiter: Der Download holt sie zurück, und die Aufträge
+     * räumen nur noch auf wie nach einem Verschieben.
+     *
+     * Bei unbekanntem ETag zählt der Text. Eine Datei, die nur anderswo liegt oder angeheftet wurde, hält das Löschen nicht
+     * auf, und eine eigene alte Kopie holt die Notiz nicht zurück. Kostet ein GET je Datei mit unbekanntem ETag.
+     *
+     * @return Notizen, deren Dateien in diesem Sync liegen bleiben, auch die gerade nicht prüfbaren.
+     */
+    suspend fun spareUnseenEdits(webdav: WebDavClient, serverUrl: String, orders: List<PendingDeletion>, files: NoteFiles): Set<String> {
+        val spared = mutableSetOf<String>()
+        for ((noteId, own) in orders.groupBy { it.id }) {
+            try {
+                if (!hasUnseenText(webdav, serverUrl, noteId, own, files)) continue
+                Logger.i(TAG, "↩️ $noteId was edited elsewhere before it was deleted here, keeping it")
+                pendingDeletions.keepNotes(listOf(noteId))
+                // Was dieses Gerät zuletzt kannte. Liegt am Platz etwas anderes, löscht es auch der nächste Sync nicht.
+                val known = eTagCache.getJsonETag(noteId)
+                pendingDeletions.rememberReplaced(own.filter { it.etag == null }.map { ServerCopy(noteId, it.folderName, known, 0L) })
+                storage.untrackDeletions(listOf(noteId))
+            } catch (e: IOException) {
+                Logger.w(TAG, "⚠️ Server copies of $noteId not checked, deleting it later: ${e.message}")
+            }
+            spared += noteId
+        }
+        return spared
+    }
+
+    private fun hasUnseenText(
+        webdav: WebDavClient,
+        serverUrl: String,
+        noteId: String,
+        orders: List<PendingDeletion>,
+        files: NoteFiles
+    ): Boolean {
+        val places = orders.map { urlBuilder.serverFolder(it.folderName) }
+        if (places.any { files.at(noteId, it) == null && !files.lacks(noteId, it) }) throw files.failure ?: IOException("not listed")
+        val known = eTagCache.knownVersions(noteId, orders) + eTagCache.getLeftovers(noteId)
+        return files.of(noteId).filterNot { it.isIn(known) }.any { copy ->
+            val remote = fetch(webdav, serverUrl, copy) ?: throw IOException("unreadable copy in folder=${copy.folder}")
+            remote.textHash() != eTagCache.getBaseHash(noteId)
+        }
+    }
+
+    /**
      * Nach dem Download: Räumt ältere Zweitkopien weg. Ältere Versionen ließen sie liegen, wenn eine Notiz
      * auf zwei Geräten zugleich umzog, und nach dem endgültigen Löschen kam die Notiz aus ihnen zurück.
      *

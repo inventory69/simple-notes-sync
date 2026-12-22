@@ -210,12 +210,11 @@ class PendingServerDeletionsTest {
         assertEquals(mapOf("A" to null, "B" to null), etags())
     }
 
-    @Test fun `a real delete does not depend on the replaced version`() = runBlocking {
+    @Test fun `a real delete keeps the versions known at the old places`() = runBlocking {
         store.add(listOf(PendingServerDeletions.PendingDeletion("x", "A", isMove = true, etag = "\"1\"")))
         store.add(listOf(PendingServerDeletions.PendingDeletion("x", "B")))
-        store.rememberReplaced(listOf(ServerCopy("x", "A", "\"1\"", 0L)))
 
-        assertEquals(mapOf("A" to null, "B" to null), etags())
+        assertEquals(mapOf("A" to "\"1\"", "B" to null), etags())
         assertTrue(store.getAll().none { it.isMove })
     }
 

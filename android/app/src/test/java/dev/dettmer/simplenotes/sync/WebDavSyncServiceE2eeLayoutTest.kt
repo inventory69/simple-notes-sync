@@ -209,6 +209,23 @@ class WebDavSyncServiceE2eeLayoutTest {
 
     @Test fun `the earlier edit of a note moved elsewhere is not lost`() = movedAndEditedOnBoth(tabletLast = false)
 
+    @Test fun `a permanent deletion spares an edit this device has not seen`() = runTest {
+        everywhere()
+        val at = filed.updatedAt + 1
+        tablet.storage.updateNote(filed.id) {
+            it.copy(content = "Tablet", updatedAt = at, contentUpdatedAt = at, syncStatus = SyncStatus.PENDING)
+        }
+        sync(tablet)
+        val queue = PendingServerDeletions(phone.context, nowMs = { at + 1 })
+        TrashManager(phone.storage, queue, folders(phone)).purge(listOf(phone.storage.loadNote(filed.id)!!))
+
+        repeat(2) { sync(phone, tablet) }
+
+        for (device in listOf(phone, tablet)) assertEquals("Tablet", device.storage.loadNote(filed.id)!!.content)
+        assertOnServerOnce(filed)
+        assertTrue(queue.isEmpty())
+    }
+
     /** Scheitert der Abgleich einmal, bleibt der Verschiebe-Eintrag, sonst gewänne im nächsten Lauf der alte Ordner. */
     @Test fun `a move survives a failed first reconcile`() = runTest {
         everywhere()
