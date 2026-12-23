@@ -12,11 +12,13 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### ✨ Neue Funktionen
 
-**Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e))
+**Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a))
 - Neu unter Einstellungen → Sicherheit: deine Notizen auf dem Server mit einer Passphrase verschlüsseln ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Lesen können sie nur deine Geräte, der Server speichert verschlüsselte Dateien
 - Beim Einschalten legst du eine Passphrase fest und bekommst einen Wiederherstellungscode. Bewahre beide gut auf: Verlierst du beide, lassen sich die Notizen auf dem Server nicht entschlüsseln
 - Deine Notizen werden in einen neuen, verschlüsselten Ordner auf dem Server kopiert. Der alte, unverschlüsselte Ordner bleibt vorerst dort. Ihn zu entfernen geht in einer späteren Version
 - Weitere Geräte treten mit der Passphrase oder dem Wiederherstellungscode bei. Beim Ausschalten werden die Notizen wieder unverschlüsselt geschrieben
+- Bevor die verschlüsselte Kopie gelöscht wird, liest die App jede geschriebene Datei zurück und vergleicht sie. Was nicht richtig angekommen ist, wird neu geschrieben. Hilft das nicht, bleibt die Verschlüsselung an
+- Notizen, die du mit eingeschalteter Verschlüsselung endgültig gelöscht hast, bleiben auch nach dem Ausschalten gelöscht, selbst wenn ein anderes Gerät seitdem nicht synchronisiert hat
 - Auch die Desktop-App kann beitreten, ab der Version, die zusammen mit dieser erscheint. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
 - Das ist eine Beta. Mach bitte vor dem Ausprobieren ein Backup
 - Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
