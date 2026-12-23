@@ -405,10 +405,12 @@
     <string name="e2ee_enabled_done">Verschlüsselung ist an</string>
     <string name="e2ee_action_failed">Das hat nicht geklappt. Details stehen im Log.</string>
     <string name="e2ee_aborted">Verschlüsselung abgebrochen. Deine Notizen sind unverändert.</string>
+    <string name="e2ee_aborted_elsewhere">Verschlüsselung abgebrochen. Auf dem vorherigen Server oder beim vorherigen Sync-Ordner kann noch ein unfertiger Ordner mit der Endung -e2ee liegen. Lösche ihn dort, wenn du diesen Sync-Ordner wieder nutzen willst.</string>
     <string name="e2ee_stop_network">Der Server ist nicht erreichbar. Die Verschlüsselung läuft beim nächsten Sync weiter.</string>
     <string name="e2ee_stop_conflict">Einige Notizen wurden auf zwei Geräten geändert. Brich die Verschlüsselung ab, löse die Konflikte und versuche es dann noch einmal.</string>
     <string name="e2ee_stop_target">Server oder Sync-Ordner wurden geändert. Stell sie zurück, um fortzufahren, oder brich ab.</string>
     <string name="e2ee_stop_marker">Ein anderes Gerät hat diesen Ordner schon verschlüsselt. Gib dessen Passphrase ein, um beizutreten.</string>
+    <string name="e2ee_stop_marker_gone">Die Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Brich die Verschlüsselung ab, um ohne sie zu synchronisieren. Deine lesbaren Notizen liegen weiter auf dem Server.</string>
     <string name="e2ee_stop_ownership">Im verschlüsselten Ordner auf dem Server liegen Dateien, die nicht von diesem Gerät stammen. Es wurde nichts verändert.</string>
     <string name="e2ee_stop_leftover">Die alten verschlüsselten Notizen ließen sich nicht vom Server löschen. Versuche es später noch einmal.</string>
     <string name="e2ee_leftover_title">Alte verschlüsselte Notizen ersetzen?</string>

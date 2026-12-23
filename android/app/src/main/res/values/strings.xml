@@ -407,10 +407,12 @@
     <string name="e2ee_enabled_done">Encryption is on</string>
     <string name="e2ee_action_failed">That didn\'t work. Details are in the log.</string>
     <string name="e2ee_aborted">Encryption cancelled. Your notes are unchanged.</string>
+    <string name="e2ee_aborted_elsewhere">Encryption cancelled. The previous server or sync folder may still hold an unfinished folder ending in -e2ee. Delete it there if you want to use that sync folder again.</string>
     <string name="e2ee_stop_network">The server can\'t be reached. Encryption continues with the next sync.</string>
     <string name="e2ee_stop_conflict">Some notes were changed on two devices. Cancel encryption, resolve the conflicts, then try again.</string>
     <string name="e2ee_stop_target">The server or the sync folder changed. Switch back to continue, or cancel.</string>
     <string name="e2ee_stop_marker">Another device already encrypted this folder. Enter its passphrase to join.</string>
+    <string name="e2ee_stop_marker_gone">The encryption file e2ee.json is missing on the server. Cancel encryption to sync without it. Your readable notes are still on the server.</string>
     <string name="e2ee_stop_ownership">The encrypted folder on the server holds files this device didn\'t write. Nothing was changed.</string>
     <string name="e2ee_stop_leftover">The old encrypted notes couldn\'t be deleted from the server. Try again later.</string>
     <string name="e2ee_leftover_title">Replace old encrypted notes?</string>

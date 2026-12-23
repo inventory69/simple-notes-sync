@@ -132,8 +132,11 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     fun resume() = work { show(WebDavSyncService(ctx.app).resumeMigration()) }
 
     fun abort() = work {
-        val status = WebDavSyncService(ctx.app).abortMigration()
+        val service = WebDavSyncService(ctx.app)
+        val status = service.abortMigration()
         ctx.toast(ctx.string(stopMessage(status.reason)))
+        // Wie nach dem Ausschalten: Bis zu diesem Sync lehnte ein sofortiges Wiedereinschalten mit TARGET ab.
+        if (!E2eeGate.migrating(ctx.app)) service.syncNotes(ActivityLog.Trigger.SETTINGS)
         _status.value = load()
     }
 
@@ -217,11 +220,13 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
             MigrationStop.CONFLICT -> R.string.e2ee_stop_conflict
             MigrationStop.TARGET -> R.string.e2ee_stop_target
             MigrationStop.MARKER -> R.string.e2ee_stop_marker
+            MigrationStop.MARKER_GONE -> R.string.e2ee_stop_marker_gone
             MigrationStop.OWNERSHIP -> R.string.e2ee_stop_ownership
             MigrationStop.LEFTOVER -> R.string.e2ee_stop_leftover
             MigrationStop.SOURCE -> R.string.e2ee_stop_source
             MigrationStop.STORAGE -> R.string.e2ee_stop_storage
             MigrationStop.ABORTED -> R.string.e2ee_aborted
+            MigrationStop.ABORTED_ELSEWHERE -> R.string.e2ee_aborted_elsewhere
             MigrationStop.FINISHED -> R.string.e2ee_enabled_done
             MigrationStop.PAUSED, null -> R.string.e2ee_stop_paused
         }

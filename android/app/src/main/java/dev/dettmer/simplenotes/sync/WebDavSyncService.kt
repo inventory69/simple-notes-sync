@@ -624,7 +624,7 @@ class WebDavSyncService(
     internal suspend fun startMigration(passphrase: String, recovery: String, replaceLeftover: Boolean = false): MigrationStatus =
         migrationPaused { run(passphrase, recovery, replaceLeftover) }
 
-    /** Nur bis SOURCE, siehe [E2eeMigration.abort]. */
+    /** Siehe [E2eeMigration.abort]. */
     internal suspend fun abortMigration(): MigrationStatus = migrationPaused { abort() }
 
     private suspend fun migrationPaused(action: suspend E2eeMigration.() -> MigrationStatus) = withSyncPaused {
@@ -909,8 +909,10 @@ class WebDavSyncService(
 
         try {
             // 🆕 v2.28.0 (E2EE-Slice 4B): Erst nach DONE läuft der normale Sync, dann schon im selben Aufruf.
-            if (E2eeGate.migrating(context) && runMigration().reason != MigrationStop.FINISHED) {
-                return@withContext migrationBlocked()
+            // Auch, wenn sie dabei endet, weil ein anderes Gerät den Ordner übernommen hat: Dann sperrt das Gate wie sonst.
+            if (E2eeGate.migrating(context)) {
+                runMigration()
+                if (E2eeGate.migrating(context)) return@withContext migrationBlocked()
             }
             // 🆕 v2.28.0: Der Debug-Schalter aus Slice 3 ist weg. Wer ihn an hatte, lädt einmal alles nach <sf>/ hoch,
             // sonst gälten die Notizen aus <sf>-e2ee/ als synchron, fehlten im Listing und landeten im Papierkorb.

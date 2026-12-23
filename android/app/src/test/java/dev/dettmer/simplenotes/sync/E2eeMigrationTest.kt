@@ -121,8 +121,8 @@ class E2eeMigrationTest {
     }
 
     @Test fun rejectedMarkerPutOnlyRetriesInClaimed() = runTest {
-        h.dav.respond(marker, 507, method = "PUT")
-        assertEquals(MigrationPhase.CLAIMED, start().phase)
+        h.dav.respond(marker, 423, method = "PUT")
+        assertEquals(MigrationStatus(MigrationPhase.CLAIMED, MigrationStop.NETWORK), start())
         h.dav.respondNormally(marker)
         h.dav.clearRequests()
         jobPrefs.restart()
@@ -256,7 +256,7 @@ class E2eeMigrationTest {
         assertTrue(h.dav.requests.isEmpty())
     }
 
-    @Test fun missingOrReplacedMarkerStopsAtGet() = runTest {
+    @Test fun missingOrUnreadableMarkerStopsAtGet() = runTest {
         start()
         assertTrue(h.dav.exists(marker))
         h.dav.deleteFile(marker)
@@ -264,7 +264,7 @@ class E2eeMigrationTest {
             h.dav.clearRequests()
             assertFalse(service().syncNotes(null).isSuccess)
             assertEquals(listOf("GET $marker"), h.dav.requests)
-            h.dav.putFile(marker, TEST_MARKER)
+            h.dav.putFile(marker, "<html/>")
         }
     }
 
@@ -330,10 +330,8 @@ class E2eeMigrationTest {
         h.dav.putFile("/notes-e2ee-assets/a.png", "")
         assertEquals(MigrationStop.OWNERSHIP, abort().reason)
         h.dav.wipe()
-        h.dav.putFile(marker, TEST_MARKER)
+        h.dav.putFile(marker, "<html/>")
         assertEquals(MigrationStop.MARKER, abort().reason)
-        h.prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "other").apply()
-        assertEquals(MigrationStop.TARGET, abort().reason)
         assertTrue(h.dav.writes().isEmpty())
         assertTrue(E2eeKeyStore(h.context).migrating)
     }
