@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
+import com.google.gson.JsonParser
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.crypto.RecoveryCode
@@ -185,5 +186,89 @@ class E2eeSwitchTest {
 
         assertFalse(h.dav.exists("/notes-e2ee/") || SyncUrlBuilder(h.prefs).e2eeLayout)
         assertTrue(service().syncNotes(null).isSuccess)
+    }
+
+    /** Der Server meldet Erfolg, behält aber etwas anderes. [times]: wie oft je Datei. */
+    private fun damageAfterPut(vararg paths: String, times: Int = 1, damage: (ByteArray) -> ByteArray = { it.copyOf(it.size / 2) }) {
+        val left = paths.associateWith { times }.toMutableMap()
+        h.dav.afterWrite = {
+            val path = it.removePrefix("PUT ")
+            val remaining = left[path] ?: 0
+            if (remaining > 0) {
+                left[path] = remaining - 1
+                h.dav.putFile(path, damage(checkNotNull(h.dav.bytes(path))))
+            }
+        }
+    }
+
+    private fun puts(path: String) = h.dav.writes().count { it == "PUT $path" }
+
+    @Test fun turningOffWritesANoteAgainThatArrivedDamaged() = runTest {
+        val (damaged, fine) = synced(note("damaged", "work"), note("fine"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        damageAfterPut("/notes/work/${damaged.id}.json")
+        h.dav.clearRequests()
+
+        service().disableEncryption()
+
+        assertEquals(damaged.content, plain("/notes/work/${damaged.id}.json")?.content)
+        assertEquals(2 to 1, puts("/notes/work/${damaged.id}.json") to puts("/notes/${fine.id}.json"))
+        assertFalse(h.dav.exists("/notes-e2ee/") || SyncUrlBuilder(h.prefs).e2eeLayout)
+    }
+
+    @Test fun turningOffWritesTheListsAgainThatArrivedDamaged() = runTest {
+        synced(note("a", "work"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        val lists = arrayOf("/notes/folders.json", "/notes/deletions.json")
+        damageAfterPut(*lists)
+        h.dav.clearRequests()
+
+        service().disableEncryption()
+
+        assertEquals(listOf(2, 2), lists.map(::puts))
+        lists.forEach { JsonParser.parseString(h.dav.text(it)) }
+        assertFalse(h.dav.exists("/notes-e2ee/"))
+    }
+
+    /** Einmal gekürzt, einmal in richtiger Länge: Die Größe allein darf es in der nächsten Runde nicht bestätigen. */
+    @Test fun turningOffWritesAnImageAgainThatArrivedDamaged() = runTest {
+        for (damage in listOf<(ByteArray) -> ByteArray>({ it.copyOf(3) }, { ByteArray(it.size) })) {
+            val asset = assetStore().saveAsset("png bytes".toByteArray(), "png")
+            synced(note("a").copy(content = "![](.assets/$asset)"))
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            h.dav.deleteFile("/notes-assets/$asset")
+            damageAfterPut("/notes-assets/$asset", damage = damage)
+
+            service().disableEncryption()
+
+            assertEquals("png bytes", h.dav.text("/notes-assets/$asset"))
+            assertFalse(h.dav.exists("/notes-e2ee/") || h.dav.exists("/notes-e2ee-assets/"))
+            h.dav.afterWrite = null
+            assertTrue(service().syncNotes(null).isSuccess)
+        }
+    }
+
+    @Test fun turningOffKeepsTheEncryptedFolderWhileANoteNeverArrivesIntact() = runTest {
+        val notes = synced(note("damaged"), note("moved", "work"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.storage.saveNote(notes[1].copy(folderName = "home", updatedAt = notes[1].updatedAt + 1, syncStatus = SyncStatus.PENDING))
+        assertTrue(service().syncNotes(null).isSuccess)
+        damageAfterPut("/notes/${notes[0].id}.json", times = Int.MAX_VALUE)
+        h.dav.clearRequests()
+
+        val error = runCatching { service().disableEncryption() }.exceptionOrNull()
+
+        assertTrue("$error", error?.message.orEmpty().contains("incomplete"))
+        assertEquals(3, puts("/notes/${notes[0].id}.json"))
+        assertEquals(emptyList<String>(), h.dav.writes().filter { it.startsWith("DELETE") })
+        assertTrue((notes.map { it.id } + "e2ee").all { h.dav.exists("/notes-e2ee/$it.json") })
+        assertTrue(SyncUrlBuilder(h.prefs).e2eeLayout)
+        assertEquals(32, key().size)
+
+        // Sobald der Server wieder richtig schreibt, klappt es.
+        h.dav.afterWrite = null
+        service().disableEncryption()
+        assertEquals(notes[0].content, plain("/notes/${notes[0].id}.json")?.content)
+        assertFalse(h.dav.exists("/notes-e2ee/") || h.dav.exists("/notes/work/${notes[1].id}.json"))
     }
 }

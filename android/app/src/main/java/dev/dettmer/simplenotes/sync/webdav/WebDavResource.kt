@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync.webdav
 
+import dev.dettmer.simplenotes.utils.Logger
 import java.io.IOException
 import java.net.URI
 import java.text.Normalizer
@@ -72,6 +73,20 @@ internal fun WebDavClient.deleteIfPresent(url: String) {
         delete(url)
     } catch (e: WebDavException) {
         if (!e.isWebDavNotFound()) throw e
+    }
+}
+
+/** PUT und zurücklesen, `false` = dort steht nicht [data]. Auch nach 2xx kann eine Datei gekürzt sein. */
+internal fun WebDavClient.putVerified(url: String, data: ByteArray, contentType: String): Boolean {
+    put(url, data, contentType)
+    val found = try {
+        get(url).use { it.readBytes() }
+    } catch (e: WebDavException) {
+        if (!e.isWebDavNotFound()) throw e
+        null
+    }
+    return data.contentEquals(found).also {
+        if (!it) Logger.w("WebDavClient", "${url.substringAfterLast('/')}: sent ${data.size} bytes, read back ${found?.size}")
     }
 }
 

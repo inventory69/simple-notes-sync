@@ -26,6 +26,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.putVerified
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.FolderNameValidator
@@ -255,27 +256,31 @@ internal class E2eeSwitch(
     }
 
     /**
-     * Alles lesbar zurückschreiben, bis sich `<sf>-e2ee/` dabei nicht mehr ändert. Was ein anderes Gerät nach dem Lesen
-     * hochlädt, ginge sonst mit dem DELETE verloren.
+     * Alles lesbar zurückschreiben, bis es nachweislich so dort steht und sich `<sf>-e2ee/` dabei nicht mehr ändert. Was ein
+     * anderes Gerät nach dem Lesen hochlädt, ginge sonst mit dem DELETE verloren.
      */
     private suspend fun restorePlain(state: E2eeState) {
         var listed = encryptedFiles()
-        var written = emptyMap<String, Note>()
+        val confirmed = mutableMapOf<String, Note>()
+        var complete = false
         repeat(MAX_ROUNDS) {
-            written = writePlain(state, listed, written)
+            complete = writePlain(state, listed, confirmed)
             // ponytail: zwischen diesem Nachsehen und dem DELETE bleiben Millisekunden, WebDAV hat dafür keine Sperre.
             val now = encryptedFiles()
-            if (now == listed) return
-            Logger.i(TAG, "The encrypted folder changed meanwhile, another round")
+            if (complete && now == listed) return
+            Logger.i(TAG, "Another round: readable copy complete=$complete, encrypted folder changed=${now != listed}")
             listed = now
         }
-        error("Another device keeps changing notes")
+        error(if (complete) "Another device keeps changing notes" else "The readable copy is still incomplete after $MAX_ROUNDS attempts")
     }
 
     private fun encryptedFiles() = dav.list(destination).filterNot { it.isDirectory }.toSet()
 
-    /** Eine Runde. [written]: Stand der vorigen, unveränderte Notizen werden nicht noch einmal geschrieben. */
-    private suspend fun writePlain(state: E2eeState, listed: Set<WebDavResource>, written: Map<String, Note>): Map<String, Note> {
+    /**
+     * Eine Runde. [confirmed]: Notizen, die nachweislich schon so dort stehen, sie werden nicht noch einmal geschrieben.
+     * @return Alles in dieser Runde Geschriebene kam richtig an. Sonst bleibt auch Veraltetes noch liegen.
+     */
+    private suspend fun writePlain(state: E2eeState, listed: Set<WebDavResource>, confirmed: MutableMap<String, Note>): Boolean {
         val markerTime = checkNotNull(listed.single { it.name == MARKER_NAME }.modified)
         val notes = readAll(state).mapValues { it.value.first }
         val folderList = dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
@@ -283,21 +288,26 @@ internal class E2eeSwitch(
         val plain = urls.plainNotesUrl(server)
         if (dav.listOrNull(plain) == null) dav.createDirectory(plain)
         // Bilder vor den Notizen, die auf sie zeigen.
-        restoreAssets(notes.values, state)
+        var complete = restoreAssets(notes.values, state)
 
         for (dir in notes.values.mapNotNull { it.folderName }.distinct()) dav.createDirectory(urls.plainFolderUrl(server, dir))
-        for (note in notes.values.filter { it != written[it.id] }) {
+        // Inzwischen gelöscht: Käme sie wieder, müsste sie neu geschrieben werden.
+        confirmed.keys.retainAll(notes.keys)
+        for (note in notes.values.filter { it != confirmed[it.id] }) {
             currentCoroutineContext().ensureActive()
-            dav.put(urls.plainFolderUrl(server, note.folderName) + "${note.id}.json", note.toJson().toByteArray(), "application/json")
+            confirmed -= note.id
+            val url = urls.plainFolderUrl(server, note.folderName) + "${note.id}.json"
+            if (dav.putVerified(url, note.toJson().toByteArray(), "application/json")) confirmed[note.id] = note else complete = false
         }
         if (folderList != null) {
-            dav.put(plain + FolderSyncManager.FOLDERS_FILE_NAME, Gson().toJson(folderList).toByteArray(), "application/json")
+            val json = Gson().toJson(folderList).toByteArray()
+            complete = dav.putVerified(plain + FolderSyncManager.FOLDERS_FILE_NAME, json, "application/json") && complete
         }
         val plainLedgerUrl = plain + DeletionSyncManager.DELETIONS_FILE_NAME
         val merged = DeletionSyncManager.merge(readPlainLedger(plainLedgerUrl) ?: DeletionTracker(), ledger.deletedNotes)
-        dav.put(plainLedgerUrl, merged.toJson().toByteArray(), "application/json")
-        removeStalePlain(notes, markerTime)
-        return notes
+        complete = dav.putVerified(plainLedgerUrl, merged.toJson().toByteArray(), "application/json") && complete
+        if (complete) removeStalePlain(notes, markerTime)
+        return complete
     }
 
     /** Unlesbar heißt: von einem abgebrochenen Versuch halb geschrieben. Die Einträge stehen auch in der verschlüsselten Liste. */
@@ -311,18 +321,25 @@ internal class E2eeSwitch(
         null
     }
 
-    private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState) {
+    /** @return Alle geschriebenen Bilder kamen richtig an. */
+    private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState): Boolean {
         val assets = urls.plainAssetsUrl(server)
         if (dav.listOrNull(assets) == null) dav.createDirectory(assets)
         val present = sizes(assets)
         val sealed = sizes(urls.encryptedAssetsUrl(server))
         // Der Name allein genügt nicht: Ein abgebrochener PUT kann eine halbe Datei hinterlassen.
         val complete = present.filter { (name, size) -> size + E2eeCrypto.MIN_SEALED_BYTES == sealed[name] }.keys
+        var allArrived = true
         for (name in AssetReferences.extractAllReferenced(notes.toList()) - complete) {
             currentCoroutineContext().ensureActive()
             val bytes = assetBytes(name, state) ?: continue
-            dav.put(assets + name, bytes, "application/octet-stream")
+            if (!dav.putVerified(assets + name, bytes, "application/octet-stream")) {
+                allArrived = false
+                // Bei richtiger Größe gälte das falsche Bild in der nächsten Runde als vollständig.
+                dav.deleteIfPresent(assets + name)
+            }
         }
+        return allArrived
     }
 
     private fun sizes(url: String): Map<String, Long> =
@@ -396,7 +413,7 @@ internal class E2eeSwitch(
     private companion object {
         const val MARKER_NAME = "e2ee.json"
 
-        /** Wie oft das Ausschalten neu schreibt, wenn ein anderes Gerät dabei weiter Notizen ändert. */
+        /** Wie oft das Ausschalten neu schreibt, wenn etwas falsch ankommt oder ein anderes Gerät weiter Notizen ändert. */
         const val MAX_ROUNDS = 3
     }
 }
