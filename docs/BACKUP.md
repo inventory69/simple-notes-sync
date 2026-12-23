@@ -25,13 +25,15 @@ Then pick a mode:
 | **Overwrite duplicates** | stay, unless the backup has the same ID | added, and win on the same ID |
 | **Replace** | all deleted | imported |
 
+With **Restore from Server**, **Replace** first checks whether the server has notes. If it has none or cannot be read, nothing is deleted.
+
 If the backup contains app settings, a checkbox decides whether they are restored too.
 
 Notes that cannot be read are skipped and counted, the rest is restored. The restore only fails when not a single note is readable, and in that case your settings are not touched either.
 
 ## Safety backup
 
-Right before every restore, the app saves the current notes as a safety backup in its private storage and keeps it for 7 days. A file manager cannot reach that folder, so before a **Replace** it is worth creating a regular backup yourself.
+Right before a restore from a file, the app saves the current notes as a safety backup in its private storage and keeps it for 7 days. A file manager cannot reach that folder, and **Restore from Server** does not create one, so before a **Replace** it is worth creating a regular backup yourself.
 
 ## Moving to a new phone or server
 

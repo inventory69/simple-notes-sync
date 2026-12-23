@@ -12,14 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### ✨ New Features
 
-**End-to-End Encryption (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a))
+**End-to-End Encryption (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a), [ab6130c](https://github.com/inventory69/simple-notes-sync/commit/ab6130c))
 - New under Settings → Security: encrypt your notes on the server with a passphrase ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Only your devices can read them, the server stores encrypted files
 - Turning it on asks for a passphrase and shows a recovery code. Keep both safe: if you lose both, the notes on the server cannot be decrypted
 - Your notes are copied into a new, encrypted folder on the server. The old unencrypted folder stays there for now. Removing it becomes possible in a later version
 - Other devices join with the passphrase or the recovery code. Turning encryption off writes the notes back unencrypted
-- Before the encrypted copy is deleted, the app reads back every file it has written and compares it. Anything that did not arrive correctly is written again. If that does not help, encryption stays on
+- Before the encrypted copy is deleted, the app reads back every file it has written and compares it. Anything that did not arrive correctly is written again. If that does not help, encryption stays on. It also stays on while another device keeps changing notes, and the app asks you to try again in a moment
 - Notes you deleted permanently while encryption was on stay deleted after it is turned off, even if another device had not synced since
-- The desktop app can join too, starting with the version released together with this one. Older desktop versions cannot read encrypted notes. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
+- The desktop app can turn encryption on and off and join too, starting with the version released together with this one. Older desktop versions cannot read encrypted notes. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
 - This is a beta. Please make a backup before trying it
 - Thanks to [@SilentCoderHere](https://github.com/SilentCoderHere) for the request!
 
@@ -58,12 +58,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Notes Moved on One Device and Edited on Another** ([29e67ac](https://github.com/inventory69/simple-notes-sync/commit/29e67ac))
 - If you move a note to another folder on one device and edit it on another, your edit is now kept even if the connection drops during the sync. If both devices changed the text, you choose the version
 
-**Notes Deleted on One Device and Edited on Another** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac))
+**Notes Deleted on One Device and Edited on Another** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac), [3d2842f](https://github.com/inventory69/simple-notes-sync/commit/3d2842f))
 - If you delete a note permanently on one device and edit it on another before both have synced, your edit is now kept and the note comes back with the new text
 
 **Permanently Deleted Notes Coming Back** ([4d02fb9](https://github.com/inventory69/simple-notes-sync/commit/4d02fb9))
 - If the connection drops while a permanently deleted note is removed from the server, the note no longer reappears on your device. If it was edited on another device in the meantime, that edit is kept
 - Notes you restore from the server stay, even if an older deletion was still waiting
+
+**Restoring From the Server With "Replace"** ([ef05f97](https://github.com/inventory69/simple-notes-sync/commit/ef05f97))
+- The app now checks first whether the server has notes. If it has none or cannot be read, the notes on your device stay
+- The dialog mentions the safety backup only when you restore from a file, because only then one is made
+
+**Changing the Server or Sync Folder** ([718f56f](https://github.com/inventory69/simple-notes-sync/commit/718f56f), [0e5ed26](https://github.com/inventory69/simple-notes-sync/commit/0e5ed26))
+- A note you edited shortly before the change is uploaded if its text in the new place is still the last synced one. You only choose a version if both texts were changed
+- If you do not take your notes along, the warning about notes that are not uploaded yet also counts notes with an open conflict
 
 **Images in Folders Kept on This Device** ([f7d0baf](https://github.com/inventory69/simple-notes-sync/commit/f7d0baf))
 - Images in folders set to "Don't sync (this device only)" are no longer uploaded. Images that got there earlier are removed from the server once no synced note uses them

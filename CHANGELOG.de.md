@@ -12,14 +12,14 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### ✨ Neue Funktionen
 
-**Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a))
+**Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a), [ab6130c](https://github.com/inventory69/simple-notes-sync/commit/ab6130c))
 - Neu unter Einstellungen → Sicherheit: deine Notizen auf dem Server mit einer Passphrase verschlüsseln ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Lesen können sie nur deine Geräte, der Server speichert verschlüsselte Dateien
 - Beim Einschalten legst du eine Passphrase fest und bekommst einen Wiederherstellungscode. Bewahre beide gut auf: Verlierst du beide, lassen sich die Notizen auf dem Server nicht entschlüsseln
 - Deine Notizen werden in einen neuen, verschlüsselten Ordner auf dem Server kopiert. Der alte, unverschlüsselte Ordner bleibt vorerst dort. Ihn zu entfernen geht in einer späteren Version
 - Weitere Geräte treten mit der Passphrase oder dem Wiederherstellungscode bei. Beim Ausschalten werden die Notizen wieder unverschlüsselt geschrieben
-- Bevor die verschlüsselte Kopie gelöscht wird, liest die App jede geschriebene Datei zurück und vergleicht sie. Was nicht richtig angekommen ist, wird neu geschrieben. Hilft das nicht, bleibt die Verschlüsselung an
+- Bevor die verschlüsselte Kopie gelöscht wird, liest die App jede geschriebene Datei zurück und vergleicht sie. Was nicht richtig angekommen ist, wird neu geschrieben. Hilft das nicht, bleibt die Verschlüsselung an. Sie bleibt auch an, solange ein anderes Gerät laufend Notizen ändert, und die App bittet dich, es gleich noch einmal zu versuchen
 - Notizen, die du mit eingeschalteter Verschlüsselung endgültig gelöscht hast, bleiben auch nach dem Ausschalten gelöscht, selbst wenn ein anderes Gerät seitdem nicht synchronisiert hat
-- Auch die Desktop-App kann beitreten, ab der Version, die zusammen mit dieser erscheint. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
+- Auch die Desktop-App kann die Verschlüsselung ein- und ausschalten und beitreten, ab der Version, die zusammen mit dieser erscheint. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
 - Das ist eine Beta. Mach bitte vor dem Ausprobieren ein Backup
 - Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
 
@@ -58,12 +58,20 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Notizen auf einem Gerät verschoben, auf dem anderen bearbeitet** ([29e67ac](https://github.com/inventory69/simple-notes-sync/commit/29e67ac))
 - Verschiebst du eine Notiz auf einem Gerät in einen anderen Ordner und bearbeitest sie auf einem anderen, bleibt deine Bearbeitung jetzt auch erhalten, wenn beim Sync die Verbindung abbricht. Haben beide Geräte den Text geändert, wählst du die Fassung
 
-**Notizen auf einem Gerät gelöscht, auf dem anderen bearbeitet** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac))
+**Notizen auf einem Gerät gelöscht, auf dem anderen bearbeitet** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac), [3d2842f](https://github.com/inventory69/simple-notes-sync/commit/3d2842f))
 - Löschst du eine Notiz auf einem Gerät endgültig und bearbeitest sie auf einem anderen, bevor beide synchronisiert haben, bleibt deine Bearbeitung jetzt erhalten, und die Notiz kommt mit dem neuen Text zurück
 
 **Endgültig gelöschte Notizen tauchen wieder auf** ([4d02fb9](https://github.com/inventory69/simple-notes-sync/commit/4d02fb9))
 - Bricht die Verbindung ab, während eine endgültig gelöschte Notiz vom Server entfernt wird, erscheint sie nicht mehr erneut auf deinem Gerät. Wurde sie inzwischen auf einem anderen Gerät bearbeitet, bleibt diese Bearbeitung erhalten
 - Vom Server wiederhergestellte Notizen bleiben da, auch wenn noch eine ältere Löschung gewartet hat
+
+**Vom Server wiederherstellen mit „Ersetzen“** ([ef05f97](https://github.com/inventory69/simple-notes-sync/commit/ef05f97))
+- Die App prüft jetzt zuerst, ob auf dem Server Notizen liegen. Gibt es dort keine oder ist er nicht lesbar, bleiben die Notizen auf deinem Gerät
+- Der Dialog nennt die Sicherheitskopie nur noch beim Wiederherstellen aus einer Datei, denn nur dann wird eine angelegt
+
+**Wechsel von Server oder Sync-Ordner** ([718f56f](https://github.com/inventory69/simple-notes-sync/commit/718f56f), [0e5ed26](https://github.com/inventory69/simple-notes-sync/commit/0e5ed26))
+- Eine kurz vor dem Wechsel bearbeitete Notiz wird hochgeladen, wenn ihr Text am neuen Ort noch der zuletzt synchronisierte ist. Du wählst nur dann eine Fassung, wenn beide Texte geändert wurden
+- Nimmst du deine Notizen nicht mit, zählt die Warnung vor noch nicht hochgeladenen Notizen auch solche mit offenem Konflikt
 
 **Bilder in Ordnern, die nur auf diesem Gerät liegen** ([f7d0baf](https://github.com/inventory69/simple-notes-sync/commit/f7d0baf))
 - Bilder aus Ordnern mit der Einstellung „Nicht synchronisieren (nur dieses Gerät)“ werden nicht mehr hochgeladen. Bilder, die früher dorthin gelangt sind, werden vom Server entfernt, sobald keine synchronisierte Notiz sie mehr verwendet

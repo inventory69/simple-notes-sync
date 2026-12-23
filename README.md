@@ -103,7 +103,7 @@ Already running Nextcloud or another WebDAV server? Skip the server part. The [q
 
 ## What's next
 
-Optional end-to-end encryption for the sync folder is in beta ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)), see [SYNC.md](docs/SYNC.md#end-to-end-encryption). The latest version of Simple Notes Desktop can read encrypted notes too. Ideas and votes on what comes after that live in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
+Optional end-to-end encryption for the sync folder is in beta ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)), see [SYNC.md](docs/SYNC.md#end-to-end-encryption). The latest version of Simple Notes Desktop supports it too. Ideas and votes on what comes after that live in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
 
 ## Documentation
 

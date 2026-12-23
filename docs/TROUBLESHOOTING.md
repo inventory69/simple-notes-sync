@@ -38,6 +38,8 @@ With the Docker server from this repo, this usually means that it cannot write t
 
 Another device turned on end-to-end encryption for this sync folder, and this device has not joined it. Nothing on the server is changed while the app is paused, and your notes and edits stay on the device. Enter the passphrase or the recovery code under **Settings → Security** (update the app first if it has no such section), or turn encryption off on the other device. The sync status dialog shows the exact reason. Details in [SYNC.md](SYNC.md#sync-paused).
 
+If it says that `e2ee.json` is missing, check your other devices first: was encryption turned off there? Only then choose **Yes, sync without encryption** under **Settings → Security**.
+
 ## A note shows a warning icon
 
 The note was changed on this device and somewhere else before the two could sync. Open it and pick **Keep mine**, **Use server version** or **Compare**. Until you decide, the note is neither uploaded nor overwritten. Details in [SYNC.md](SYNC.md#conflicts).
