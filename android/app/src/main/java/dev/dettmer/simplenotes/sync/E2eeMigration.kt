@@ -607,8 +607,14 @@ internal class E2eeMigration(
         val published = checkNotNull(readLedger(url, state)).deletedNotes
         val cutoff = System.currentTimeMillis() - Constants.TRASH_RETENTION_MS
         val expected = DeletionSyncManager.parseLedger(strictJson.fromJson(text, JsonElement::class.java)).deletedNotes
-        // Ein beigetretenes Gerät darf abgelaufene Einträge schon entfernt haben.
-        check(published.containsAll(expected.filter { it.deletedAt > cutoff }))
+        // Ein beigetretenes Gerät darf schon streichen: Abgelaufenes und Notizen, die es wieder hochgeladen hat.
+        val missing = expected.filter { it.deletedAt > cutoff }.map { "${it.id}.json" } - published.map { "${it.id}.json" }.toSet()
+        if (missing.isNotEmpty()) {
+            reason = MigrationStop.NETWORK
+            val alive = dav.list(destination).map { it.name }
+            reason = MigrationStop.OWNERSHIP
+            check(alive.containsAll(missing))
+        }
         reason = MigrationStop.STORAGE
         currentCoroutineContext().ensureActive()
         keys.finishMigration()

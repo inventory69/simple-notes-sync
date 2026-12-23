@@ -173,6 +173,25 @@ class E2eeMigrationFinishTest {
         assertTrue(h.dav.writes().isEmpty())
     }
 
+    /** Ein beigetretenes Gerät hat eine hier gelöschte Notiz wieder hochgeladen und ihren Eintrag gestrichen. */
+    @Test fun anEntryRemovedByAJoinedDeviceDoesNotBlockTheEnd() = runTest {
+        synced(note("a"))
+        val back = note("back")
+        val gone = DeletionRecord(back.id, System.currentTimeMillis(), "other")
+        h.dav.putFile("/notes/deletions.json", DeletionTracker().apply { upsertIfNewer(gone) }.toJson())
+        h.dav.loseResponse = "PUT /notes-e2ee/deletions.json"
+        assertEquals(MigrationStatus(MigrationPhase.PUBLISH, MigrationStop.NETWORK), start())
+        h.dav.loseResponse = null
+
+        fun put(name: String, context: String, json: String) =
+            h.dav.putFile("/notes-e2ee/$name", E2eeCrypto.seal(key(), context, json.toByteArray()))
+        put("deletions.json", E2eeCrypto.DELETIONS, DeletionTracker().toJson())
+        assertEquals(MigrationStatus(MigrationPhase.PUBLISH, MigrationStop.OWNERSHIP), start())
+
+        put("${back.id}.json", E2eeCrypto.noteContext(back.id), back.toJson())
+        assertEquals(MigrationStop.FINISHED, start().reason)
+    }
+
     @Test fun conflictInTheLastSourceDownloadStopsBeforeSwitchingAndCanBeAborted() = runTest {
         val (note) = synced(note("both"))
         h.dav.putFile("/notes/${note.id}.json", note.copy(content = "other device", updatedAt = note.updatedAt + 5).toJson())
