@@ -143,15 +143,19 @@ internal class AssetSyncManager(
     /**
      * Mark-and-Sweep-GC. [allowRemoteSweep] muss der Aufrufer analog `ALL_DELETED_GUARD_THRESHOLD`
      * auf `false` setzen, wenn die Notizliste leer war oder die Download-Phase fehlschlug.
+     *
+     * [onlyHere]: Notizen, deren Bilder der Server nicht braucht. Lokal zählen sie weiter als benutzt.
      */
     suspend fun garbageCollect(
         webdav: WebDavClient,
         serverUrl: String,
         allNotes: List<Note>,
         serverAssets: Map<String, WebDavResource>,
-        allowRemoteSweep: Boolean
+        allowRemoteSweep: Boolean,
+        onlyHere: (Note) -> Boolean = { false }
     ) {
         val referenced = AssetReferences.extractAllReferenced(allNotes)
+        val synced = AssetReferences.extractAllReferenced(allNotes.filterNot(onlyHere))
         val localMtimes = assetStore.listAssets().associate { it.name to it.lastModified() }
         val serverMtimes = serverAssets.mapValues { (_, res) -> res.modified?.time }
         val targets = AssetGc.computeTargets(
@@ -159,7 +163,9 @@ internal class AssetSyncManager(
             localMtimes = localMtimes,
             serverMtimes = serverMtimes,
             now = System.currentTimeMillis(),
-            allowRemoteSweep = allowRemoteSweep
+            allowRemoteSweep = allowRemoteSweep,
+            // Fehlt das Bild hier noch, ist die Datei auf dem Server die einzige.
+            neededOnServer = referenced.filterTo(mutableSetOf()) { it in synced || it !in localMtimes }
         )
 
         targets.localToDelete.forEach { name ->

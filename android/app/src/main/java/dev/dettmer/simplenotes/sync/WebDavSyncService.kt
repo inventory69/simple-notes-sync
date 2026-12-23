@@ -1000,7 +1000,12 @@ class WebDavSyncService(
                 }
 
                 // 🆕 Bild-Attachments: -assets/ sicherstellen + einziges PROPFIND für alle drei Diffs
-                val referencedAssets = AssetReferences.extractAllReferenced(storage.loadAllNotes())
+                // 🔧 v2.28.0: Ohne Notizen, die nur noch hier liegen: aus nur lokalen Ordnern und auf dem Server gelöschte.
+                val referencedAssets = AssetReferences.extractAllReferenced(
+                    storage.loadAllNotes().filterNot {
+                        folderStore.isLocalOnly(it.folderName) || it.syncStatus == SyncStatus.DELETED_ON_SERVER
+                    }
+                )
                 var serverAssets =
                     assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
 
@@ -1108,6 +1113,7 @@ class WebDavSyncService(
                 // 🆕 v2.14.0: aus dem Root-Listing für den folders.json-Fast-Path.
                 var foldersJsonEtag: String? = null
                 var newFoldersDiscovered = false
+                var hiddenOnServer = true
                 try {
                     Logger.d(TAG, "⬇️ Downloading remote notes...")
                     val downloadResult = downloadRemoteNotes(
@@ -1142,6 +1148,7 @@ class WebDavSyncService(
                     adoptedFromDownloadIds = downloadResult.adoptedNoteIds
                     foldersJsonEtag = downloadResult.foldersJsonEtag
                     newFoldersDiscovered = downloadResult.newFoldersDiscovered
+                    hiddenOnServer = downloadResult.hiddenOnServer
                     Logger.d(
                         TAG,
                         "✅ Downloaded: ${downloadResult.downloadedCount} notes, " +
@@ -1165,7 +1172,7 @@ class WebDavSyncService(
                     throw e
                 }
 
-                downloadAndGcAssets(webdav, serverUrl, serverAssets).let {
+                downloadAndGcAssets(webdav, serverUrl, serverAssets, hiddenOnServer).let {
                     assetFailedCount += it.failed
                     assetLastError = it.lastError ?: assetLastError
                 }
@@ -1536,12 +1543,15 @@ class WebDavSyncService(
      * frisch aktualisierten Korpus (inkl. der soeben heruntergeladenen Notizen). Danach
      * Mark-and-Sweep-GC. Best-effort, wie [uploadReferencedAssets].
      *
+     * @param hiddenOnServer Der Server hält noch Notizen aus hier nur lokalen Ordnern. Ihre Bilder sind hier nicht bekannt,
+     *   deshalb bleiben dort dann auch die, die nur solche Ordner zeigen.
      * @return nicht übertragene Assets, wie [uploadReferencedAssets].
      */
     private suspend fun downloadAndGcAssets(
         webdav: WebDavClient,
         serverUrl: String,
-        serverAssets: Map<String, WebDavResource>?
+        serverAssets: Map<String, WebDavResource>?,
+        hiddenOnServer: Boolean
     ): AssetTransferCount {
         return try {
             val freshNotes = storage.loadAllNotes(forceReload = true)
@@ -1563,7 +1573,8 @@ class WebDavSyncService(
                 serverUrl,
                 freshNotes,
                 assets,
-                allowRemoteSweep = freshNotes.isNotEmpty()
+                allowRemoteSweep = freshNotes.isNotEmpty(),
+                onlyHere = { !hiddenOnServer && folderStore.isLocalOnly(it.folderName) }
             )
             count
         } catch (e: Exception) {
