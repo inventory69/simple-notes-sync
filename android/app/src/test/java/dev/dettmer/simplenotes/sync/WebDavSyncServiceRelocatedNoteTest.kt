@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -963,6 +964,55 @@ class WebDavSyncServiceRelocatedNoteTest {
         phone.dav.respondNormally(path(FOLDER))
         repeat(2) { sync(phone, tablet) }
         assertActive(FOLDER, "vom Tablet", shown = listOf(FOLDER))
+    }
+
+    /** Nur der erste GET der Datei scheitert: das Nachsehen vor dem Löschen, nicht mehr der Download kurz danach. */
+    private fun failTheCheckOnce() {
+        var gets = 0
+        phone.dav.beforeRequest = { if (it == "GET ${path(FOLDER)}" && gets++ == 1) phone.dav.respondNormally(path(FOLDER)) }
+        phone.dav.respond(path(FOLDER), 503, method = "GET")
+    }
+
+    @Test fun `an unchecked permanent deletion does not hit the edit once it was downloaded`() = runTest {
+        everywhere()
+        purgeOffline(phone)
+        edit(tablet, "vom Tablet")
+        sync(tablet)
+        failTheCheckOnce()
+
+        sync(phone)
+        repeat(2) { sync(phone, tablet) }
+
+        assertActive(FOLDER, "vom Tablet", shown = listOf(FOLDER))
+    }
+
+    @Test fun `an unchecked permanent deletion still removes a note without a new text`() = runTest {
+        everywhere()
+        purgeOffline(phone)
+        mutations(tablet).setPinned(listOf(filed.id), true)
+        sync(tablet)
+        failTheCheckOnce()
+
+        sync(phone)
+        assertNull("wieder da, obwohl gelöscht", phone.note())
+        repeat(2) { sync(phone, tablet) }
+
+        assertEquals(emptyList<String?>(), serverCopies())
+        assertNull(phone.note())
+        assertTrue("offene Aufträge", queue(phone).isEmpty())
+        // Das Anheften war jünger als die Löschung, dort landet sie deshalb im Papierkorb.
+        assertTrue(tablet.note()!!.isTrashed)
+    }
+
+    @Test fun `a note restored from the server is not deleted by an order from before`() = runTest {
+        everywhere()
+        purgeOffline(phone)
+        assertTrue(phone.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.MERGE).isSuccess)
+        assertEquals("alt", phone.note()!!.content)
+
+        repeat(2) { sync(phone, tablet) }
+
+        assertActive(FOLDER, "alt", shown = listOf(FOLDER))
     }
 
     @Test fun `a permanent deletion still wins over a change without a new text`() = runTest {

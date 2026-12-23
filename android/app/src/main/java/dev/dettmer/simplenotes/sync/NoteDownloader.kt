@@ -122,6 +122,8 @@ internal class NoteDownloader(
         includeRootFallback: Boolean = false, // 🆕 v1.2.2: Only for restore from server
         forceOverwrite: Boolean = false, // 🆕 v1.3.0: For OVERWRITE_DUPLICATES mode
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(), // 🆕 v1.3.0: Allow passing fresh tracker
+        // 🆕 v2.28.0: Hier endgültig gelöscht, der Auftrag wartet noch. Käme die Notiz zurück, träfe er sie ungeprüft.
+        awaitingDeletion: suspend () -> Set<String> = { emptySet() },
         onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> } // 🆕 v1.8.0
     ): DownloadResult {
         var downloadedCount = 0
@@ -274,6 +276,7 @@ internal class NoteDownloader(
                 val downloadTasks = mutableListOf<DownloadTask>()
                 // Stand, auf dem Änderungen an der Notiz ab jetzt aufsetzen (E-Tag + Text), in einem Write.
                 val etagUpdates = mutableMapOf<String, String>()
+                val awaiting = awaitingDeletion()
 
                 for (resource in jsonFiles) {
                     currentCoroutineContext().ensureActive() // 🆕 v1.10.0-P2: FGS cancel checkpoint
@@ -303,6 +306,12 @@ internal class NoteDownloader(
                         "   🔍 [$noteId] etag=$serverETagPreview/$cachedETagPreview " +
                             "modified=$serverModified lastSync=$lastSyncTime"
                     )
+
+                    if (noteId in awaiting && storage.loadNote(noteId) == null) {
+                        Logger.d(TAG, "   ⏭️ Skipping $noteId: its deletion is still pending")
+                        processedIds.add(noteId)
+                        continue
+                    }
 
                     // FIRST: Check deletion tracker - if locally deleted, skip unless re-created on server
                     // Liegt die Notiz hier noch, entscheidet der normale Abgleich: Bis v2.25.0 stand eine mit
@@ -451,6 +460,8 @@ internal class NoteDownloader(
                     // ════════════════════════════════════════════════════════════════
                     Logger.d(TAG, "   🔄 Processing ${downloadResults.size} download results")
 
+                    // Noch einmal: Der Nutzer kann während des Herunterladens gelöscht haben.
+                    val deletedMeanwhile = awaitingDeletion()
                     for (result in downloadResults) {
                         when (result) {
                             is DownloadTaskResult.Success -> {
@@ -494,6 +505,7 @@ internal class NoteDownloader(
                                 }
                                 if (e2eeLayout && remoteFolder != null) discoveredFolders.add(remoteFolder)
                                 val localNote = storage.loadNote(remoteNote.id)
+                                if (localNote == null && remoteNote.id in deletedMeanwhile) continue
                                 val remoteNoteFoldered = remoteNote.copy(folderName = remoteFolder)
 
                                 when {

@@ -1119,6 +1119,9 @@ class WebDavSyncService(
                         // were parsed into Notes with a fresh random UUID each sync.
                         // Legacy v1.2.0 users can still migrate via restoreFromServer().
                         includeRootFallback = false,
+                        awaitingDeletion = {
+                            PendingServerDeletions(context).getForCurrentTarget().filterNot { it.isMove }.mapTo(mutableSetOf()) { it.id }
+                        },
                         onProgress = { current, total, noteTitle ->
                             // 🆕 v1.10.0-P2: Pass actual total from ParallelDownloader for determinate progress
                             SyncStateManager.updateProgress(
@@ -1618,6 +1621,7 @@ class WebDavSyncService(
         includeRootFallback: Boolean = false,
         forceOverwrite: Boolean = false,
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(),
+        awaitingDeletion: suspend () -> Set<String> = { emptySet() },
         onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }
     ): DownloadResult = noteDownloader.downloadAll(
         webdav = webdav,
@@ -1625,6 +1629,7 @@ class WebDavSyncService(
         includeRootFallback = includeRootFallback,
         forceOverwrite = forceOverwrite,
         deletionTracker = deletionTracker,
+        awaitingDeletion = awaitingDeletion,
         onProgress = onProgress
     )
 
@@ -1764,6 +1769,8 @@ class WebDavSyncService(
             if (result.downloadedCount > 0) {
                 val deletionTracker = storage.loadDeletionTracker()
                 val allNotes = storage.loadAllNotes()
+                // 🔧 v2.28.0: wie beim Restore aus einem Backup. Ein alter Löschauftrag nähme die Notiz gleich wieder weg.
+                PendingServerDeletions(context).keepNotes(allNotes.filterNot { folderStore.isLocalOnly(it.folderName) }.map { it.id })
                 var trackingModified = false
 
                 allNotes.forEach { note ->
