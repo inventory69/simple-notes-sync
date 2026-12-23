@@ -59,6 +59,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Notes Deleted on One Device and Edited on Another** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac))
 - If you delete a note permanently on one device and edit it on another before both have synced, your edit is now kept and the note comes back with the new text
 
+**Permanently Deleted Notes Coming Back** ([4d02fb9](https://github.com/inventory69/simple-notes-sync/commit/4d02fb9))
+- If the connection drops while a permanently deleted note is removed from the server, the note no longer reappears on your device. If it was edited on another device in the meantime, that edit is kept
+- Notes you restore from the server stay, even if an older deletion was still waiting
+
+**Images in Folders Kept on This Device** ([f7d0baf](https://github.com/inventory69/simple-notes-sync/commit/f7d0baf))
+- Images in folders set to "Don't sync (this device only)" are no longer uploaded. Images that got there earlier are removed from the server once no synced note uses them
+
+**Sync Messages in Your Language** ([a370aa0](https://github.com/inventory69/simple-notes-sync/commit/a370aa0))
+- A few sync and restore messages always appeared in German. They are translated now
+
 ---
 
 ## [2.27.0] - 2026-12-17

@@ -59,6 +59,16 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Notizen auf einem Gerät gelöscht, auf dem anderen bearbeitet** ([d4d54ac](https://github.com/inventory69/simple-notes-sync/commit/d4d54ac))
 - Löschst du eine Notiz auf einem Gerät endgültig und bearbeitest sie auf einem anderen, bevor beide synchronisiert haben, bleibt deine Bearbeitung jetzt erhalten, und die Notiz kommt mit dem neuen Text zurück
 
+**Endgültig gelöschte Notizen tauchen wieder auf** ([4d02fb9](https://github.com/inventory69/simple-notes-sync/commit/4d02fb9))
+- Bricht die Verbindung ab, während eine endgültig gelöschte Notiz vom Server entfernt wird, erscheint sie nicht mehr erneut auf deinem Gerät. Wurde sie inzwischen auf einem anderen Gerät bearbeitet, bleibt diese Bearbeitung erhalten
+- Vom Server wiederhergestellte Notizen bleiben da, auch wenn noch eine ältere Löschung gewartet hat
+
+**Bilder in Ordnern, die nur auf diesem Gerät liegen** ([f7d0baf](https://github.com/inventory69/simple-notes-sync/commit/f7d0baf))
+- Bilder aus Ordnern mit der Einstellung „Nicht synchronisieren (nur dieses Gerät)“ werden nicht mehr hochgeladen. Bilder, die früher dorthin gelangt sind, werden vom Server entfernt, sobald keine synchronisierte Notiz sie mehr verwendet
+
+**Sync-Meldungen in deiner Sprache** ([a370aa0](https://github.com/inventory69/simple-notes-sync/commit/a370aa0))
+- Einige Meldungen beim Sync und beim Wiederherstellen erschienen in jeder Sprache auf Deutsch. Sie sind jetzt übersetzt
+
 ---
 
 ## [2.27.0] - 2026-12-17
