@@ -16,17 +16,22 @@ import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.WebDavSyncService.Companion.removeServerCaches
 import dev.dettmer.simplenotes.sync.parallel.DownloadTask
 import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
 import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
+import dev.dettmer.simplenotes.sync.webdav.WebDavResource
+import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.putVerified
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
+import java.io.IOException
 import java.util.Date
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -179,7 +184,7 @@ internal class E2eeSwitch(
             // Nie die Wurzel oder einen fremden Ordner (Gefahr 5).
             check(folder.isNotEmpty() && url.trimEnd('/').endsWith("/$folder$suffix"))
             currentCoroutineContext().ensureActive()
-            deleteIfPresent(url)
+            dav.deleteIfPresent(url)
         }
         Logger.i(TAG, "Removed the plaintext copy")
     }
@@ -207,6 +212,7 @@ internal class E2eeSwitch(
     suspend fun disable() {
         check(!keys.migrating)
         val marker = E2eeGate.fetchMarker(dav, markerUrl)
+        val purged = if (marker == null) forgetPurged() else emptyList()
         if (marker != null) {
             val master = checkNotNull(keys.load(server, folder)) { "No key for this folder" }
             E2eeMarker.parse(marker).verify(master)
@@ -217,52 +223,165 @@ internal class E2eeSwitch(
             }
             restorePlain(E2eeState.Unlocked(master))
             currentCoroutineContext().ensureActive()
-            dav.delete(destination)
-            deleteIfPresent(urls.encryptedAssetsUrl(server))
+            removeEncryptedNotes()
+            try {
+                dav.deleteIfPresent(urls.encryptedAssetsUrl(server))
+            } catch (e: IOException) {
+                // Ohne Notizen liest sie niemand mehr. Beim nächsten Einschalten kommt die Frage nach dem Rest.
+                Logger.w(TAG, "Encrypted images are left on the server: ${e.message}")
+            }
         }
         check(prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).commit())
         keys.clear()
+        // Erst jetzt gelten Aufträge für `<sf>/`. Der nächste Sync löscht die Dateien und ergänzt die Löschliste.
+        if (purged.isNotEmpty()) PendingServerDeletions(context).add(purged)
         Logger.i(TAG, "Encryption turned off")
     }
 
+    /**
+     * Der Marker fehlt. In `<sf>/` kann noch liegen, was verschlüsselt endgültig gelöscht wurde, und was ein anderes Gerät
+     * gelöscht hat, weiß dieses vielleicht noch nicht. Beides käme sonst zurück. Wie der Desktop.
+     *
+     * Es bleibt, was hier geändert ist, was noch verschlüsselt auf dem Server liegt und was dort danach geschrieben wurde.
+     *
+     * @return die überholten Kopien in `<sf>/`.
+     */
+    private suspend fun forgetPurged(): List<PendingDeletion> {
+        val alive = dav.listOrNull(destination).orEmpty().mapTo(mutableSetOf()) { it.name.removeSuffix(".json") }
+        val list = DeletionSyncManager.DELETIONS_FILE_NAME
+        val encrypted = keys.load(server, folder)?.let { DeletionSyncManager.readOrNull(dav, destination + list, E2eeState.Unlocked(it)) }
+        val plain = DeletionSyncManager.readOrNull(dav, urls.plainNotesUrl(server) + list, E2eeState.Plain)
+        // Ohne Marker ruht der Sync, hier Gelöschtes wartet noch als Auftrag. Was seit dem letzten Sync nach `<sf>/` kam, hat
+        // dieses Gerät beim Löschen nicht gesehen.
+        val seen = prefs.getLong(Constants.KEY_LAST_SUCCESSFUL_SYNC, 0L)
+        val waiting = PendingServerDeletions(context).getForCurrentTarget().filterNot { it.isMove }
+        val listed = listOfNotNull(encrypted, plain).flatMap { it.deletedNotes }.filter { it.id !in alive }
+        val deletions = listed.map { it.id to it.deletedAt } + waiting.map { it.id to minOf(checkNotNull(it.queuedAt), seen) }
+        val copies = MigrationSource(context, prefs, storage, dav).plainNotes().groupBy { (_, file) -> file.name.removeSuffix(".json") }
+        val purged = deletions.filter { (id, deletedAt) ->
+            val local = storage.loadNote(id)
+            val unchanged = local == null ||
+                local.syncStatus == SyncStatus.SYNCED && local.updatedAt <= deletedAt && !folders.isLocalOnly(local.folderName)
+            unchanged && copies[id].orEmpty().all { (_, file) -> file.modified?.let { it.time <= deletedAt } == true }
+        }.map { it.first }.distinct()
+        purged.forEach { storage.deleteNote(it) }
+        return purged.flatMap { id -> copies[id].orEmpty().map { (dir, _) -> PendingDeletion(id, dir) } }
+    }
+
+    /**
+     * Bricht das DELETE ab, fehlt vielleicht schon ein Teil, und jedes Gerät mit Schlüssel hielte diese Notizen für
+     * gelöscht. Deshalb noch einmal, sonst wenigstens den Marker: Ohne ihn halten alle an, und der Klartext ist
+     * vollständig. Wie der Desktop.
+     */
+    private fun removeEncryptedNotes() {
+        val first = try {
+            return dav.delete(destination)
+        } catch (e: IOException) {
+            e
+        }
+        Logger.w(TAG, "Deleting the encrypted folder failed, trying again: ${first.message}")
+        try {
+            dav.deleteIfPresent(destination)
+        } catch (e: IOException) {
+            Logger.w(TAG, "Leaving encrypted files behind, removing only the marker: ${e.message}")
+            dav.deleteIfPresent(markerUrl)
+        }
+    }
+
+    /**
+     * Alles lesbar zurückschreiben, bis es nachweislich so dort steht und sich `<sf>-e2ee/` dabei nicht mehr ändert. Was ein
+     * anderes Gerät nach dem Lesen hochlädt, ginge sonst mit dem DELETE verloren.
+     */
     private suspend fun restorePlain(state: E2eeState) {
-        val listed = dav.list(destination)
-        val markerTime = checkNotNull(listed.single { !it.isDirectory && it.name == MARKER_NAME }.modified)
+        var listed = encryptedFiles()
+        val confirmed = mutableMapOf<String, Note>()
+        var complete = false
+        repeat(MAX_ROUNDS) {
+            complete = writePlain(state, listed, confirmed)
+            // ponytail: zwischen diesem Nachsehen und dem DELETE bleiben Millisekunden, WebDAV hat dafür keine Sperre.
+            val now = encryptedFiles()
+            if (complete && now == listed) return
+            Logger.i(TAG, "Another round: readable copy complete=$complete, encrypted folder changed=${now != listed}")
+            listed = now
+        }
+        error(if (complete) "Another device keeps changing notes" else "The readable copy is still incomplete after $MAX_ROUNDS attempts")
+    }
+
+    private fun encryptedFiles() = dav.list(destination).filterNot { it.isDirectory }.toSet()
+
+    /**
+     * Eine Runde. [confirmed]: Notizen, die nachweislich schon so dort stehen, sie werden nicht noch einmal geschrieben.
+     * @return Alles in dieser Runde Geschriebene kam richtig an. Sonst bleibt auch Veraltetes noch liegen.
+     */
+    private suspend fun writePlain(state: E2eeState, listed: Set<WebDavResource>, confirmed: MutableMap<String, Note>): Boolean {
+        val markerTime = checkNotNull(listed.single { it.name == MARKER_NAME }.modified)
         val notes = readAll(state).mapValues { it.value.first }
         val folderList = dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
         val ledger = readLedger(destination + DeletionSyncManager.DELETIONS_FILE_NAME, state) ?: DeletionTracker()
         val plain = urls.plainNotesUrl(server)
         if (dav.listOrNull(plain) == null) dav.createDirectory(plain)
         // Bilder vor den Notizen, die auf sie zeigen.
-        restoreAssets(notes.values, state)
+        var complete = restoreAssets(notes.values, state)
 
         for (dir in notes.values.mapNotNull { it.folderName }.distinct()) dav.createDirectory(urls.plainFolderUrl(server, dir))
-        for (note in notes.values) {
+        // Inzwischen gelöscht: Käme sie wieder, müsste sie neu geschrieben werden.
+        confirmed.keys.retainAll(notes.keys)
+        for (note in notes.values.filter { it != confirmed[it.id] }) {
             currentCoroutineContext().ensureActive()
-            dav.put(urls.plainFolderUrl(server, note.folderName) + "${note.id}.json", note.toJson().toByteArray(), "application/json")
+            confirmed -= note.id
+            val url = urls.plainFolderUrl(server, note.folderName) + "${note.id}.json"
+            if (dav.putVerified(url, note.toJson().toByteArray(), "application/json")) confirmed[note.id] = note else complete = false
         }
         if (folderList != null) {
-            dav.put(plain + FolderSyncManager.FOLDERS_FILE_NAME, Gson().toJson(folderList).toByteArray(), "application/json")
+            val json = Gson().toJson(folderList).toByteArray()
+            complete = dav.putVerified(plain + FolderSyncManager.FOLDERS_FILE_NAME, json, "application/json") && complete
         }
         val plainLedgerUrl = plain + DeletionSyncManager.DELETIONS_FILE_NAME
-        val merged = DeletionSyncManager.merge(readLedger(plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker(), ledger.deletedNotes)
-        dav.put(plainLedgerUrl, merged.toJson().toByteArray(), "application/json")
-        removeStalePlain(notes, markerTime)
+        // Halb geschrieben von einem abgebrochenen Versuch? Die Einträge stehen auch in der verschlüsselten Liste.
+        val before = DeletionSyncManager.readOrNull(dav, plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker()
+        val merged = DeletionSyncManager.merge(before, ledger.deletedNotes)
+        complete = dav.putVerified(plainLedgerUrl, merged.toJson().toByteArray(), "application/json") && complete
+        if (complete) removeStalePlain(notes, markerTime)
+        return complete
     }
 
-    private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState) {
+    /** @return Alle geschriebenen Bilder kamen richtig an. */
+    private suspend fun restoreAssets(notes: Collection<Note>, state: E2eeState): Boolean {
         val assets = urls.plainAssetsUrl(server)
         if (dav.listOrNull(assets) == null) dav.createDirectory(assets)
-        val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
-        for (name in AssetReferences.extractAllReferenced(notes.toList()) - present) {
+        val present = sizes(assets)
+        val sealed = sizes(urls.encryptedAssetsUrl(server))
+        // Der Name allein genügt nicht: Ein abgebrochener PUT kann eine halbe Datei hinterlassen.
+        val complete = present.filter { (name, size) -> size + E2eeCrypto.MIN_SEALED_BYTES == sealed[name] }.keys
+        var allArrived = true
+        for (name in AssetReferences.extractAllReferenced(notes.toList()) - complete) {
             currentCoroutineContext().ensureActive()
-            val local = AssetStore(context).getAssetFile(name)
-            val bytes = if (local.isFile) {
-                local.readBytes()
-            } else {
-                state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
+            val bytes = assetBytes(name, state) ?: continue
+            if (!dav.putVerified(assets + name, bytes, "application/octet-stream")) {
+                allArrived = false
+                // Bei richtiger Größe gälte das falsche Bild in der nächsten Runde als vollständig.
+                dav.deleteIfPresent(assets + name)
             }
-            dav.put(assets + name, bytes, "application/octet-stream")
+        }
+        return allArrived
+    }
+
+    private fun sizes(url: String): Map<String, Long> =
+        dav.listOrNull(url).orEmpty().filterNot { it.isDirectory }.associate { it.name to it.contentLength }
+
+    /** `null`: hier nicht da und auf dem Server weg oder beschädigt. Verschlüsselt käme das Bild auch nicht wieder. */
+    private fun assetBytes(name: String, state: E2eeState): ByteArray? {
+        val local = AssetStore(context).getAssetFile(name)
+        if (local.isFile) return local.readBytes()
+        return try {
+            state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
+        } catch (e: E2eeException) {
+            Logger.w(TAG, "Image $name is damaged, continuing without it: ${e.message}")
+            null
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+            Logger.w(TAG, "Image $name is gone, continuing without it")
+            null
         }
     }
 
@@ -270,17 +389,25 @@ internal class E2eeSwitch(
         // Kopien an alten Plätzen und Notizen von vor der Verschlüsselung, die es nicht mehr gibt. Was ein alter Client erst
         // danach in den Klartextordner schrieb, bleibt und kommt als Notiz zurück.
         val emptied = mutableSetOf<String>()
-        for ((dir, file) in MigrationSource(context, prefs, storage, dav).plainNotes()) {
+        val plain = MigrationSource(context, prefs, storage, dav).plainNotes()
+        val places = plain.mapTo(mutableSetOf()) { (dir, file) -> dir to file.name }
+        for ((dir, file) in plain) {
             val current = notes[file.name.removeSuffix(".json")]
-            val stale = if (current != null) current.folderName != dir else file.modified?.let { it <= markerTime } == true
+            val stale = if (current != null) {
+                // Nur wenn auch der richtige Platz im Listing steht. Wo „Work“ und „work“ derselbe Ordner sind, wäre es sonst
+                // die gerade geschriebene Datei.
+                current.folderName != dir && current.folderName to file.name in places
+            } else {
+                file.modified?.let { it <= markerTime } == true
+            }
             if (!stale) continue
-            deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
+            dav.deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
             if (dir != null) emptied += dir
         }
         // Ein leerer alter Ordner käme sonst beim nächsten Sync als Ordner zurück.
         for (dir in emptied - notes.values.mapNotNull { it.folderName }.toSet()) {
             val url = urls.plainFolderUrl(server, dir)
-            if (WebDavSyncService.isDeletableEmptyDir(url, dav.listOrNull(url))) deleteIfPresent(url)
+            if (WebDavSyncService.isDeletableEmptyDir(url, dav.listOrNull(url))) dav.deleteIfPresent(url)
         }
     }
 
@@ -307,15 +434,10 @@ internal class E2eeSwitch(
     private fun readLedger(url: String, state: E2eeState): DeletionTracker? =
         dav.readMetadata(url, state, E2eeCrypto.DELETIONS)?.let(DeletionSyncManager::parseLedger)
 
-    private fun deleteIfPresent(url: String) {
-        try {
-            dav.delete(url)
-        } catch (e: WebDavException) {
-            if (!e.isWebDavNotFound()) throw e
-        }
-    }
-
     private companion object {
         const val MARKER_NAME = "e2ee.json"
+
+        /** Wie oft das Ausschalten neu schreibt, wenn etwas falsch ankommt oder ein anderes Gerät weiter Notizen ändert. */
+        const val MAX_ROUNDS = 3
     }
 }

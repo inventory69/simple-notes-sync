@@ -20,6 +20,7 @@ object AssetGc {
      * @param allowRemoteSweep Analog `ALL_DELETED_GUARD_THRESHOLD`: der Aufrufer setzt dies auf
      *   `false`, wenn die Notizliste leer ist oder die Download-Phase fehlgeschlagen ist — sonst
      *   würde ein kaputter Sync-Zyklus serverseitige Assets aller Geräte fälschlich löschen.
+     * @param neededOnServer 🆕 v2.28.0: Teil von [referenced], ohne Bilder, die nur Notizen aus nur lokalen Ordnern zeigen.
      */
     fun computeTargets(
         referenced: Set<String>,
@@ -27,7 +28,8 @@ object AssetGc {
         serverMtimes: Map<String, Long?>,
         now: Long,
         allowRemoteSweep: Boolean,
-        graceMs: Long = GRACE_PERIOD_MS
+        graceMs: Long = GRACE_PERIOD_MS,
+        neededOnServer: Set<String> = referenced
     ): Targets {
         val localToDelete = localMtimes
             .filterKeys { it !in referenced }
@@ -41,7 +43,7 @@ object AssetGc {
             emptySet()
         } else {
             serverMtimes
-                .filterKeys { it !in referenced }
+                .filterKeys { it !in neededOnServer }
                 .filter { (_, mtime) -> mtime != null && now - mtime > graceMs }
                 .keys
         }

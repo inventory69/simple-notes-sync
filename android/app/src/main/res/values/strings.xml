@@ -407,16 +407,19 @@
     <string name="e2ee_enabled_done">Encryption is on</string>
     <string name="e2ee_action_failed">That didn\'t work. Details are in the log.</string>
     <string name="e2ee_aborted">Encryption cancelled. Your notes are unchanged.</string>
+    <string name="e2ee_aborted_elsewhere">Encryption cancelled. The previous server or sync folder may still hold an unfinished folder ending in -e2ee. Delete it there if you want to use that sync folder again.</string>
     <string name="e2ee_stop_network">The server can\'t be reached. Encryption continues with the next sync.</string>
     <string name="e2ee_stop_conflict">Some notes were changed on two devices. Cancel encryption, resolve the conflicts, then try again.</string>
     <string name="e2ee_stop_target">The server or the sync folder changed. Switch back to continue, or cancel.</string>
     <string name="e2ee_stop_marker">Another device already encrypted this folder. Enter its passphrase to join.</string>
+    <string name="e2ee_stop_marker_gone">The encryption file e2ee.json is missing on the server. Cancel encryption to sync without it. Your readable notes are still on the server.</string>
     <string name="e2ee_stop_ownership">The encrypted folder on the server holds files this device didn\'t write. Nothing was changed.</string>
     <string name="e2ee_stop_leftover">The old encrypted notes couldn\'t be deleted from the server. Try again later.</string>
     <string name="e2ee_leftover_title">Replace old encrypted notes?</string>
     <string name="e2ee_leftover_text">The server still holds encrypted notes from an earlier setup of this sync folder. Their encryption file e2ee.json is missing, so only the old key can open them. To turn on encryption, they are deleted from the server. The notes on this device stay as they are.</string>
     <string name="e2ee_leftover_replace">Delete and turn on</string>
     <string name="e2ee_stop_source">Some files on the server can\'t be read. Nothing was changed. Check the activity log.</string>
+    <string name="e2ee_stop_image">An image is missing on this device and on the server. Affected notes: %1$s. Remove the image there or add it again, then try again.</string>
     <string name="e2ee_stop_storage">Progress couldn\'t be saved on this device. Nothing more was changed.</string>
     <string name="e2ee_stop_paused">Encryption is paused and continues with the next sync.</string>
     <string name="sync_status_paused">Sync paused</string>
@@ -959,6 +962,7 @@
     <string name="backup_progress_failed">Backup failed</string>
     <string name="restore_progress_failed">Restore failed</string>
     <string name="restore_server_progress_failed">Download failed</string>
+    <string name="restore_server_no_notes">No notes found on the server</string>
     <string name="about_privacy_title">Privacy</string>
     <string name="about_privacy_text">This app collects no data. All notes are stored only locally on your device and on your own WebDAV server. No telemetry, no ads.</string>
     <!-- ============================= -->

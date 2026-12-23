@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.sync.MigrationPhase
+import dev.dettmer.simplenotes.sync.MigrationStop
 import dev.dettmer.simplenotes.ui.settings.E2eeDialog
 import dev.dettmer.simplenotes.ui.settings.E2eeSettings
 import dev.dettmer.simplenotes.ui.settings.E2eeSettings.Status
@@ -110,7 +111,7 @@ fun EncryptionSection(viewModel: SettingsViewModel) {
         SettingsGroup(
             title = null,
             rows = rows.map { row -> { pos -> row(pos, !busy) } },
-            footer = footer(status)?.let { stringResource(it) }
+            footer = footer(status)
         )
     }
 }
@@ -127,10 +128,12 @@ private fun statusText(status: Status): Int = when (status) {
     is Status.Migrating -> R.string.e2ee_status_migrating
 }
 
-private fun footer(status: Status): Int? = when (status) {
-    Status.Off -> R.string.e2ee_turn_on_warning
-    Status.MarkerGone -> R.string.e2ee_marker_gone_hint
-    is Status.Migrating -> E2eeSettings.stopMessage(status.stop)
+@Composable
+private fun footer(status: Status): String? = when (status) {
+    Status.Off -> stringResource(R.string.e2ee_turn_on_warning)
+    Status.MarkerGone -> stringResource(R.string.e2ee_marker_gone_hint)
+    is Status.Migrating ->
+        stringResource(E2eeSettings.stopMessage(status.stop), E2eeSettings.titles(status.notes, stringResource(R.string.untitled)))
     else -> null
 }
 
@@ -166,8 +169,10 @@ private fun actions(status: Status, e2ee: E2eeSettings, open: (E2eeDialog) -> Un
     Status.MarkerGone -> listOf(action(Icons.Filled.LockOpen, R.string.e2ee_marker_gone_yes, danger = true) { open(E2eeDialog.TurnOff) })
     is Status.Migrating -> listOfNotNull(
         action(Icons.Filled.PlayArrow, R.string.e2ee_continue) { e2ee.resume() },
-        // Nach dem Layoutwechsel gibt es kein Zurück mehr, nur noch Fertigstellen.
-        if (status.phase == null || status.phase <= MigrationPhase.SOURCE) {
+        // Nach dem Layoutwechsel gibt es kein Zurück mehr, nur noch Fertigstellen. Außer das geht nicht mehr.
+        if (status.phase == null || status.phase <= MigrationPhase.SOURCE ||
+            status.stop == MigrationStop.TARGET || status.stop == MigrationStop.MARKER_GONE
+        ) {
             action(Icons.Filled.Stop, R.string.e2ee_cancel_migration, danger = true) { e2ee.abort() }
         } else {
             null

@@ -467,7 +467,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
                 NotificationHelper.showSyncError(
                     applicationContext,
-                    result.errorMessage ?: "Unbekannter Fehler"
+                    result.errorMessage ?: applicationContext.getString(R.string.sync_error_unknown)
                 )
 
                 // Notify UI auch bei Fehler

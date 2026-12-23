@@ -169,6 +169,9 @@ internal class FakeWebDav : Dispatcher() {
     /** Wie Apache mit `DavDepthInfinity off`. */
     @Volatile var refuseDepthInfinity = false
 
+    /** `Work` und `work` sind derselbe Ordner, es gilt die zuerst angelegte Schreibweise. Wie unter Windows und macOS. */
+    @Volatile var ignoreCase = false
+
     /** Schreibweise der `href` im PROPFIND, etwa absolut oder mit doppelten Schrägstrichen wie bei manchen Servern. */
     @Volatile var hrefOf: (String) -> String = { it }
 
@@ -223,7 +226,7 @@ internal class FakeWebDav : Dispatcher() {
 
     @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
         val method = request.method.orEmpty()
-        val path = request.requestUrl?.encodedPath ?: "/"
+        val path = stored(request.requestUrl?.encodedPath ?: "/")
         requests += "$method $path"
         beforeRequest?.invoke("$method $path")
         forcedResponse(path, method)?.let { return it }
@@ -233,6 +236,12 @@ internal class FakeWebDav : Dispatcher() {
                 response.setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
             }
         }
+    }
+
+    private fun stored(path: String): String {
+        if (!ignoreCase || path in files || path in dirs) return path
+        val known = (files.keys + dirs).firstOrNull { it.equals(path, ignoreCase = true) }
+        return known ?: (stored(parentOf(path)) + path.removePrefix(parentOf(path)))
     }
 
     private fun response(request: RecordedRequest, method: String, path: String): MockResponse =

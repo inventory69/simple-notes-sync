@@ -24,6 +24,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.comparablePath
+import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
@@ -51,13 +52,33 @@ private const val MAX_ROUNDS = 3
 
 internal enum class MigrationPhase { PREPARED, CLAIMED, SOURCE, SWITCHING, COPY, VERIFY, PUBLISH, DONE }
 
-/** [LEFTOVER]: `<sf>-e2ee/` oder `<sf>-e2ee-assets/` ohne Marker, Rest einer früheren Verschlüsselung. Ersetzen nur nach Rückfrage. */
-internal enum class MigrationStop { PAUSED, ABORTED, TARGET, MARKER, OWNERSHIP, LEFTOVER, STORAGE, CONFLICT, SOURCE, NETWORK, FINISHED }
+/**
+ * [LEFTOVER]: `<sf>-e2ee/` oder `<sf>-e2ee-assets/` ohne Marker, Rest einer früheren Verschlüsselung. Ersetzen nur nach Rückfrage.
+ * [MARKER]: Der Marker eines anderen Geräts. [MARKER_GONE]: Der eigene ist weg. [IMAGE]: Ein Bild fehlt hier und auf dem Server.
+ * [ABORTED_ELSEWHERE]: Verworfen, das alte Ziel blieb unangetastet.
+ */
+internal enum class MigrationStop {
+    PAUSED,
+    ABORTED,
+    ABORTED_ELSEWHERE,
+    TARGET,
+    MARKER,
+    MARKER_GONE,
+    OWNERSHIP,
+    LEFTOVER,
+    STORAGE,
+    CONFLICT,
+    SOURCE,
+    IMAGE,
+    NETWORK,
+    FINISHED
+}
 
-internal data class MigrationStatus(val phase: MigrationPhase?, val reason: MigrationStop)
+/** [notes]: Titel der Notizen, deren Bild fehlt ([MigrationStop.IMAGE]). */
+internal data class MigrationStatus(val phase: MigrationPhase?, val reason: MigrationStop, val notes: List<String> = emptyList())
 
 /** Läuft ausschließlich unter WebDavSyncService.syncMutex. Kein normaler Sync vor dem Abschluss. */
-@Suppress("TooManyFunctions") // Eine Phase je Funktion, die Reihenfolge liest sich besser in einer Klasse.
+@Suppress("TooManyFunctions", "LargeClass") // Eine Phase je Funktion, die Reihenfolge liest sich besser in einer Klasse.
 internal class E2eeMigration(
     private val context: Context,
     private val prefs: SharedPreferences,
@@ -84,13 +105,12 @@ internal class E2eeMigration(
     }
 
     /**
-     * Nur vor SWITCHING, danach liegen schon verschlüsselte Daten auf dem Server. Räumt ausschließlich nachweislich
+     * Vor SWITCHING, danach liegen schon verschlüsselte Daten auf dem Server. Räumt ausschließlich nachweislich
      * eigene Serverreste, erst danach Auftrag und Schlüssel lokal. Jeder Schritt ist wiederholbar.
+     *
+     * Ist der eigene Marker weg oder ein anderes Ziel eingestellt, geht es immer und nur lokal ([discard]).
      */
-    suspend fun abort(): MigrationStatus = guarded {
-        cancel()
-        MigrationStatus(null, MigrationStop.ABORTED)
-    }
+    suspend fun abort(): MigrationStatus = guarded { MigrationStatus(null, cancel()) }
 
     private suspend fun guarded(block: suspend () -> MigrationStatus): MigrationStatus = coroutineScope {
         // Die WebDAV-Aufrufe blockieren. Auch beim Abbruch unter dem Mutex laufende Calls beenden.
@@ -109,6 +129,8 @@ internal class E2eeMigration(
             stopped(e, reason)
         } catch (e: IOException) {
             stopped(e, MigrationStop.NETWORK)
+        } catch (e: MissingImageException) {
+            stopped(e, MigrationStop.IMAGE).copy(notes = e.notes)
         } catch (e: Exception) {
             stopped(e, reason)
         } finally {
@@ -152,7 +174,7 @@ internal class E2eeMigration(
         val current = MigrationPhase.valueOf(job["phase"].asString)
         phase = current
         reason = MigrationStop.TARGET
-        check(job["server"].asString == server.trimEnd('/') && job["folder"].asString == folder && job["user"].asString == user)
+        check(isTargetOf(job, user))
         reason = MigrationStop.STORAGE
         check(current != MigrationPhase.DONE && !SyncTarget.hasChanged(context, prefs))
         check(current < MigrationPhase.SWITCHING || job[SNAPSHOT]?.isJsonObject == true)
@@ -163,41 +185,94 @@ internal class E2eeMigration(
         }
     }
 
-    private suspend fun cancel() {
+    private fun isTargetOf(job: JsonObject, user: String?) =
+        job["server"].asString == server.trimEnd('/') && job["folder"].asString == folder && job["user"].asString == user
+
+    /** Ein abgebrochener PUT kann nur den Anfang hinterlassen, etwa bei hacdias v6. */
+    private fun JsonObject.owns(remote: String) = this["marker"].asString.startsWith(remote)
+
+    /** Der Marker eines anderen Geräts. Eine Fehlerseite mit Status 200 ist keiner. */
+    private fun JsonObject.isForeign(remote: String?) =
+        remote != null && !owns(remote) && E2eeGate.classify(HTTP_OK, remote) == E2eeGate.Probe.ACTIVE
+
+    private suspend fun cancel(): MigrationStop {
         val job = loadJob()
-        bind(job, checkNotNull(CredentialStore.getUsername(context)))
-        check(checkNotNull(phase) <= MigrationPhase.SOURCE)
+        val user = checkNotNull(CredentialStore.getUsername(context))
+        val current = MigrationPhase.valueOf(job["phase"].asString)
+        phase = current
         // In PREPARED ist kein Besitz belegt. Ein vorhandener Zielordner kann einem anderen Gerät gehören.
-        if (phase != MigrationPhase.PREPARED) {
-            reason = MigrationStop.MARKER
-            val remote = readMarker()
-            check(remote == null || remote == job["marker"].asString)
-            reason = MigrationStop.OWNERSHIP
-            check(dav.listOrNull(assets) == null)
-            val entries = dav.listOrNull(destination)?.filterNot { it.isSelf(destination) }
-            val own = listOfNotNull(remote?.let { comparablePath(URI(markerUrl).path) })
-            check(entries == null || entries.map { comparablePath(it.path) } == own)
-            // Bestätigte Löschungen dorthin, wo der normale Sync sie veröffentlicht hätte, solange der Marker noch sperrt.
-            val confirmed = job["confirmed"]?.let(DeletionSyncManager::parseLedger)?.deletedNotes.orEmpty()
-            if (confirmed.isNotEmpty()) {
-                reason = MigrationStop.SOURCE
-                val ledger = DeletionSyncManager(urls)
-                check(ledger.appendAllAndUpload(dav, ledger.deletionsFileUrl(server), confirmed).confirmed)
-            }
-            reason = MigrationStop.OWNERSHIP
-            // Nur eigene Dateien darin: Ordner samt Marker in einem Request.
-            if (entries != null) deleteIfPresent(destination)
+        if (current == MigrationPhase.PREPARED || !isTargetOf(job, user)) {
+            discard(job)
+            return if (current == MigrationPhase.PREPARED) MigrationStop.ABORTED else MigrationStop.ABORTED_ELSEWHERE
         }
+        reason = MigrationStop.MARKER
+        val remote = readMarker()
+        when {
+            job.isForeign(remote) -> Unit
+            remote == null && current > MigrationPhase.SOURCE -> if (!publishConfirmed(job)) {
+                Logger.w(TAG, "Deletions confirmed during the migration were not published")
+            }
+            else -> {
+                bind(job, user)
+                check(current <= MigrationPhase.SOURCE)
+                reason = MigrationStop.MARKER
+                check(remote == null || job.owns(remote))
+                removeOwnTraces(job, remote)
+            }
+        }
+        discard(job)
+        return MigrationStop.ABORTED
+    }
+
+    private suspend fun removeOwnTraces(job: JsonObject, remote: String?) {
+        reason = MigrationStop.OWNERSHIP
+        check(dav.listOrNull(assets) == null)
+        val entries = dav.listOrNull(destination)?.filterNot { it.isSelf(destination) }
+        val own = listOfNotNull(remote?.let { comparablePath(URI(markerUrl).path) })
+        check(entries == null || entries.map { comparablePath(it.path) } == own)
+        reason = MigrationStop.SOURCE
+        check(publishConfirmed(job))
+        reason = MigrationStop.OWNERSHIP
+        // Nur eigene Dateien darin: Ordner samt Marker in einem Request.
+        if (entries != null) dav.deleteIfPresent(destination)
+    }
+
+    /** Bestätigte Löschungen dorthin, wo der normale Sync sie veröffentlicht hätte, solange der Marker noch sperrt. */
+    private suspend fun publishConfirmed(job: JsonObject): Boolean {
+        val confirmed = confirmed(job).deletedNotes
+        if (confirmed.isEmpty()) return true
+        val url = urls.plainNotesUrl(server) + DeletionSyncManager.DELETIONS_FILE_NAME
+        return DeletionSyncManager(urls).appendAllAndUpload(dav, url, confirmed).confirmed
+    }
+
+    /**
+     * Nur lokal: Auftrag und Schlüssel weg, zurück zum Klartext, der auf dem Server nie weg war. Nach SWITCHING sind alle
+     * Notizen PENDING und ohne ETag. Ohne Vergleich überschriebe der nächste Sync, was andere Geräte seitdem im Klartext
+     * geändert haben, deshalb gilt wieder der Stand vom letzten Abgleich.
+     * ponytail: Was nur dort geändert wurde, wird so zum Konflikt, denn PENDING sagt nicht mehr, ob hier jemand
+     * bearbeitet hat. Sonst müsste SWITCHING sich je Notiz den alten Status merken.
+     */
+    private suspend fun discard(job: JsonObject) {
         reason = MigrationStop.STORAGE
+        if (checkNotNull(phase) >= MigrationPhase.SWITCHING) {
+            val cache = ETagCache(prefs)
+            val versions = job[SNAPSHOT].asJsonObject.entrySet()
+                .associate { (path, version) -> path.substringAfterLast('/').removeSuffix(".json") to version.asString }
+            val open = storage.loadAllNotes(forceReload = true)
+                .filter { it.syncStatus == SyncStatus.PENDING && cache.getJsonETag(it.id) == null && it.id in versions }
+            cache.batchUpdate(open.associate { ETagCache.jsonETagKey(it.id) to versions.getValue(it.id) })
+            check(prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).commit())
+        }
         keys.discardMigration()
     }
 
-    private fun deleteIfPresent(url: String) {
-        try {
-            dav.delete(url)
-        } catch (e: WebDavException) {
-            if (!e.isWebDavNotFound()) throw e
-        }
+    /** Hat ein anderes Gerät den Ordner übernommen, ist der Auftrag hinfällig. Danach fragt die App nach dessen Passphrase. */
+    private suspend fun yieldTo(remote: String?, job: JsonObject) {
+        if (!job.isForeign(remote)) return
+        discard(job)
+        phase = null
+        reason = MigrationStop.MARKER
+        error("Another device encrypted this folder")
     }
 
     private suspend fun prepare(user: String, passphrase: String, recovery: String, replaceLeftover: Boolean): JsonObject {
@@ -233,8 +308,31 @@ internal class E2eeMigration(
         // erzwingt einen echten Schreibvorgang, bevor dieser Prozess wieder aufs Netz darf.
         if (resuming) keys.checkpoint(job.toString())
         reason = MigrationStop.MARKER
+        val found = readMarker()
+        yieldTo(found, job)
+        val remote = claim(job, found, resuming)
+        yieldTo(remote, job)
+        reason = if (remote == null) MigrationStop.MARKER_GONE else MigrationStop.MARKER
+        check(remote == marker)
+        E2eeMarker.parse(remote).verify(master)
+        if (phase == MigrationPhase.CLAIMED) advance(job, MigrationPhase.SOURCE)
+        if (phase == MigrationPhase.SOURCE) finishSource(job)
+        if (phase == MigrationPhase.SWITCHING) switchLayout(job)
+        val state = E2eeState.Unlocked(master)
+        if (phase == MigrationPhase.COPY || phase == MigrationPhase.VERIFY) transfer(job, state)
+        if (phase == MigrationPhase.PUBLISH) publish(job, state)
+    }
+
+    /** Zielordner anlegen und den Marker schreiben, soweit das noch aussteht. @return Marker, wie er danach auf dem Server liegt. */
+    private suspend fun claim(job: JsonObject, found: String?, resuming: Boolean): String? {
         val initial = phase
-        var remote = readMarker()
+        val marker = job["marker"].asString
+        var remote = found
+        if (phase == MigrationPhase.CLAIMED && remote != null && remote != marker && job.owns(remote)) {
+            reason = MigrationStop.NETWORK
+            dropBroken(markerUrl)
+            remote = null
+        }
         if (phase == MigrationPhase.PREPARED) {
             check(remote == null)
             checkFree()
@@ -254,19 +352,13 @@ internal class E2eeMigration(
             reason = MigrationStop.MARKER
             check(readMarker() == null)
             currentCoroutineContext().ensureActive()
+            // Nach einem abgerissenen PUT sperrt Nextcloud die Datei etwa zwei Minuten (423).
+            reason = MigrationStop.NETWORK
             dav.put(markerUrl, marker.toByteArray(), "application/json", createOnly = true)
             currentCoroutineContext().ensureActive()
             remote = readMarker()
         }
-        reason = MigrationStop.MARKER
-        check(remote == marker)
-        E2eeMarker.parse(remote).verify(master)
-        if (phase == MigrationPhase.CLAIMED) advance(job, MigrationPhase.SOURCE)
-        if (phase == MigrationPhase.SOURCE) finishSource(job)
-        if (phase == MigrationPhase.SWITCHING) switchLayout(job)
-        val state = E2eeState.Unlocked(master)
-        if (phase == MigrationPhase.COPY || phase == MigrationPhase.VERIFY) transfer(job, state)
-        if (phase == MigrationPhase.PUBLISH) publish(job, state)
+        return remote
     }
 
     /** Letzter Abgleich mit `<sf>/`: erst merken, was dort liegt, dann herunterladen wie der normale Sync. */
@@ -344,7 +436,15 @@ internal class E2eeMigration(
         val hidden = source.hiddenCopies(notes.mapTo(mutableSetOf()) { it.id })
         val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
         parallel((AssetReferences.extractAllReferenced(notes + hidden) - present).toList()) { name ->
-            dav.put(urls.getAssetUrl(server, name), state.seal(E2eeCrypto.assetContext(name), assetBytes(name)), "application/octet-stream")
+            val bytes = assetBytes(name)
+            if (bytes == null) {
+                val affected = notes.filter { name in AssetReferences.extractAssetNames(it.content) }
+                if (affected.isNotEmpty()) throw MissingImageException(affected.map { it.title })
+                // Nur in einer ausgeblendeten Serverkopie. Die lässt sich hier nicht bearbeiten, der Halt ließe sich nie beheben.
+                Logger.w(TAG, "An image of a note kept only on the server is missing everywhere")
+                return@parallel
+            }
+            dav.put(urls.getAssetUrl(server, name), state.seal(E2eeCrypto.assetContext(name), bytes), "application/octet-stream")
         }
         val cache = ETagCache(prefs)
         val due = notes.filter {
@@ -358,11 +458,16 @@ internal class E2eeMigration(
         dav.put(destination + FolderSyncManager.FOLDERS_FILE_NAME, state.seal(E2eeCrypto.FOLDERS, folderList), "application/json")
     }
 
-    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. Fehlt es auch dort, bleibt der Auftrag offen. */
-    private fun assetBytes(name: String): ByteArray {
+    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. `null`: Es fehlt auch dort. */
+    private fun assetBytes(name: String): ByteArray? {
         val local = AssetStore(context).getAssetFile(name)
         if (local.isFile) return local.readBytes()
-        return dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
+        return try {
+            dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+            null
+        }
     }
 
     private suspend fun <T> parallel(items: List<T>, action: (T) -> Unit) = coroutineScope {
@@ -406,9 +511,15 @@ internal class E2eeMigration(
             }
         }
         ETagCache(prefs).batchUpdate(updates)
-        if (!verifyAssets(AssetReferences.extractAllReferenced(notes + hidden), state)) complete = false
+        val assetsComplete = verifyAssets(AssetReferences.extractAllReferenced(notes), AssetReferences.extractAllReferenced(hidden), state)
+        if (!assetsComplete) complete = false
         reason = MigrationStop.OWNERSHIP
-        val written = dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
+        val written = try {
+            dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
+        } catch (e: E2eeException) {
+            Logger.w(TAG, "folders.json is unreadable, it is uploaded again: ${e.message}")
+            null
+        }
         reason = MigrationStop.SOURCE
         if (written?.toSet() != source.metadata(confirmed(job)).folders.toSet()) complete = false
         if (source.adoptLate(job[SNAPSHOT].asJsonObject)) complete = false
@@ -439,12 +550,15 @@ internal class E2eeMigration(
         return notes
     }
 
-    /** Jedes benötigte Bild entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. */
-    private suspend fun verifyAssets(needed: Set<String>, state: E2eeState): Boolean {
+    /**
+     * Jedes benötigte Bild entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. Eins aus [hidden], den
+     * ausgeblendeten Serverkopien, darf fehlen, wenn es das auch im Klartext tut.
+     */
+    private suspend fun verifyAssets(shown: Set<String>, hidden: Set<String>, state: E2eeState): Boolean {
         reason = MigrationStop.NETWORK
         val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
         val store = AssetStore(context)
-        for (name in needed.intersect(present)) {
+        for (name in (shown + hidden).intersect(present)) {
             currentCoroutineContext().ensureActive()
             val url = urls.getAssetUrl(server, name)
             val bytes = try {
@@ -459,27 +573,34 @@ internal class E2eeMigration(
             check(!local.isFile || local.readBytes().contentEquals(bytes))
             reason = MigrationStop.NETWORK
         }
-        return present.containsAll(needed)
+        return present.containsAll(shown) && (hidden - present).all { assetBytes(it) == null }
     }
 
     private fun dropBroken(url: String) {
         Logger.w(TAG, "Removing an unreadable file from the target, it is uploaded again")
-        deleteIfPresent(url)
+        dav.deleteIfPresent(url)
     }
 
     /**
      * `deletions.json` als letzte Datei. Erst eine gültige Liste lässt weitere Geräte beitreten (4C). Ein zweites Gerät
      * darf sie danach erweitern. Dann wird nicht überschrieben, es zählt nur, dass die eigenen Einträge drinstehen.
+     * Eine unlesbare ist nur halb angekommen, mit ihr konnte niemand beitreten.
      */
     private suspend fun publish(job: JsonObject, state: E2eeState) {
         val text = job[LEDGER].asString
         val url = destination + DeletionSyncManager.DELETIONS_FILE_NAME
         reason = MigrationStop.NETWORK
-        if (readLedger(url, state) == null) {
+        val broken = try {
+            if (readLedger(url, state) == null) false else null
+        } catch (_: E2eeException) {
+            true
+        }
+        if (broken != null) {
             reason = MigrationStop.MARKER
             check(readMarker() == job["marker"].asString)
             reason = MigrationStop.NETWORK
             currentCoroutineContext().ensureActive()
+            if (broken) dropBroken(url)
             dav.put(url, state.seal(E2eeCrypto.DELETIONS, text.toByteArray()), "application/json", createOnly = true)
         }
         reason = MigrationStop.OWNERSHIP
@@ -520,14 +641,18 @@ internal class E2eeMigration(
             text
         }
     } catch (e: WebDavException) {
-        if (!e.isWebDavNotFound()) throw e
+        // Gesperrt oder überlastet ist kein fremder Marker.
+        if (!e.isWebDavNotFound()) {
+            reason = MigrationStop.NETWORK
+            throw e
+        }
         null
     }
 
     private suspend fun checkFree(stop: MigrationStop = MigrationStop.OWNERSHIP, replace: Boolean = false) {
         currentCoroutineContext().ensureActive()
         reason = stop
-        if (replace) listOf(assets, destination).forEach(::deleteIfPresent)
+        if (replace) listOf(assets, destination).forEach(dav::deleteIfPresent)
         check(dav.listOrNull(destination) == null && dav.listOrNull(assets) == null)
     }
 
@@ -540,5 +665,6 @@ internal class E2eeMigration(
 
     private companion object {
         const val MARKER_NAME = "e2ee.json"
+        const val HTTP_OK = 200
     }
 }

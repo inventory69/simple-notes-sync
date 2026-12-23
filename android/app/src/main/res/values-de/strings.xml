@@ -405,16 +405,19 @@
     <string name="e2ee_enabled_done">Verschlüsselung ist an</string>
     <string name="e2ee_action_failed">Das hat nicht geklappt. Details stehen im Log.</string>
     <string name="e2ee_aborted">Verschlüsselung abgebrochen. Deine Notizen sind unverändert.</string>
+    <string name="e2ee_aborted_elsewhere">Verschlüsselung abgebrochen. Auf dem vorherigen Server oder beim vorherigen Sync-Ordner kann noch ein unfertiger Ordner mit der Endung -e2ee liegen. Lösche ihn dort, wenn du diesen Sync-Ordner wieder nutzen willst.</string>
     <string name="e2ee_stop_network">Der Server ist nicht erreichbar. Die Verschlüsselung läuft beim nächsten Sync weiter.</string>
     <string name="e2ee_stop_conflict">Einige Notizen wurden auf zwei Geräten geändert. Brich die Verschlüsselung ab, löse die Konflikte und versuche es dann noch einmal.</string>
     <string name="e2ee_stop_target">Server oder Sync-Ordner wurden geändert. Stell sie zurück, um fortzufahren, oder brich ab.</string>
     <string name="e2ee_stop_marker">Ein anderes Gerät hat diesen Ordner schon verschlüsselt. Gib dessen Passphrase ein, um beizutreten.</string>
+    <string name="e2ee_stop_marker_gone">Die Verschlüsselungsdatei e2ee.json fehlt auf dem Server. Brich die Verschlüsselung ab, um ohne sie zu synchronisieren. Deine lesbaren Notizen liegen weiter auf dem Server.</string>
     <string name="e2ee_stop_ownership">Im verschlüsselten Ordner auf dem Server liegen Dateien, die nicht von diesem Gerät stammen. Es wurde nichts verändert.</string>
     <string name="e2ee_stop_leftover">Die alten verschlüsselten Notizen ließen sich nicht vom Server löschen. Versuche es später noch einmal.</string>
     <string name="e2ee_leftover_title">Alte verschlüsselte Notizen ersetzen?</string>
     <string name="e2ee_leftover_text">Auf dem Server liegen noch verschlüsselte Notizen aus einer früheren Einrichtung dieses Sync-Ordners. Ihre Verschlüsselungsdatei e2ee.json fehlt, öffnen lassen sie sich nur mit dem alten Schlüssel. Zum Einschalten werden sie vom Server gelöscht. Die Notizen auf diesem Gerät bleiben, wie sie sind.</string>
     <string name="e2ee_leftover_replace">Löschen und einschalten</string>
     <string name="e2ee_stop_source">Einige Dateien auf dem Server sind nicht lesbar. Es wurde nichts verändert. Details im Aktivitätsprotokoll.</string>
+    <string name="e2ee_stop_image">Ein Bild fehlt auf diesem Gerät und auf dem Server. Betroffene Notizen: %1$s. Entferne es dort oder füge es neu ein und versuche es dann noch einmal.</string>
     <string name="e2ee_stop_storage">Der Fortschritt konnte auf diesem Gerät nicht gespeichert werden. Es wurde nichts weiter verändert.</string>
     <string name="e2ee_stop_paused">Die Verschlüsselung ist pausiert und läuft beim nächsten Sync weiter.</string>
     <string name="sync_status_paused">Sync pausiert</string>
@@ -952,6 +955,7 @@
     <string name="backup_progress_failed">Backup fehlgeschlagen</string>
     <string name="restore_progress_failed">Wiederherstellung fehlgeschlagen</string>
     <string name="restore_server_progress_failed">Download fehlgeschlagen</string>
+    <string name="restore_server_no_notes">Keine Notizen auf dem Server gefunden</string>
     <string name="about_privacy_title">Datenschutz</string>
     <string name="about_privacy_text">Diese App sammelt keine Daten. Alle Notizen werden nur lokal auf deinem Gerät und auf deinem eigenen WebDAV-Server gespeichert. Keine Telemetrie, keine Werbung.</string>
     <!-- ============================= -->

@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync.webdav
 
+import dev.dettmer.simplenotes.utils.Logger
 import java.io.IOException
 import java.net.URI
 import java.text.Normalizer
@@ -65,6 +66,29 @@ private const val HTTP_NOT_FOUND = 404
  * das auch auf eine 404 im Dateinamen anspringen würde.
  */
 fun Throwable.isWebDavNotFound(): Boolean = this is WebDavException && statusCode == HTTP_NOT_FOUND
+
+/** Schon weg zählt als gelöscht. */
+internal fun WebDavClient.deleteIfPresent(url: String) {
+    try {
+        delete(url)
+    } catch (e: WebDavException) {
+        if (!e.isWebDavNotFound()) throw e
+    }
+}
+
+/** PUT und zurücklesen, `false` = dort steht nicht [data]. Auch nach 2xx kann eine Datei gekürzt sein. */
+internal fun WebDavClient.putVerified(url: String, data: ByteArray, contentType: String): Boolean {
+    put(url, data, contentType)
+    val found = try {
+        get(url).use { it.readBytes() }
+    } catch (e: WebDavException) {
+        if (!e.isWebDavNotFound()) throw e
+        null
+    }
+    return data.contentEquals(found).also {
+        if (!it) Logger.w("WebDavClient", "${url.substringAfterLast('/')}: sent ${data.size} bytes, read back ${found?.size}")
+    }
+}
 
 /**
  * 🆕 v2.14.0: Vergleicht zwei ETags formattolerant.

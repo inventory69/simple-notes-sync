@@ -66,7 +66,7 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
 
         data object NewerVersion : Status
 
-        data class Migrating(val phase: MigrationPhase?, val stop: MigrationStop?) : Status
+        data class Migrating(val phase: MigrationPhase?, val stop: MigrationStop?, val notes: List<String> = emptyList()) : Status
     }
 
     private val _status = MutableStateFlow<Status>(Status.Checking)
@@ -132,8 +132,11 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     fun resume() = work { show(WebDavSyncService(ctx.app).resumeMigration()) }
 
     fun abort() = work {
-        val status = WebDavSyncService(ctx.app).abortMigration()
+        val service = WebDavSyncService(ctx.app)
+        val status = service.abortMigration()
         ctx.toast(ctx.string(stopMessage(status.reason)))
+        // Wie nach dem Ausschalten: Bis zu diesem Sync lehnte ein sofortiges Wiedereinschalten mit TARGET ab.
+        if (!E2eeGate.migrating(ctx.app)) service.syncNotes(ActivityLog.Trigger.SETTINGS)
         _status.value = load()
     }
 
@@ -186,9 +189,9 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
         if (result.reason == MigrationStop.FINISHED) {
             ctx.toast(ctx.string(R.string.e2ee_enabled_done))
         } else {
-            ctx.toast(ctx.string(stopMessage(result.reason)))
+            ctx.toast(ctx.string(stopMessage(result.reason), titles(result.notes, ctx.string(R.string.untitled))))
         }
-        _status.value = load().let { if (it is Status.Migrating) it.copy(stop = result.reason) else it }
+        _status.value = load().let { if (it is Status.Migrating) it.copy(stop = result.reason, notes = result.notes) else it }
     }
 
     /** Eine Aktion zur Zeit. Fehler landen als Snackbar, der Zustand wird neu gelesen. */
@@ -211,17 +214,26 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     companion object {
         private const val TAG = "E2eeSettings"
 
-        /** Was der Nutzer zu einem Halt der Migration wissen muss. */
+        private const val MAX_TITLES = 3
+
+        /** Die Notizen für `e2ee_stop_image`, in einer Zeile. */
+        fun titles(notes: List<String>, untitled: String): String =
+            notes.joinToString(limit = MAX_TITLES, truncated = "…") { it.ifBlank { untitled } }
+
+        /** Was der Nutzer zu einem Halt der Migration wissen muss. `e2ee_stop_image` braucht dazu [titles]. */
         fun stopMessage(stop: MigrationStop?): Int = when (stop) {
             MigrationStop.NETWORK -> R.string.e2ee_stop_network
             MigrationStop.CONFLICT -> R.string.e2ee_stop_conflict
             MigrationStop.TARGET -> R.string.e2ee_stop_target
             MigrationStop.MARKER -> R.string.e2ee_stop_marker
+            MigrationStop.MARKER_GONE -> R.string.e2ee_stop_marker_gone
+            MigrationStop.IMAGE -> R.string.e2ee_stop_image
             MigrationStop.OWNERSHIP -> R.string.e2ee_stop_ownership
             MigrationStop.LEFTOVER -> R.string.e2ee_stop_leftover
             MigrationStop.SOURCE -> R.string.e2ee_stop_source
             MigrationStop.STORAGE -> R.string.e2ee_stop_storage
             MigrationStop.ABORTED -> R.string.e2ee_aborted
+            MigrationStop.ABORTED_ELSEWHERE -> R.string.e2ee_aborted_elsewhere
             MigrationStop.FINISHED -> R.string.e2ee_enabled_done
             MigrationStop.PAUSED, null -> R.string.e2ee_stop_paused
         }

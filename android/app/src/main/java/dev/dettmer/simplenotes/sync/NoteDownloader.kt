@@ -60,7 +60,9 @@ internal data class DownloadResult(
     /** 🆕 v2.28.0 (E2EE-Slice 4): Notizen, die sich nicht entschlüsseln ließen. Nicht geschrieben, nicht gelöscht. */
     val undecryptableCount: Int = 0,
     /** 🆕 v2.28.0 (E2EE-Slice 4B): Einzelne Downloads, die scheiterten. Der normale Sync versucht sie beim nächsten Mal. */
-    val failedCount: Int = 0
+    val failedCount: Int = 0,
+    /** 🆕 v2.28.0: Auf dem Server liegen Notizen eines hier nur lokalen Ordners („auf Server behalten“). */
+    val hiddenOnServer: Boolean = false
 )
 
 /**
@@ -122,6 +124,8 @@ internal class NoteDownloader(
         includeRootFallback: Boolean = false, // 🆕 v1.2.2: Only for restore from server
         forceOverwrite: Boolean = false, // 🆕 v1.3.0: For OVERWRITE_DUPLICATES mode
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(), // 🆕 v1.3.0: Allow passing fresh tracker
+        // 🆕 v2.28.0: Hier endgültig gelöscht, der Auftrag wartet noch. Käme die Notiz zurück, träfe er sie ungeprüft.
+        awaitingDeletion: suspend () -> Set<String> = { emptySet() },
         onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> } // 🆕 v1.8.0
     ): DownloadResult {
         var downloadedCount = 0
@@ -131,6 +135,7 @@ internal class NoteDownloader(
         var trashedDownloadedCount = 0
         var healedCount = 0 // 🆕 Issue #128: zurückgenommene Falsch-Trashungen
         var failedCount = 0
+        var hiddenOnServer = false
         val previousFailures = E2eeGate.undecryptableIds(prefs, urlBuilder)
         val undecryptableIds = mutableSetOf<String>()
         // 🆕 Issue #128: Nur ein nachweislich vollständiges Listing darf Löschungen auslösen.
@@ -226,6 +231,7 @@ internal class NoteDownloader(
                     }
                     if (folder.lowercase() in localOnlyFolders) {
                         Logger.d(TAG, "   ⏭️ Skipping local-only folder: $folder")
+                        hiddenOnServer = true
                         continue
                     }
                     discoveredFolders.add(folder)
@@ -274,6 +280,7 @@ internal class NoteDownloader(
                 val downloadTasks = mutableListOf<DownloadTask>()
                 // Stand, auf dem Änderungen an der Notiz ab jetzt aufsetzen (E-Tag + Text), in einem Write.
                 val etagUpdates = mutableMapOf<String, String>()
+                val awaiting = awaitingDeletion()
 
                 for (resource in jsonFiles) {
                     currentCoroutineContext().ensureActive() // 🆕 v1.10.0-P2: FGS cancel checkpoint
@@ -304,6 +311,12 @@ internal class NoteDownloader(
                             "modified=$serverModified lastSync=$lastSyncTime"
                     )
 
+                    if (noteId in awaiting && storage.loadNote(noteId) == null) {
+                        Logger.d(TAG, "   ⏭️ Skipping $noteId: its deletion is still pending")
+                        processedIds.add(noteId)
+                        continue
+                    }
+
                     // FIRST: Check deletion tracker - if locally deleted, skip unless re-created on server
                     // Liegt die Notiz hier noch, entscheidet der normale Abgleich: Bis v2.25.0 stand eine mit
                     // ihrem Ordner gelöschte Notiz im Ledger, obwohl sie im Papierkorb lebt.
@@ -330,6 +343,7 @@ internal class NoteDownloader(
                     val localOnly = if (e2eeLayout && !forceOverwrite) eTagCache.getLocalOnly(noteId) else null
                     if (localOnly != null && etagsMatch(serverETag, localOnly.first) && localOnly.second.lowercase() in localOnlyFolders) {
                         Logger.d(TAG, "   ⏭️ Skipping $noteId: local-only folder, E-Tag unchanged")
+                        hiddenOnServer = true
                         serverNoteIds.remove(noteId) // wie unten in Phase 1C
                         processedIds.add(noteId)
                         continue
@@ -451,6 +465,8 @@ internal class NoteDownloader(
                     // ════════════════════════════════════════════════════════════════
                     Logger.d(TAG, "   🔄 Processing ${downloadResults.size} download results")
 
+                    // Noch einmal: Der Nutzer kann während des Herunterladens gelöscht haben.
+                    val deletedMeanwhile = awaitingDeletion()
                     for (result in downloadResults) {
                         when (result) {
                             is DownloadTaskResult.Success -> {
@@ -488,12 +504,14 @@ internal class NoteDownloader(
                                 // Sync dieselbe Fassung ohne GET überspringt (oben in Phase 1A).
                                 if (e2eeLayout && remoteFolder != null && remoteFolder.lowercase() in localOnlyFolders) {
                                     Logger.d(TAG, "   ⏭️ Skipping ${result.noteId}: local-only folder")
+                                    hiddenOnServer = true
                                     serverNoteIds.remove(result.noteId)
                                     result.etag?.let { etagUpdates[ETagCache.localOnlyKey(result.noteId)] = "$it\n$remoteFolder" }
                                     continue
                                 }
                                 if (e2eeLayout && remoteFolder != null) discoveredFolders.add(remoteFolder)
                                 val localNote = storage.loadNote(remoteNote.id)
+                                if (localNote == null && remoteNote.id in deletedMeanwhile) continue
                                 val remoteNoteFoldered = remoteNote.copy(folderName = remoteFolder)
 
                                 when {
@@ -914,7 +932,8 @@ internal class NoteDownloader(
             healedCount = healedCount,
             leftovers = leftovers,
             undecryptableCount = undecryptableIds.size,
-            failedCount = failedCount
+            failedCount = failedCount,
+            hiddenOnServer = hiddenOnServer
         )
     }
 
