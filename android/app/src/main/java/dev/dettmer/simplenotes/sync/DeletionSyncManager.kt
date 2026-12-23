@@ -31,7 +31,7 @@ internal class DeletionSyncManager(
         return try {
             tracker = downloadRemote(webdav, url) ?: tracker
             merge(tracker, records)
-            webdav.put(url, e2ee().seal(E2eeCrypto.DELETIONS, tracker.toJson().toByteArray()), "application/json")
+            upload(webdav, url, tracker)
             Upload(tracker, true)
         } catch (e: CancellationException) {
             throw e
@@ -39,6 +39,31 @@ internal class DeletionSyncManager(
             Logger.w(TAG, "Ledger update failed (${e.javaClass.simpleName})")
             Upload(merge(tracker, records), false)
         }
+    }
+
+    /**
+     * 🆕 v2.28.0: Diese Notizen leben wieder, weil eine Bearbeitung nach dem endgültigen Löschen hochging. Bliebe ihr Eintrag,
+     * löschten andere Geräte sie ganz statt in den Papierkorb, sobald ihre Datei einmal fehlt. Wie der Desktop.
+     *
+     * Liest frisch, sonst ginge ein Eintrag verloren, den ein anderes Gerät gerade ergänzt hat.
+     */
+    // ponytail: Scheitert das, bleibt der Eintrag stehen, bis er abläuft oder die Notiz wieder hochgeht.
+    fun removeAndUpload(webdav: WebDavClient, url: String, ids: Set<String>) {
+        try {
+            val tracker = downloadRemote(webdav, url) ?: return
+            val listed = ids.filter(tracker::isDeleted)
+            if (listed.isEmpty()) return
+            listed.forEach(tracker::removeDeletion)
+            upload(webdav, url, tracker)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "Ledger clean-up failed (${e.javaClass.simpleName})")
+        }
+    }
+
+    private fun upload(webdav: WebDavClient, url: String, tracker: DeletionTracker) {
+        webdav.put(url, e2ee().seal(E2eeCrypto.DELETIONS, tracker.toJson().toByteArray()), "application/json")
     }
 
     companion object {

@@ -55,7 +55,8 @@ data class UploadBatchResult(
     // 🆕 v2.19.0: MD-Spiegel, deren Export/Löschung scheiterte (id → Fehler) — die JSON ist trotzdem oben.
     val markdownFailed: Map<String, Exception> = emptyMap(),
     // Notizen, deren PUT nach allen Versuchen scheiterte. Sie bleiben PENDING.
-    val failedCount: Int = 0
+    val failedCount: Int = 0,
+    val uploadedIds: Set<String> = emptySet()
 )
 
 /**
@@ -1020,6 +1021,7 @@ class WebDavSyncService(
                 // Upload local notes
                 // 🆕 v1.11.0: UploadBatchResult enthält zusätzlich MD-Export-IDs für Import-Exclusion
                 var markdownExportedNoteIds: Set<String> = emptySet()
+                var uploadedIds: Set<String> = emptySet()
                 // 🆕 IDs whose JSON was adopted at a tied timestamp (server edit wins) — these
                 // must be excluded from MD import so a divergent MD mirror cannot override JSON.
                 var adoptedFromDownloadIds: Set<String> = emptySet()
@@ -1058,7 +1060,8 @@ class WebDavSyncService(
                             uploadedCount = uploadResult.uploadedCount + retry.uploadedCount,
                             markdownExportedNoteIds = uploadResult.markdownExportedNoteIds + retry.markdownExportedNoteIds,
                             conflictCount = uploadResult.conflictCount + retry.conflictCount,
-                            markdownFailed = uploadResult.markdownFailed + retry.markdownFailed
+                            markdownFailed = uploadResult.markdownFailed + retry.markdownFailed,
+                            uploadedIds = uploadResult.uploadedIds + retry.uploadedIds
                         )
                     }
                     uploadFailedCount = uploadResult.failedCount
@@ -1067,6 +1070,7 @@ class WebDavSyncService(
                     mdFailedIds += uploadResult.markdownFailed.keys
                     mdLastError = uploadResult.markdownFailed.values.lastOrNull() ?: mdLastError
                     markdownExportedNoteIds = uploadResult.markdownExportedNoteIds
+                    uploadedIds = uploadResult.uploadedIds
                     Logger.d(
                         TAG,
                         "✅ Uploaded: ${uploadResult.uploadedCount} notes, " +
@@ -1101,7 +1105,7 @@ class WebDavSyncService(
 
                 // Re-Seed ist Pflicht: deleteFromServer entfernt die ID lokal, das Seeding fügt
                 // sie aus dem Ledger wieder ein (nötig für detectDeletions.purgedRemotely).
-                seedDeletionTrackerFromSharedLedger(webdav, serverUrl, pendingOutcome.ledger)
+                seedDeletionTrackerFromSharedLedger(webdav, serverUrl, uploadedIds, pendingOutcome.ledger)
 
                 // 🆕 v1.8.0: Phase 3 - Downloading (Phase wird nur bei echten Downloads gesetzt)
                 Logger.d(TAG, "📍 Step 5: Downloading remote notes")
@@ -1482,10 +1486,15 @@ class WebDavSyncService(
         }
     }
 
-    /** @param prefetched frisch gemergter Ledger aus [processPendingServerDeletions] — spart das GET. */
+    /**
+     * @param uploaded in diesem Lauf hochgeladen. Diese Notizen leben wieder und verlieren ihren Eintrag, außer sie wurden
+     * hier inzwischen selbst endgültig gelöscht.
+     * @param prefetched frisch gemergter Ledger aus [processPendingServerDeletions] — spart das GET.
+     */
     private fun seedDeletionTrackerFromSharedLedger(
         webdav: WebDavClient,
         serverUrl: String,
+        uploaded: Set<String>,
         prefetched: DeletionTracker? = null
     ) {
         try {
@@ -1494,7 +1503,10 @@ class WebDavSyncService(
             if (remoteLedger.deletedNotes.isEmpty()) return
             val localTracker = storage.loadDeletionTracker()
             val now = System.currentTimeMillis()
-            remoteLedger.deletedNotes.forEach { record -> localTracker.upsertIfNewer(record) }
+            val revived = uploaded.filterTo(mutableSetOf()) { remoteLedger.isDeleted(it) && storage.loadNoteSync(it) != null }
+            if (revived.isNotEmpty()) deletionSyncManager.removeAndUpload(webdav, url, revived)
+            remoteLedger.deletedNotes.filterNot { it.id in revived }.forEach(localTracker::upsertIfNewer)
+            revived.forEach(localTracker::removeDeletion)
             localTracker.pruneOlderThan(Constants.TRASH_RETENTION_MS, now)
             storage.saveDeletionTracker(localTracker)
             Logger.d(TAG, "📋 Seeded local DeletionTracker from shared ledger (${remoteLedger.deletedNotes.size} remote records)")

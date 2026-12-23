@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -121,7 +122,9 @@ class WebDavSyncServiceFolderDeletionTest {
         folders(phone).deleteFolder(FOLDER)
         queue(phone).add(listOf(PendingServerDeletions.PendingDeletion(filed.id, FOLDER)))
         sync(phone)
-        assertTrue(filed.id in ledger())
+        // Seit v2.28.0 streicht der Upload den Eintrag wieder, darum von Hand wie damals.
+        assertFalse(filed.id in ledger())
+        phone.dav.putFile("/notes/deletions.json", DeletionTracker().apply { addDeletion(filed.id, "phone") }.toJson())
 
         repeat(2) {
             sync(tablet, phone)

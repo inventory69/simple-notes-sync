@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
+import com.google.gson.JsonParser
 import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import io.mockk.every
@@ -111,5 +112,33 @@ class DeletionSyncManagerTest {
         val tracker = upload.tracker
 
         assertTrue(tracker.isDeleted("a"))
+    }
+
+    @Test fun `removeAndUpload drops only the given ids with one GET and one PUT`() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(ledgerJson("alive", "gone")))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        manager.removeAndUpload(webdav, url(), setOf("alive", "unlisted"))
+
+        assertEquals("GET", server.takeRequest().method)
+        val written = DeletionSyncManager.parseLedger(JsonParser.parseString(server.takeRequest().body.readUtf8()))
+        assertEquals(listOf("gone"), written.deletedNotes.map { it.id })
+        assertEquals(2, server.requestCount)
+    }
+
+    /** Aus einer unlesbaren Liste darf nie eine leere werden. Fehlt der Eintrag oder die Datei, gibt es nichts zu schreiben. */
+    @Test fun `removeAndUpload writes nothing without a readable entry`() {
+        val answers = listOf(
+            MockResponse().setResponseCode(503),
+            MockResponse().setResponseCode(200).setBody("{\"version\":1,\"dele"),
+            MockResponse().setResponseCode(200).setBody(ledgerJson("gone")),
+            MockResponse().setResponseCode(404)
+        )
+        for (answer in answers) {
+            server.enqueue(answer)
+            manager.removeAndUpload(webdav, url(), setOf("alive"))
+            assertEquals("GET", server.takeRequest().method)
+        }
+        assertEquals(answers.size, server.requestCount)
     }
 }

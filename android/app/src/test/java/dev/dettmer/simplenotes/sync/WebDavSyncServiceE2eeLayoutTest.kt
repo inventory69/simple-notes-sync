@@ -1,5 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
+import com.google.gson.JsonParser
+import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.Note
@@ -8,6 +10,7 @@ import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NoteMutations
 import dev.dettmer.simplenotes.storage.TrashManager
 import dev.dettmer.simplenotes.utils.Constants
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -224,6 +227,65 @@ class WebDavSyncServiceE2eeLayoutTest {
         for (device in listOf(phone, tablet)) assertEquals("Tablet", device.storage.loadNote(filed.id)!!.content)
         assertOnServerOnce(filed)
         assertTrue(queue.isEmpty())
+    }
+
+    private fun ledger(path: String): List<String> = phone.dav.bytes(path)!!.let { bytes ->
+        val json = if ("-e2ee" in path) E2eeCrypto.open(TEST_KEY, E2eeCrypto.DELETIONS, bytes) else bytes
+        DeletionSyncManager.parseLedger(JsonParser.parseString(json.decodeToString())).deletedNotes.map { it.id }
+    }
+
+    /** Auf dem Tablet geändert, danach auf dem Phone endgültig gelöscht. Die Änderung kommt erst nach der Löschung an. */
+    private suspend fun TestScope.editedHerePurgedThere(folder: String) {
+        val hourAgo = System.currentTimeMillis() - 3_600_000
+        val edited = Note(title = "Geändert", content = "x", deviceId = "test", updatedAt = hourAgo)
+        val gone = Note(title = "Weg", content = "x", deviceId = "test", updatedAt = hourAgo)
+        listOf(edited, gone, loose).forEach { phone.storage.saveNote(it) }
+        sync(phone, tablet)
+        tablet.storage.updateNote(edited.id) { it.copy(content = "Tablet", updatedAt = hourAgo + 1, syncStatus = SyncStatus.PENDING) }
+        val queue = PendingServerDeletions(phone.context, nowMs = { hourAgo + 60_000 })
+        TrashManager(phone.storage, queue, folders(phone)).purge(listOf(edited, gone).map { phone.storage.loadNote(it.id)!! })
+        sync(phone)
+        assertEquals(setOf(edited.id, gone.id), ledger("$folder/deletions.json").toSet())
+
+        // Die Serverzeit kennt nur Sekunden, ohne Abstand fiele der Upload in dieselbe wie die Löschung.
+        phone.dav.clockAheadMs = 2_000
+        sync(tablet)
+
+        assertEquals(listOf(gone.id), ledger("$folder/deletions.json"))
+        sync(phone)
+        assertEquals("Tablet", phone.storage.loadNote(edited.id)!!.content)
+        assertNull(tablet.storage.loadNote(gone.id))
+        phone.dav.clearRequests()
+        sync(tablet, phone)
+        assertEquals(emptyList<String>(), phone.dav.writes())
+
+        // Fehlt die Datei irgendwann doch, ist das keine endgültige Löschung mehr.
+        phone.dav.deleteFile("$folder/${edited.id}.json")
+        sync(tablet, phone)
+        for (device in listOf(phone, tablet)) assertTrue(device.storage.loadNote(edited.id)!!.isTrashed)
+    }
+
+    @Test fun `a note edited here leaves the deletion list of another device`() = runTest { editedHerePurgedThere("/notes-e2ee") }
+
+    @Test fun `the plain layout clears that entry the same way`() = runTest {
+        plain()
+        editedHerePurgedThere("/notes")
+    }
+
+    /** Hochgeladen und noch im selben Lauf endgültig gelöscht: Der Eintrag ist frisch und muss bleiben. */
+    @Test fun `a note purged during its own upload stays on the deletion list`() = runTest {
+        everywhere()
+        val trash = TrashManager(phone.storage, PendingServerDeletions(phone.context), folders(phone))
+        phone.storage.updateNote(loose.id) { it.copy(content = "Phone", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        phone.dav.afterWrite = {
+            if (it == "PUT /notes-e2ee/${loose.id}.json") runBlocking { trash.purge(listOf(phone.storage.loadNote(loose.id)!!)) }
+        }
+
+        repeat(2) { sync(phone) }
+
+        phone.dav.afterWrite = null
+        assertNull(phone.storage.loadNote(loose.id))
+        assertEquals(listOf(loose.id), ledger("/notes-e2ee/deletions.json"))
     }
 
     /** Scheitert der Abgleich einmal, bleibt der Verschiebe-Eintrag, sonst gewänne im nächsten Lauf der alte Ordner. */

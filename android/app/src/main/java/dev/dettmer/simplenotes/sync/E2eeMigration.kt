@@ -409,7 +409,10 @@ internal class E2eeMigration(
             if (verify(job, state)) {
                 reason = MigrationStop.SOURCE
                 // Einmal festgelegt, gleich über alle Wiederholungen.
-                job.addProperty(LEDGER, source.metadata(confirmed(job)).deletions.toJson())
+                val deletions = source.metadata(confirmed(job)).deletions
+                // Was ins Ziel kopiert ist, lebt. Wie der Desktop.
+                transferable().forEach { deletions.removeDeletion(it.id) }
+                job.addProperty(LEDGER, deletions.toJson())
                 advance(job, MigrationPhase.PUBLISH)
                 return
             }

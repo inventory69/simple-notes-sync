@@ -67,7 +67,9 @@ class E2eeMigrationFinishTest {
             note("archive").copy(archivedAt = 6L)
         )
         val gone = DeletionRecord("gone", System.currentTimeMillis(), "other")
-        h.dav.putFile("/notes/deletions.json", DeletionTracker().apply { upsertIfNewer(gone) }.toJson())
+        // Bis v2.27.0 blieb der Eintrag einer Notiz stehen, die nach dem Löschen wieder hochging.
+        val alive = DeletionRecord(notes[0].id, System.currentTimeMillis(), "other")
+        h.dav.putFile("/notes/deletions.json", DeletionTracker().apply { listOf(gone, alive).forEach(::upsertIfNewer) }.toJson())
         h.dav.clearRequests()
 
         assertEquals(MigrationStatus(MigrationPhase.DONE, MigrationStop.FINISHED), start())
@@ -83,7 +85,7 @@ class E2eeMigrationFinishTest {
         val ledger = DeletionSyncManager.parseLedger(
             com.google.gson.JsonParser.parseString(open("/notes-e2ee/deletions.json", E2eeCrypto.DELETIONS)!!.decodeToString())
         )
-        assertTrue(ledger.deletedNotes.contains(gone))
+        assertEquals(listOf(gone), ledger.deletedNotes)
         assertFalse(E2eeKeyStore(h.context).migrating)
 
         h.dav.clearRequests()
@@ -363,8 +365,12 @@ class E2eeMigrationFinishTest {
         assertTrue(service().syncNotes(null).isSuccess)
         assertNull(target(c.id))
 
+        // Von vor dem Einschalten: die Löschung einer Notiz, die inzwischen wieder lebt.
+        val old = DeletionRecord(a.id, System.currentTimeMillis(), "other")
+        h.dav.putFile("/notes/deletions.json", DeletionTracker().apply { upsertIfNewer(old) }.toJson())
         h.dav.clearRequests()
         service().disableEncryption()
+        assertEquals(listOf(c.id), DeletionTracker.fromJson(h.dav.text("/notes/deletions.json")!!)!!.deletedNotes.map { it.id })
         assertEquals("DELETE /notes-e2ee/", h.dav.writes().last { !it.contains("-assets") })
         assertFalse(h.dav.exists("/notes-e2ee/"))
         assertFalse(SyncUrlBuilder(h.prefs).e2eeLayout)

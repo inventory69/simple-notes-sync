@@ -340,6 +340,8 @@ internal class E2eeSwitch(
         // Halb geschrieben von einem abgebrochenen Versuch? Die Einträge stehen auch in der verschlüsselten Liste.
         val before = DeletionSyncManager.readOrNull(dav, plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker()
         val merged = DeletionSyncManager.merge(before, ledger.deletedNotes)
+        // Verschlüsselt wieder aufgelebt, hier stand noch die Löschung von davor.
+        notes.keys.forEach(merged::removeDeletion)
         complete = dav.putVerified(plainLedgerUrl, merged.toJson().toByteArray(), "application/json") && complete
         if (complete) removeStalePlain(notes, markerTime)
         return complete

@@ -317,7 +317,8 @@ internal class NoteUploader(
             markdownExportedNoteIds = mdExportedIds,
             conflictCount = conflictCount, // 🆕 v2.16.0
             markdownFailed = mdFailed.toMap(),
-            failedCount = failureCount
+            failedCount = failureCount,
+            uploadedIds = successfulNoteIds
         )
     }
 
