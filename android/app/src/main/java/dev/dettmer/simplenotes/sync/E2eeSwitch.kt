@@ -24,11 +24,13 @@ import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
+import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.FolderNameValidator
 import dev.dettmer.simplenotes.utils.Logger
+import java.io.IOException
 import java.util.Date
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -181,7 +183,7 @@ internal class E2eeSwitch(
             // Nie die Wurzel oder einen fremden Ordner (Gefahr 5).
             check(folder.isNotEmpty() && url.trimEnd('/').endsWith("/$folder$suffix"))
             currentCoroutineContext().ensureActive()
-            deleteIfPresent(url)
+            dav.deleteIfPresent(url)
         }
         Logger.i(TAG, "Removed the plaintext copy")
     }
@@ -219,12 +221,37 @@ internal class E2eeSwitch(
             }
             restorePlain(E2eeState.Unlocked(master))
             currentCoroutineContext().ensureActive()
-            dav.delete(destination)
-            deleteIfPresent(urls.encryptedAssetsUrl(server))
+            removeEncryptedNotes()
+            try {
+                dav.deleteIfPresent(urls.encryptedAssetsUrl(server))
+            } catch (e: IOException) {
+                // Ohne Notizen liest sie niemand mehr. Beim nächsten Einschalten kommt die Frage nach dem Rest.
+                Logger.w(TAG, "Encrypted images are left on the server: ${e.message}")
+            }
         }
         check(prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).commit())
         keys.clear()
         Logger.i(TAG, "Encryption turned off")
+    }
+
+    /**
+     * Bricht das DELETE ab, fehlt vielleicht schon ein Teil, und jedes Gerät mit Schlüssel hielte diese Notizen für
+     * gelöscht. Deshalb noch einmal, sonst wenigstens den Marker: Ohne ihn halten alle an, und der Klartext ist
+     * vollständig. Wie der Desktop.
+     */
+    private fun removeEncryptedNotes() {
+        val first = try {
+            return dav.delete(destination)
+        } catch (e: IOException) {
+            e
+        }
+        Logger.w(TAG, "Deleting the encrypted folder failed, trying again: ${first.message}")
+        try {
+            dav.deleteIfPresent(destination)
+        } catch (e: IOException) {
+            Logger.w(TAG, "Leaving encrypted files behind, removing only the marker: ${e.message}")
+            dav.deleteIfPresent(markerUrl)
+        }
     }
 
     /**
@@ -333,13 +360,13 @@ internal class E2eeSwitch(
                 file.modified?.let { it <= markerTime } == true
             }
             if (!stale) continue
-            deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
+            dav.deleteIfPresent(urls.plainFolderUrl(server, dir) + file.name)
             if (dir != null) emptied += dir
         }
         // Ein leerer alter Ordner käme sonst beim nächsten Sync als Ordner zurück.
         for (dir in emptied - notes.values.mapNotNull { it.folderName }.toSet()) {
             val url = urls.plainFolderUrl(server, dir)
-            if (WebDavSyncService.isDeletableEmptyDir(url, dav.listOrNull(url))) deleteIfPresent(url)
+            if (WebDavSyncService.isDeletableEmptyDir(url, dav.listOrNull(url))) dav.deleteIfPresent(url)
         }
     }
 
@@ -365,14 +392,6 @@ internal class E2eeSwitch(
 
     private fun readLedger(url: String, state: E2eeState): DeletionTracker? =
         dav.readMetadata(url, state, E2eeCrypto.DELETIONS)?.let(DeletionSyncManager::parseLedger)
-
-    private fun deleteIfPresent(url: String) {
-        try {
-            dav.delete(url)
-        } catch (e: WebDavException) {
-            if (!e.isWebDavNotFound()) throw e
-        }
-    }
 
     private companion object {
         const val MARKER_NAME = "e2ee.json"

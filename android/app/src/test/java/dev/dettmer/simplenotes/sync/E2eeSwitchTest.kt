@@ -157,4 +157,33 @@ class E2eeSwitchTest {
         assertTrue(service().syncNotes(null).isSuccess)
         assertEquals(listOf(note.id), h.storage.loadAllNotes().filter { !it.isTrashed }.map { it.id })
     }
+
+    /**
+     * Ein Proxy bricht das große DELETE ab, der Server hat schon angefangen. Bliebe der Marker, hielte jedes Gerät die
+     * fehlenden Notizen für gelöscht.
+     */
+    @Test fun turningOffLosesNothingWhenTheDeleteStopsHalfway() = runTest {
+        val notes = synced(note("a"), note("b", "work"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.dav.respond("/notes-e2ee/", 504, method = "DELETE")
+        h.dav.beforeRequest = { if (it == "DELETE /notes-e2ee/") h.dav.deleteFile("/notes-e2ee/${notes[0].id}.json") }
+
+        runCatching { service().disableEncryption() }
+
+        assertTrue(service().syncNotes(null).isSuccess)
+        assertEquals(notes.map { it.id }.toSet(), h.storage.loadAllNotes().filterNot { it.isTrashed }.map { it.id }.toSet())
+        assertFalse(h.dav.exists("/notes-e2ee/e2ee.json") || SyncUrlBuilder(h.prefs).e2eeLayout)
+    }
+
+    @Test fun turningOffFinishesWhenTheAnswerGetsLostOrTheImagesStay() = runTest {
+        synced(note("a"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.dav.loseResponse = "DELETE /notes-e2ee/"
+        h.dav.respond("/notes-e2ee-assets/", 504, method = "DELETE")
+
+        service().disableEncryption()
+
+        assertFalse(h.dav.exists("/notes-e2ee/") || SyncUrlBuilder(h.prefs).e2eeLayout)
+        assertTrue(service().syncNotes(null).isSuccess)
+    }
 }

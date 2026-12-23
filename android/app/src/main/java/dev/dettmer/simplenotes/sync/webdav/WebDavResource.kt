@@ -66,6 +66,15 @@ private const val HTTP_NOT_FOUND = 404
  */
 fun Throwable.isWebDavNotFound(): Boolean = this is WebDavException && statusCode == HTTP_NOT_FOUND
 
+/** Schon weg zählt als gelöscht. */
+internal fun WebDavClient.deleteIfPresent(url: String) {
+    try {
+        delete(url)
+    } catch (e: WebDavException) {
+        if (!e.isWebDavNotFound()) throw e
+    }
+}
+
 /**
  * 🆕 v2.14.0: Vergleicht zwei ETags formattolerant.
  *
