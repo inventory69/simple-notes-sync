@@ -1,5 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
+import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -81,5 +83,42 @@ class WebDavSyncServiceSyncCycleTest {
         assertTrue(result.isWarning)
         assertEquals(1, result.uploadFailedCount)
         assertEquals(SyncStatus.PENDING, h.storage.loadNote(note.id)?.syncStatus)
+    }
+
+    @Test fun `replacing from a server without notes keeps the notes on this device`() = runTest {
+        val note = Note(title = "Nur hier", content = "x", deviceId = "test", syncStatus = SyncStatus.PENDING)
+        h.storage.saveNote(note)
+
+        val result = h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE)
+
+        assertFalse(result.isSuccess)
+        assertEquals(h.context.getString(R.string.restore_server_no_notes), result.errorMessage)
+        assertEquals(note, h.storage.loadNote(note.id))
+    }
+
+    @Test fun `replacing keeps the notes when the server cannot be listed`() = runTest {
+        val note = Note(title = "Nur hier", content = "x", deviceId = "test", syncStatus = SyncStatus.PENDING)
+        h.storage.saveNote(note)
+        h.dav.respond("/notes/", 500)
+
+        assertFalse(h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE).isSuccess)
+
+        assertEquals(note, h.storage.loadNote(note.id))
+    }
+
+    @Test fun `replacing takes notes from a folder or from the server root of v1_2_0`() = runTest {
+        for (path in listOf("/notes/Arbeit/", "/")) {
+            val here = Note(title = "Hier", content = "x", deviceId = "test", syncStatus = SyncStatus.SYNCED)
+            val there = Note(title = "Dort", content = "y", deviceId = "other")
+            h.storage.saveNote(here)
+            h.dav.putFile("$path${there.id}.json", there.toJson())
+
+            val result = h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE)
+
+            assertTrue("$path: ${result.errorMessage}", result.isSuccess)
+            assertEquals(path, null, h.storage.loadNote(here.id))
+            assertEquals(path, "y", h.storage.loadNote(there.id)?.content)
+            h.dav.deleteFile("$path${there.id}.json")
+        }
     }
 }

@@ -92,14 +92,14 @@ internal class NoteFiles(
 }
 
 /**
- * Sucht die Dateien der Notizen [ids] in allen Ordnern. Kostet ein PROPFIND, auf Servern ohne `Depth: infinity` eines je
+ * Sucht die Dateien der Notizen [ids] in allen Ordnern, `null` = aller Notizen. Kostet ein PROPFIND, auf Servern ohne `Depth: infinity` eines je
  * Ordner. Im E2EE-Layout zählt nur die Wurzel.
  */
 internal fun WebDavClient.findNoteFiles(
     urlBuilder: SyncUrlBuilder,
     connectionManager: ConnectionManager?,
     serverUrl: String,
-    ids: Set<String>
+    ids: Set<String>?
 ): NoteFiles {
     val baseUrl = urlBuilder.getNotesUrl(serverUrl)
     val failed = mutableMapOf<String?, IOException>()
@@ -127,8 +127,11 @@ internal fun WebDavClient.findNoteFiles(
     return NoteFiles(found.groupBy { it.noteId }, failed)
 }
 
-private fun List<WebDavResource>.notesIn(folder: String?, ids: Set<String>) =
-    filter { !it.isDirectory && it.name.removeSuffix(".json") in ids }
+internal val WebDavResource.isNoteFile: Boolean
+    get() = !isDirectory && name.endsWith(".json") && NoteDownloader.UUID_REGEX.matches(name.removeSuffix(".json"))
+
+private fun List<WebDavResource>.notesIn(folder: String?, ids: Set<String>?) =
+    filter { if (ids == null) it.isNoteFile else !it.isDirectory && it.name.removeSuffix(".json") in ids }
         .map { ServerCopy(it.name.removeSuffix(".json"), folder, it.etag, it.modified?.time ?: 0L) }
 
 /** Fassungen, die dieses Gerät hatte: der letzte gemeinsame Stand und was seine Uploads an alten Plätzen ersetzt haben ([moves]). */

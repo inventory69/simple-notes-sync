@@ -1693,6 +1693,19 @@ class WebDavSyncService(
         }
     }
 
+    /** Mindestens eine Notiz im Sync-Ordner oder, wie bis v1.2.0, direkt auf dem Server. Wirft, wenn der Sync-Ordner nicht lesbar ist. */
+    private fun holdsNotes(webdav: WebDavClient, serverUrl: String): Boolean {
+        val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, ids = null)
+        if (files.newest().isNotEmpty()) return true
+        files.failure?.let { throw it }
+        return try {
+            webdav.list(serverUrl.trimEnd('/')).any { it.isNoteFile }
+        } catch (e: IOException) {
+            Logger.w(TAG, "Server root not listed, no old notes to restore: ${e.message}")
+            false
+        }
+    }
+
     // Abbau: TECH_DEBT_ROADMAP.md Slice 4
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private suspend fun restoreFromServerPaused(
@@ -1728,6 +1741,16 @@ class WebDavSyncService(
                 return@withContext RestoreResult(
                     isSuccess = false,
                     errorMessage = context.getString(R.string.restore_e2ee_blocked),
+                    restoredCount = 0
+                )
+            }
+
+            // 🐛 v2.28.0: vor dem Löschen. Bisher war der ganze Bestand weg, wenn auf dem Server nichts lag.
+            if (mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE && !emptyIsSuccess && !holdsNotes(webdav, serverUrl)) {
+                Logger.w(TAG, "⚠️ No notes found on server, keeping the local ones")
+                return@withContext RestoreResult(
+                    isSuccess = false,
+                    errorMessage = context.getString(R.string.restore_server_no_notes),
                     restoredCount = 0
                 )
             }

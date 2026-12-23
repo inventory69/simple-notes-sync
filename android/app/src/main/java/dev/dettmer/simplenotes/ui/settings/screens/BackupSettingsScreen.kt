@@ -241,7 +241,7 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 footer = if (includeServerSettings && !encryptBackup) {
                     stringResource(R.string.backup_server_settings_encryption_hint)
                 } else {
-                    null
+                    stringResource(R.string.backup_auto_info)
                 }
             )
 
@@ -262,8 +262,7 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             }
                         )
                     }
-                ),
-                footer = stringResource(R.string.backup_auto_info)
+                )
             )
         }
     }
@@ -439,13 +438,16 @@ private fun RestoreModeDialog(
                     onValueSelected = onModeSelected
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                // Vor dem Wiederherstellen vom Server legt die App kein Backup an.
+                if (source == RestoreSource.LocalFile) {
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = stringResource(R.string.backup_restore_info),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    Text(
+                        text = stringResource(R.string.backup_restore_info),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 // v1.9.0: Option to restore server settings if backup contains them
                 if (showServerSettingsOption) {
