@@ -7,6 +7,7 @@ import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.utils.Constants
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -307,6 +308,110 @@ class E2eeSwitchTest {
             for (storage in listOf(h.storage, tablet.storage)) assertEquals(expected, storage.loadAllNotes().map(::state).toSet())
         } finally {
             tablet.close()
+        }
+    }
+
+    /** Endgültig gelöscht wie im Papierkorb. */
+    private suspend fun purge(id: String) {
+        h.storage.deleteNote(id)
+        h.storage.trackDeletionSafe(id, "test")
+        PendingServerDeletions(h.context).add(listOf(PendingServerDeletions.PendingDeletion(id)))
+    }
+
+    /** Ein neues Gerät kennt nur, was auf dem Server steht. */
+    private suspend fun TestScope.onANewDevice(): Map<String, String> {
+        val fresh = SyncHarness()
+        try {
+            fresh.enableMigration()
+            fresh.useServerOf(h)
+            assertTrue(fresh.service(UnconfinedTestDispatcher(testScheduler)).syncNotes(null).isSuccess)
+            return fresh.storage.loadAllNotes().associate { it.id to it.content }
+        } finally {
+            fresh.close()
+        }
+    }
+
+    /** In `/notes/` liegen sie noch von vor der Verschlüsselung. */
+    @Test fun leavingWithoutTheMarkerNeverBringsBackWhatWasPurged() = runTest {
+        val (purged, whilePaused, kept) = synced(note("a", "work"), note("b"), note("c"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        purge(purged.id)
+        assertTrue(service().syncNotes(null).isSuccess)
+        h.dav.deleteFile("/notes-e2ee/e2ee.json")
+        assertTrue(service().syncNotes(null).e2eeBlocked)
+        purge(whilePaused.id)
+
+        service().disableEncryption()
+        assertTrue(service().syncNotes(null).isSuccess)
+
+        assertFalse(h.dav.exists("/notes/work/${purged.id}.json") || h.dav.exists("/notes/${whilePaused.id}.json"))
+        assertEquals(listOf(kept.id), h.storage.loadAllNotes().map { it.id })
+        assertEquals(setOf(kept.id), onANewDevice().keys)
+    }
+
+    /** Bearbeiten schlägt Löschen, auch wenn dieses Gerät die Änderung nicht kennt. */
+    @Test fun leavingWithoutTheMarkerKeepsWhatWasWrittenAfterwards() = runTest {
+        h.dav.clockAheadMs = -120_000
+        val (purged, whilePaused) = synced(note("a"), note("b"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        purge(purged.id)
+        assertTrue(service().syncNotes(null).isSuccess)
+        h.dav.deleteFile("/notes-e2ee/e2ee.json")
+        h.prefs.edit().putLong(Constants.KEY_LAST_SUCCESSFUL_SYNC, System.currentTimeMillis() - 60_000).apply()
+        // Nach dem letzten Sync hier und vor dem Löschen, von einem Gerät, das schon umgestellt hat.
+        h.dav.clockAheadMs = -30_000
+        h.dav.putFile("/notes/${whilePaused.id}.json", whilePaused.copy(content = "later", updatedAt = whilePaused.updatedAt + 1).toJson())
+        purge(whilePaused.id)
+        h.dav.clockAheadMs = 60_000
+        h.dav.putFile("/notes/${purged.id}.json", purged.copy(content = "later", updatedAt = purged.updatedAt + 60_000).toJson())
+
+        service().disableEncryption()
+        assertTrue(service().syncNotes(null).isSuccess)
+
+        assertEquals(mapOf(purged.id to "later", whilePaused.id to "later"), onANewDevice())
+    }
+
+    @Test fun aDamagedDeletionListDoesNotBlockLeavingWithoutTheMarker() = runTest {
+        val (kept) = synced(note("a"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        h.dav.deleteFile("/notes-e2ee/e2ee.json")
+        h.dav.putFile("/notes-e2ee/deletions.json", "damaged")
+
+        service().disableEncryption()
+
+        assertTrue(service().syncNotes(null).isSuccess)
+        assertEquals(listOf(kept.id), h.storage.loadAllNotes().map { it.id })
+    }
+
+    /** Das Tablet hat seit dem endgültigen Löschen nicht mehr synchronisiert und stellt als Letztes um. */
+    @Test fun aDeviceThatLeavesLateDoesNotUploadWhatWasPurged() = runTest {
+        for (markerDeleted in listOf(false, true)) {
+            val tablet = SyncHarness()
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (purged, edited) = synced(note("a"), note("b"))
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            other.joinEncryption("test passphrase")
+            assertTrue(other.syncNotes(null).isSuccess)
+            purge(purged.id)
+            purge(edited.id)
+            assertTrue(service().syncNotes(null).isSuccess)
+            // Auf dem Tablet noch nicht hochgeladen: Das darf nicht verschwinden.
+            tablet.storage.updateNote(edited.id) { it.copy(content = "tablet edit", syncStatus = SyncStatus.PENDING) }
+            if (markerDeleted) h.dav.deleteFile("/notes-e2ee/e2ee.json")
+            service().disableEncryption()
+            assertTrue(service().syncNotes(null).isSuccess)
+
+            assertTrue(other.syncNotes(null).e2eeBlocked)
+            other.disableEncryption()
+            assertTrue(other.syncNotes(null).isSuccess)
+
+            assertFalse("marker deleted: $markerDeleted", h.dav.exists("/notes/${purged.id}.json"))
+            assertEquals(null, tablet.storage.loadNote(purged.id))
+            assertEquals("tablet edit", tablet.storage.loadNote(edited.id)?.content)
+            h.dav.deleteFile("/notes-e2ee/")
+            h.dav.deleteFile("/notes-e2ee-assets/")
         }
     }
 }

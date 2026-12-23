@@ -3,7 +3,6 @@ package dev.dettmer.simplenotes.sync
 import android.content.Context
 import android.content.SharedPreferences
 import com.google.gson.Gson
-import com.google.gson.JsonParseException
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
@@ -17,6 +16,7 @@ import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.WebDavSyncService.Companion.removeServerCaches
 import dev.dettmer.simplenotes.sync.parallel.DownloadTask
 import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
@@ -212,6 +212,7 @@ internal class E2eeSwitch(
     suspend fun disable() {
         check(!keys.migrating)
         val marker = E2eeGate.fetchMarker(dav, markerUrl)
+        val purged = if (marker == null) forgetPurged() else emptyList()
         if (marker != null) {
             val master = checkNotNull(keys.load(server, folder)) { "No key for this folder" }
             E2eeMarker.parse(marker).verify(master)
@@ -232,7 +233,39 @@ internal class E2eeSwitch(
         }
         check(prefs.edit().remove(Constants.KEY_E2EE_LAYOUT_MARKER).commit())
         keys.clear()
+        // Erst jetzt gelten Aufträge für `<sf>/`. Der nächste Sync löscht die Dateien und ergänzt die Löschliste.
+        if (purged.isNotEmpty()) PendingServerDeletions(context).add(purged)
         Logger.i(TAG, "Encryption turned off")
+    }
+
+    /**
+     * Der Marker fehlt. In `<sf>/` kann noch liegen, was verschlüsselt endgültig gelöscht wurde, und was ein anderes Gerät
+     * gelöscht hat, weiß dieses vielleicht noch nicht. Beides käme sonst zurück. Wie der Desktop.
+     *
+     * Es bleibt, was hier geändert ist, was noch verschlüsselt auf dem Server liegt und was dort danach geschrieben wurde.
+     *
+     * @return die überholten Kopien in `<sf>/`.
+     */
+    private suspend fun forgetPurged(): List<PendingDeletion> {
+        val alive = dav.listOrNull(destination).orEmpty().mapTo(mutableSetOf()) { it.name.removeSuffix(".json") }
+        val list = DeletionSyncManager.DELETIONS_FILE_NAME
+        val encrypted = keys.load(server, folder)?.let { DeletionSyncManager.readOrNull(dav, destination + list, E2eeState.Unlocked(it)) }
+        val plain = DeletionSyncManager.readOrNull(dav, urls.plainNotesUrl(server) + list, E2eeState.Plain)
+        // Ohne Marker ruht der Sync, hier Gelöschtes wartet noch als Auftrag. Was seit dem letzten Sync nach `<sf>/` kam, hat
+        // dieses Gerät beim Löschen nicht gesehen.
+        val seen = prefs.getLong(Constants.KEY_LAST_SUCCESSFUL_SYNC, 0L)
+        val waiting = PendingServerDeletions(context).getForCurrentTarget().filterNot { it.isMove }
+        val listed = listOfNotNull(encrypted, plain).flatMap { it.deletedNotes }.filter { it.id !in alive }
+        val deletions = listed.map { it.id to it.deletedAt } + waiting.map { it.id to minOf(checkNotNull(it.queuedAt), seen) }
+        val copies = MigrationSource(context, prefs, storage, dav).plainNotes().groupBy { (_, file) -> file.name.removeSuffix(".json") }
+        val purged = deletions.filter { (id, deletedAt) ->
+            val local = storage.loadNote(id)
+            val unchanged = local == null ||
+                local.syncStatus == SyncStatus.SYNCED && local.updatedAt <= deletedAt && !folders.isLocalOnly(local.folderName)
+            unchanged && copies[id].orEmpty().all { (_, file) -> file.modified?.let { it.time <= deletedAt } == true }
+        }.map { it.first }.distinct()
+        purged.forEach { storage.deleteNote(it) }
+        return purged.flatMap { id -> copies[id].orEmpty().map { (dir, _) -> PendingDeletion(id, dir) } }
     }
 
     /**
@@ -304,21 +337,12 @@ internal class E2eeSwitch(
             complete = dav.putVerified(plain + FolderSyncManager.FOLDERS_FILE_NAME, json, "application/json") && complete
         }
         val plainLedgerUrl = plain + DeletionSyncManager.DELETIONS_FILE_NAME
-        val merged = DeletionSyncManager.merge(readPlainLedger(plainLedgerUrl) ?: DeletionTracker(), ledger.deletedNotes)
+        // Halb geschrieben von einem abgebrochenen Versuch? Die Einträge stehen auch in der verschlüsselten Liste.
+        val before = DeletionSyncManager.readOrNull(dav, plainLedgerUrl, E2eeState.Plain) ?: DeletionTracker()
+        val merged = DeletionSyncManager.merge(before, ledger.deletedNotes)
         complete = dav.putVerified(plainLedgerUrl, merged.toJson().toByteArray(), "application/json") && complete
         if (complete) removeStalePlain(notes, markerTime)
         return complete
-    }
-
-    /** Unlesbar heißt: von einem abgebrochenen Versuch halb geschrieben. Die Einträge stehen auch in der verschlüsselten Liste. */
-    private fun readPlainLedger(url: String): DeletionTracker? = try {
-        readLedger(url, E2eeState.Plain)
-    } catch (e: JsonParseException) {
-        Logger.w(TAG, "Replacing an unreadable deletions.json: ${e.message}")
-        null
-    } catch (e: IllegalStateException) {
-        Logger.w(TAG, "Replacing an invalid deletions.json: ${e.message}")
-        null
     }
 
     /** @return Alle geschriebenen Bilder kamen richtig an. */
