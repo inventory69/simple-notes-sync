@@ -271,4 +271,42 @@ class E2eeSwitchTest {
         assertEquals(notes[0].content, plain("/notes/${notes[0].id}.json")?.content)
         assertFalse(h.dav.exists("/notes-e2ee/") || h.dav.exists("/notes/work/${notes[1].id}.json"))
     }
+
+    /**
+     * Nur `e2ee.json` ist weg, in `/notes/` liegt noch der Klartext von vor der Verschlüsselung. Der erste Sync erkennt, was
+     * hier neuer ist, der zweite lädt es hoch.
+     */
+    @Test fun leavingWithoutTheMarkerBringsTheNewestStateToEveryDevice() = runTest {
+        val tablet = SyncHarness()
+        try {
+            tablet.enableMigration()
+            tablet.useServerOf(h)
+            val (edited, moved, trashed) = synced(note("edited"), note("moved", "work"), note("trashed"))
+            assertEquals(MigrationStop.FINISHED, start().reason)
+            val other = tablet.service(UnconfinedTestDispatcher(testScheduler))
+            other.joinEncryption("test passphrase")
+            assertTrue(other.syncNotes(null).isSuccess)
+            val now = edited.updatedAt + 1000
+            val changed = listOf(edited.copy(content = "newest"), moved.copy(folderName = "home"), trashed.copy(trashedAt = now))
+            for (note in changed) h.storage.saveNote(note.copy(updatedAt = now, syncStatus = SyncStatus.PENDING))
+            assertTrue(service().syncNotes(null).isSuccess)
+            assertTrue(other.syncNotes(null).isSuccess)
+            h.dav.deleteFile("/notes-e2ee/e2ee.json")
+            assertTrue(service().syncNotes(null).e2eeBlocked && other.syncNotes(null).e2eeBlocked)
+
+            service().disableEncryption()
+            other.disableEncryption()
+            repeat(2) { assertTrue(service().syncNotes(null).isSuccess && other.syncNotes(null).isSuccess) }
+
+            assertEquals("newest", plain("/notes/${edited.id}.json")?.content)
+            assertEquals(true, plain("/notes/${trashed.id}.json")?.isTrashed)
+            assertTrue(h.dav.exists("/notes/home/${moved.id}.json"))
+            assertFalse(h.dav.exists("/notes/work/${moved.id}.json"))
+            fun state(note: Note) = listOf(note.id, note.content, note.folderName, note.isTrashed, note.syncStatus)
+            val expected = changed.map { state(it.copy(syncStatus = SyncStatus.SYNCED)) }.toSet()
+            for (storage in listOf(h.storage, tablet.storage)) assertEquals(expected, storage.loadAllNotes().map(::state).toSet())
+        } finally {
+            tablet.close()
+        }
+    }
 }
