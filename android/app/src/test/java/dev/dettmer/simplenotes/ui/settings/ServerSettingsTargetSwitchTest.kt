@@ -322,6 +322,16 @@ class ServerSettingsTargetSwitchTest {
         assertBothIn("/notes/")
     }
 
+    @Test fun `the warning before leaving notes behind counts an open conflict`() {
+        save(note.copy(syncStatus = SyncStatus.CONFLICT))
+        vm.server.updateSyncFolderName("archive")
+
+        vm.server.requestRemoteChangeDecision()
+        await { vm.server.folderChangePrompt.value != null }
+
+        assertEquals(1, vm.server.folderChangePrompt.value!!.unsyncedCount)
+    }
+
     @Test fun `a locked folder keeps the notes and the old target`() {
         h.dav.putFile("/archive-e2ee/e2ee.json", E2EE_MARKER)
 

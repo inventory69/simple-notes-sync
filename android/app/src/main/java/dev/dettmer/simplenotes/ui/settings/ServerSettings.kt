@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.SyncTargetDraft
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
@@ -229,8 +230,8 @@ class ServerSettings(
 
     /**
      * Zurück-Intercept auf `ServerSettingsScreen`: ermittelt, was sich geändert hat (Ordner,
-     * Server oder beides), zählt unwiederbringliche Notizen (PENDING/LOCAL_ONLY: nur die können
-     * bei "Nicht mitnehmen" verloren gehen) und öffnet den Bestätigungsdialog.
+     * Server oder beides), zählt unwiederbringliche Notizen (hier geändert, offener Konflikt oder nur
+     * lokal, nur die können bei "Nicht mitnehmen" verloren gehen) und öffnet den Bestätigungsdialog.
      */
     fun requestRemoteChangeDecision() {
         val newFolder = currentFolderName()
@@ -248,7 +249,7 @@ class ServerSettings(
         }
         ctx.scope.launch {
             val notes = withContext(ioDispatcher) { notesStorage.loadAllNotes(forceReload = true) }
-            val unsyncedCount = notes.count { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.LOCAL_ONLY }
+            val unsyncedCount = notes.count { it.syncStatus.holdsLocalEdit || it.syncStatus == SyncStatus.LOCAL_ONLY }
             val localOnlyCount = notes.count { it.syncStatus == SyncStatus.LOCAL_ONLY }
             _folderChangePrompt.value = FolderChangePrompt(kind, oldLabel, newLabel, unsyncedCount, localOnlyCount)
         }
