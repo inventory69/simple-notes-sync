@@ -14,6 +14,8 @@ sealed class E2eeState {
         override fun seal(context: String, plain: ByteArray) = plain
 
         override fun open(context: String, data: ByteArray) = data
+
+        override fun isCutOff(found: ByteArray, plain: ByteArray) = found.size < plain.size && plain.startsWith(found)
     }
 
     /** Marker da, Schlüssel für dieses Ziel passt zur Canary. */
@@ -21,6 +23,11 @@ sealed class E2eeState {
         override fun seal(context: String, plain: ByteArray) = E2eeCrypto.seal(masterKey, context, plain)
 
         override fun open(context: String, data: ByteArray) = E2eeCrypto.open(masterKey, context, data)
+
+        override fun sealedSize(plainSize: Long) = plainSize + E2eeCrypto.MIN_SEALED_BYTES
+
+        override fun isCutOff(found: ByteArray, plain: ByteArray) =
+            found.size < sealedSize(plain.size.toLong()) && E2eeCrypto.startsLikeContainer(found)
 
         override fun toString() = "Unlocked"
     }
@@ -40,6 +47,15 @@ sealed class E2eeState {
 
     /** Wirft [E2eeException], wenn [data] nicht zu Schlüssel und [context] passt. */
     open fun open(context: String, data: ByteArray): ByteArray = throw E2eeException("E2EE $this, nothing read")
+
+    /** So groß wird [seal] aus [plainSize] Bytes. */
+    open fun sealedSize(plainSize: Long): Long = plainSize
+
+    /**
+     * Ist [found] sicher nur der Rest eines abgebrochenen Uploads von [plain]? Nur für Inhalte, die unter ihrem Namen nie
+     * wechseln (Bilder): Verschlüsselt steht damit die Länge fest, eine andere Versionsnummer zählt nicht als Rest.
+     */
+    open fun isCutOff(found: ByteArray, plain: ByteArray): Boolean = false
 
     companion object {
         /**

@@ -50,6 +50,12 @@ object E2eeCrypto {
     internal fun seal(key: ByteArray, context: String, plain: ByteArray, nonce: ByteArray): ByteArray =
         MAGIC + VERSION + nonce + cipher(Cipher.ENCRYPT_MODE, key, context, nonce).doFinal(plain)
 
+    /** Beginnt [data] wie ein Container dieser Version? Auch, wenn schon der Kopf abgeschnitten ist. */
+    internal fun startsLikeContainer(data: ByteArray): Boolean {
+        val head = MAGIC + VERSION
+        return head.startsWith(data.copyOf(minOf(data.size, head.size)))
+    }
+
     /** Wirft [E2eeException] bei falschem Schlüssel oder Kontext, Kürzung und fremdem Format. */
     fun open(key: ByteArray, context: String, sealed: ByteArray): ByteArray {
         // Zu kurz zuerst: JDK 17 wirft sonst eine ProviderException statt AEADBadTagException.
@@ -84,6 +90,8 @@ object E2eeCrypto {
         }
     }
 }
+
+internal fun ByteArray.startsWith(start: ByteArray): Boolean = start.size <= size && start.indices.all { this[it] == start[it] }
 
 /** Recovery-Code: Crockford-Base32, 24 Zeichen = 120 Bit, angezeigt in sechs Vierergruppen. */
 object RecoveryCode {

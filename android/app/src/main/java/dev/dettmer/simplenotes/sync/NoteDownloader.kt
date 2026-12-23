@@ -937,9 +937,6 @@ internal class NoteDownloader(
         )
     }
 
-    private fun WebDavResource.toServerCopy(folder: String?) =
-        ServerCopy(name.removeSuffix(".json"), folder, etag, modified?.time ?: 0L)
-
     /**
      * 🆕 v1.8.0: Erkennt Notizen, die auf dem Server gelöscht wurden.
      * 🔧 v1.8.1: Safety-Guard gegen leere serverNoteIds (verhindert Massenlöschung).

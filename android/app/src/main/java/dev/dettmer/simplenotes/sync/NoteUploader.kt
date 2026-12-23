@@ -11,6 +11,7 @@ import dev.dettmer.simplenotes.sync.parallel.UploadTaskResult
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
+import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.sync.webdav.toIfMatchValue
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
@@ -50,6 +51,7 @@ internal class NoteUploader(
     // 🆕 v2.14.0: Quelle der persistierten Dir-Flags. null in Tests, die den Flag-Pfad nicht brauchen.
     private val connectionManager: ConnectionManager? = null,
     private val relocatedNotes: RelocatedNotes? = null,
+    private val sentUploads: SentUploads? = null, // 🆕 v2.28.0: erkennt den Rest eines eigenen abgebrochenen Uploads
     // 🆕 v2.28.0 (E2EE-Slice 4): Body verschlüsselt, Kontext `note:<id>`. Der Content-Hash bleibt auf dem Klartext.
     private val e2ee: () -> E2eeState = { E2eeState.Plain }
 ) {
@@ -129,18 +131,20 @@ internal class NoteUploader(
         // gewinnt, wer als Zweiter synct, und der Download sieht den Konflikt nie.
         val syncedBefore = changedNotes.filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
         val serverFiles = fetchServerFiles(webdav, serverUrl, syncedBefore)
+        val unsettled = settleOwnUploads(webdav, serverUrl, syncedBefore, serverFiles)
+        val settledBefore = syncedBefore.filterNot { it.id in unsettled }
 
         // Liegt eine schon gesyncte Notiz auf dem Server woanders in einer neueren Fassung, wird die zuerst eingearbeitet.
         // 🆕 v2.28.0 (E2EE-Slice 4): Im E2EE-Layout bleibt die Datei liegen, wenn die andere Seite verschiebt. Dann
         // zählt, ob sich die Server-Fassung seit dem letzten Abgleich geändert hat.
-        val reconciled = relocatedNotes
-            ?.reconcile(webdav, serverUrl, syncedBefore, serverFiles)
+        val reconciled = unsettled + relocatedNotes
+            ?.reconcile(webdav, serverUrl, settledBefore, serverFiles)
             .orEmpty() + relocatedNotes
             ?.takeIf { urlBuilder.e2eeLayout }
             ?.reconcileFlat(
                 webdav,
                 serverUrl,
-                syncedBefore.filter { isStaleAgainstServer(it, eTagCache.getJsonETag(it.id), serverFiles) }
+                settledBefore.filter { isStaleAgainstServer(it, eTagCache.getJsonETag(it.id), serverFiles) }
                     .associateWith { serverFiles.inPlace(it)?.etag.orEmpty() }
             )
             .orEmpty()
@@ -387,6 +391,9 @@ internal class NoteUploader(
         var lastError: Throwable? = null
         // Fassung, die dieser Upload zuletzt auf der Platte gesehen bzw. selbst geschrieben hat.
         var onDisk = note
+        // Einmal versiegelt: Verschlüsselt sähe sonst jeder Versuch anders aus, und der nächste überschriebe den Beweis für
+        // den Rest, den dieser hinterlässt ([SentUploads]).
+        var sealed: ByteArray? = null
 
         repeat(maxRetries + 1) { attempt ->
             try {
@@ -396,11 +403,11 @@ internal class NoteUploader(
                 val cachedETag = eTagCache.getJsonETag(note.id)
 
                 // Skip (Inhalt unverändert) und Konflikt (Server hat sich bewegt) werden beide
-                // entschieden, BEVOR irgendetwas geschrieben wird.
-                preflight(note, cachedETag, serverFiles)?.let { return it }
+                // entschieden, BEVOR irgendetwas geschrieben wird. Danach ist das Listing älter als der eigene Versuch.
+                if (sealed == null) preflight(note, cachedETag, serverFiles)?.let { return it }
 
                 val noteToUpload = note.copy(syncStatus = SyncStatus.SYNCED)
-                val jsonBytes = e2ee().seal(E2eeCrypto.noteContext(note.id), noteToUpload.toJson().toByteArray())
+                val jsonBytes = sealed ?: sealAndRemember(noteToUpload, cachedETag).also { sealed = it }
 
                 Logger.d(TAG, "   📤 Uploading: ${note.id}.json (${note.title}) [attempt ${attempt + 1}]")
                 // 🆕 v2.14.0: ETag direkt aus der PUT-Antwort — spart den Batch-PROPFIND.
@@ -414,10 +421,13 @@ internal class NoteUploader(
                     putWithPrecondition(webdav, noteUrl, jsonBytes, ifMatchETag)
                 } catch (e: WebDavException) {
                     // 412 heißt: auf dem Server steht eine Fassung, die diese Änderung nicht kennt.
-                    // Kein Retry — der nächste Versuch bekäme dieselbe Antwort.
-                    if (e.statusCode == HTTP_PRECONDITION_FAILED) return preconditionFailed(webdav, serverUrl, note, e)
-                    throw e
+                    // Kein Retry — der nächste Versuch bekäme dieselbe Antwort. Außer, sie stammt vom Versuch davor.
+                    if (e.statusCode != HTTP_PRECONDITION_FAILED) throw e
+                    if (!adoptOwnUpload(webdav, serverUrl, note, noteUrl)) return preconditionFailed(webdav, serverUrl, note, e)
+                    lastError = e
+                    return@repeat
                 }
+                sentUploads?.forget(note.id)
                 Logger.d(TAG, "      ✅ Upload successful")
 
                 onDisk = setStatusUnlessChangedLocally(onDisk, SyncStatus.SYNCED)
@@ -457,6 +467,48 @@ internal class NoteUploader(
             Logger.w(TAG, "Failed to mark note as PENDING: ${e.message}")
         }
         return UploadTaskResult.Failure(note.id, lastError ?: Exception("Unknown upload error"))
+    }
+
+    /**
+     * 🆕 v2.28.0: Vor allem anderen klären, ob ein abgebrochener Upload von hier auf dem Server liegt ([SentUploads.adopt]).
+     *
+     * @return Notizen, bei denen das gerade nicht geht. Sie bleiben PENDING: Ein neuer Upload überschriebe die gemerkten
+     *   Bytes, und mit ihnen den Beweis.
+     */
+    private fun settleOwnUploads(
+        webdav: WebDavClient,
+        serverUrl: String,
+        notes: List<Note>,
+        files: NoteFiles
+    ): Map<String, Reconciled> = notes.filter { sentUploads?.has(it.id) == true }.mapNotNull { note ->
+        try {
+            val folder = urlBuilder.serverFolder(note.folderName)
+            if (files.at(note.id, folder) == null && !files.lacks(note.id, folder)) throw files.failure ?: IOException("not listed")
+            files.of(note.id).forEach { sentUploads?.adopt(webdav, serverUrl, it) }
+            null
+        } catch (e: IOException) {
+            Logger.w(TAG, "⚠️ Last upload of ${note.id} not checked, next sync tries again: ${e.message}")
+            note.id to Reconciled.Postponed(UploadTaskResult.Failure(note.id, e))
+        }
+    }.toMap()
+
+    /** Ohne gecachten ETag kann aus dem Upload kein Konflikt werden, dann gibt es nichts zu merken. */
+    private fun sealAndRemember(note: Note, cachedETag: String?): ByteArray {
+        val bytes = e2ee().seal(E2eeCrypto.noteContext(note.id), note.toJson().toByteArray())
+        if (!cachedETag.isNullOrBlank()) sentUploads?.remember(note.id, bytes)
+        return bytes
+    }
+
+    /** Dasselbe nach einem 412: Hat ein Versuch davor die Datei geschrieben? Netzfehler werfen. */
+    private fun adoptOwnUpload(webdav: WebDavClient, serverUrl: String, note: Note, noteUrl: String): Boolean {
+        if (sentUploads?.has(note.id) != true) return false
+        val file = try {
+            webdav.list(noteUrl, 0).firstOrNull()
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+            null
+        }
+        return file != null && sentUploads.adopt(webdav, serverUrl, file.toServerCopy(urlBuilder.serverFolder(note.folderName)))
     }
 
     /**

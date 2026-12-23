@@ -226,6 +226,8 @@ class WebDavSyncService(
         folderStore = folderStore
     )
 
+    private val sentUploads = SentUploads(context, eTagCache, urlBuilder) // 🆕 v2.28.0
+
     private val relocatedNotes = RelocatedNotes(
         storage = storage,
         eTagCache = eTagCache,
@@ -234,6 +236,7 @@ class WebDavSyncService(
         pendingDeletions = PendingServerDeletions(context),
         markdownSyncManager = markdownSyncManager,
         markdownEnabled = ::markdownFeaturesEnabled,
+        sentUploads = sentUploads,
         e2ee = e2ee
     )
 
@@ -255,6 +258,7 @@ class WebDavSyncService(
         onMissingServerDir = { connectionManager.notesDirEnsured = false },
         connectionManager = connectionManager,
         relocatedNotes = relocatedNotes,
+        sentUploads = sentUploads,
         e2ee = e2ee
     )
 
@@ -1102,6 +1106,9 @@ class WebDavSyncService(
                 Logger.d(TAG, "📍 Step 4.5: Processing pending server deletions")
                 val pendingOutcome = processPendingServerDeletions(webdav, serverUrl)
                 purgedFromServerCount = pendingOutcome.purgedCount
+                sentUploads.tidy {
+                    (storage.loadAllNotes().map { it.id } + PendingServerDeletions(context).getAll().map { it.id }).toSet()
+                }
 
                 // Re-Seed ist Pflicht: deleteFromServer entfernt die ID lokal, das Seeding fügt
                 // sie aus dem Ledger wieder ein (nötig für detectDeletions.purgedRemotely).

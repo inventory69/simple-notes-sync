@@ -60,6 +60,7 @@ internal class SyncHarness {
         every { applicationContext } returns this@mockk
         every { filesDir } returns File(dir, "files").apply { mkdirs() }
         every { cacheDir } returns File(dir, "cache").apply { mkdirs() }
+        every { noBackupFilesDir } returns File(dir, "no_backup").apply { mkdirs() }
         every { getSharedPreferences(any(), any()) } answers { prefsByName.getOrPut(firstArg()) { FakeSharedPreferences() } }
         every { getString(any()) } answers { "R:${firstArg<Int>()}" }
         every { getString(any(), *anyVararg()) } answers { "R:${firstArg<Int>()}" }
@@ -159,6 +160,13 @@ internal class FakeWebDav : Dispatcher() {
     private val forced = mutableMapOf<String, Triple<Int, String, String?>>()
     var loseResponse: String? = null
     var afterWrite: ((String) -> Unit)? = null
+    private val cuts = mutableMapOf<String, Int>()
+
+    /** Kein Netz: Jede Verbindung bricht ohne Antwort ab. */
+    @Volatile var offline = false
+
+    /** Länge in Listings statt der echten, `null` = der Server nennt keine. */
+    val listedSize = mutableMapOf<String, Int?>()
 
     /** Läuft, bevor der Request bearbeitet wird: Was hier passiert, kam ihm zuvor. */
     var beforeRequest: ((String) -> Unit)? = null
@@ -220,6 +228,16 @@ internal class FakeWebDav : Dispatcher() {
         forced[path] = Triple(code, body, method)
     }
 
+    /**
+     * Vom nächsten PUT auf [path] kommen nur [keep] Bytes an, dann ist das Netz weg, bis [offline] zurückgesetzt wird, oder
+     * nur kurz ([blip]). Wie hacdias/webdav bis v6.0.0: Die alte Datei ist da schon geleert, der Rest hat einen neuen ETag.
+     */
+    @Synchronized fun cutPut(path: String, keep: Int, blip: Boolean = false) {
+        cuts[path] = keep
+        offlineAfterCut = !blip
+    }
+    private var offlineAfterCut = false
+
     /** Nimmt [respond] für [path] zurück. */
     @Synchronized fun respondNormally(path: String) {
         forced.remove(path)
@@ -228,6 +246,7 @@ internal class FakeWebDav : Dispatcher() {
     @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
         val method = request.method.orEmpty()
         val path = stored(request.requestUrl?.encodedPath ?: "/")
+        if (offline) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
         requests += "$method $path"
         beforeRequest?.invoke("$method $path")
         forcedResponse(path, method)?.let { return it }
@@ -265,6 +284,11 @@ internal class FakeWebDav : Dispatcher() {
     private fun put(path: String, bytes: ByteArray, ifMatch: String?): MockResponse {
         if (ifMatch != null && files[path]?.etag != ifMatch) return status(412)
         if (parentOf(path) !in dirs) return status(409)
+        cuts.remove(path)?.let { keep ->
+            files[path] = Entry(bytes.copyOf(minOf(keep, bytes.size)), nextEtag(), System.currentTimeMillis() + clockAheadMs)
+            offline = offlineAfterCut
+            return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
         val isNew = path !in files
         val entry = Entry(bytes, nextEtag(), System.currentTimeMillis() + clockAheadMs)
         files[path] = entry
@@ -310,7 +334,8 @@ internal class FakeWebDav : Dispatcher() {
         val props = if (file == null) {
             "<d:resourcetype><d:collection/></d:resourcetype>"
         } else {
-            "<d:resourcetype/><d:getcontentlength>${file.bytes.size}</d:getcontentlength>" +
+            val size = if (path in listedSize) listedSize[path] else file.bytes.size
+            "<d:resourcetype/>" + size?.let { "<d:getcontentlength>$it</d:getcontentlength>" }.orEmpty() +
                 "<d:getetag>${file.etag}</d:getetag>" +
                 "<d:getlastmodified>${httpDate.format(Date(file.modified))}</d:getlastmodified>"
         }

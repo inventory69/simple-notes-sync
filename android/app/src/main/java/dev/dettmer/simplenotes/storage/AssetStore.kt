@@ -25,6 +25,19 @@ class AssetStore(
         // Kein halb geschriebenes Asset soll je als "existiert" zählen — Faktor 2 für
         // Temp-Datei + finale Datei während des atomaren renameTo.
         private const val FREE_SPACE_SAFETY_FACTOR = 2
+
+        private val HASH_NAME = Regex("[0-9a-f]{$HASH_HEX_LENGTH}\\..+")
+
+        /** Alle Namen aus [saveAsset]. Für andere sagt [isIntact] nichts aus. */
+        fun isHashName(name: String): Boolean = HASH_NAME.matches(name)
+
+        /** Passt der Inhalt zum Namen? Sonst ist er beschädigt, etwa durch einen abgebrochenen Upload gekürzt. */
+        fun isIntact(name: String, bytes: ByteArray): Boolean = isHashName(name) && name.startsWith(hashName(bytes))
+
+        private fun hashName(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString("") { "%02x".format(it) }.take(HASH_HEX_LENGTH)
+        }
     }
 
     private val assetsDir: File = File(context.filesDir, "assets").apply {
@@ -38,8 +51,8 @@ class AssetStore(
     }
 
     /**
-     * Sync-Download: der Server-Dateiname ist bereits bekannt (content-addressed, immutable) —
-     * kein Re-Hash nötig, nur der atomare Write.
+     * Sync-Download und Restore: der Name ist bereits bekannt (content-addressed, immutable), nur der atomare Write.
+     * Der Sync prüft vorher mit [isIntact].
      */
     suspend fun saveAssetAs(bytes: ByteArray, name: String): Unit = withContext(Dispatchers.IO) {
         writeAtomically(bytes, File(assetsDir, name))
@@ -73,10 +86,5 @@ class AssetStore(
         if (free < required) {
             throw IOException("Not enough free space: need $required bytes, have $free")
         }
-    }
-
-    private fun hashName(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }.take(HASH_HEX_LENGTH)
     }
 }

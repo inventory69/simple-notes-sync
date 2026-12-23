@@ -56,6 +56,7 @@ class ServerSettingsTargetSwitchTest {
             every { applicationContext } returns this@mockk
             every { filesDir } answers { h.context.filesDir }
             every { cacheDir } answers { h.context.cacheDir }
+            every { noBackupFilesDir } answers { h.context.noBackupFilesDir }
             every { getSharedPreferences(any(), any()) } answers { h.context.getSharedPreferences(firstArg(), secondArg()) }
             every { getString(any()) } returns "msg"
             every { getString(any(), *anyVararg()) } returns "msg"

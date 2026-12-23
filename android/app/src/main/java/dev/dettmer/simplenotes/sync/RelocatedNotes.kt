@@ -1,6 +1,7 @@
 package dev.dettmer.simplenotes.sync
 
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
+import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
@@ -63,10 +64,13 @@ internal fun mergeRelocated(local: Note, remote: Note, baseHash: String?, descen
     }
 }
 
-/** Eine Notizdatei auf dem Server, [folder] `null` = Root. */
-internal data class ServerCopy(val noteId: String, val folder: String?, val etag: String?, val modified: Long) {
+/** Eine Notizdatei auf dem Server, [folder] `null` = Root, [size] `-1` = unbekannt. */
+internal data class ServerCopy(val noteId: String, val folder: String?, val etag: String?, val modified: Long, val size: Long = -1) {
     fun isIn(etags: List<String>) = etags.any { etagsMatch(it, etag) }
 }
+
+internal fun WebDavResource.toServerCopy(folder: String?) =
+    ServerCopy(name.removeSuffix(".json"), folder, etag, modified?.time ?: 0L, contentLength)
 
 /**
  * Alle Dateien der gesuchten Notizen auf dem Server, auch zwei zu derselben: Wurde sie verschoben, bleibt die alte liegen,
@@ -132,7 +136,7 @@ internal val WebDavResource.isNoteFile: Boolean
 
 private fun List<WebDavResource>.notesIn(folder: String?, ids: Set<String>?) =
     filter { if (ids == null) it.isNoteFile else !it.isDirectory && it.name.removeSuffix(".json") in ids }
-        .map { ServerCopy(it.name.removeSuffix(".json"), folder, it.etag, it.modified?.time ?: 0L) }
+        .map { it.toServerCopy(folder) }
 
 /** Fassungen, die dieses Gerät hatte: der letzte gemeinsame Stand und was seine Uploads an alten Plätzen ersetzt haben ([moves]). */
 internal fun ETagCache.knownVersions(noteId: String, moves: List<PendingDeletion>): List<String> =
@@ -163,6 +167,7 @@ internal class RelocatedNotes(
     private val pendingDeletions: PendingServerDeletions,
     private val markdownSyncManager: MarkdownSyncManager,
     private val markdownEnabled: () -> Boolean,
+    private val sentUploads: SentUploads,
     private val e2ee: () -> E2eeState = { E2eeState.Plain } // 🆕 v2.28.0 (E2EE-Slice 4)
 ) {
     /**
@@ -236,7 +241,8 @@ internal class RelocatedNotes(
      * 🆕 v2.28.0 (E2EE-Slice 4): Gegenstück im E2EE-Layout. Dort ist jede Notiz eine Datei, Verschieben ändert nur den
      * Ordner im Body. Für [stale] (Note → ETag der Server-Datei, die sich seit dem letzten Abgleich geändert hat) wird
      * die Server-Fassung geholt. Liegt sie in einem anderen Ordner, hat eine Seite verschoben: zusammenführen wie oben.
-     * Gleicher Ordner fehlt im Ergebnis, der Preflight macht daraus den Konflikt wie bisher.
+     * Gleicher Ordner fehlt im Ergebnis, der Preflight macht daraus den Konflikt wie bisher. Nicht entschlüsselbar ebenso:
+     * Sonst scheiterte jeder Sync, ohne dass der Nutzer die eigene Fassung wählen könnte.
      *
      * Kostet ein GET je Notiz in [stale], die gibt es nur, wenn zwei Geräte dieselbe Notiz geändert haben.
      */
@@ -250,8 +256,11 @@ internal class RelocatedNotes(
                 if (folder.equals(note.folderName, ignoreCase = true)) return@mapNotNull null
                 val movedHere = moves.any { it.id == note.id && it.folderName != note.folderName }
                 reconcile(webdav, serverUrl, note, ServerCopy(note.id, folder, etag, 0L), remote.copy(folderName = folder), movedHere)
+            } catch (e: E2eeException) {
+                Logger.w(TAG, "⚠️ Server copy of ${note.id} not decryptable: ${e.message}")
+                return@mapNotNull null
             } catch (e: IOException) {
-                // Auch nicht entschlüsselbar (E2eeException). Nichts überschreiben, nächster Sync versucht es neu.
+                // Nichts überschreiben, nächster Sync versucht es neu.
                 Logger.w(TAG, "⚠️ Could not read the server copy of ${note.id}: ${e.message}")
                 Reconciled.Postponed(UploadTaskResult.Failure(note.id, e))
             }
@@ -365,7 +374,7 @@ internal class RelocatedNotes(
         val places = orders.map { urlBuilder.serverFolder(it.folderName) }
         if (places.any { files.at(noteId, it) == null && !files.lacks(noteId, it) }) throw files.failure ?: IOException("not listed")
         val known = eTagCache.knownVersions(noteId, orders) + eTagCache.getLeftovers(noteId)
-        return files.of(noteId).filterNot { it.isIn(known) }.any { copy ->
+        return files.of(noteId).filterNot { it.isIn(known) || sentUploads.adopt(webdav, serverUrl, it) }.any { copy ->
             val remote = fetch(webdav, serverUrl, copy) ?: throw IOException("unreadable copy in folder=${copy.folder}")
             remote.textHash() != eTagCache.getBaseHash(noteId)
         }

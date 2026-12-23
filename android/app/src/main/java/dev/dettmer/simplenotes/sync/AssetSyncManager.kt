@@ -10,6 +10,7 @@ import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.toIfMatchValue
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
@@ -112,28 +113,64 @@ internal class AssetSyncManager(
         emptyMap()
     }
 
-    /** Lokal vorhandene, referenzierte Assets hochladen, die auf dem Server fehlen. */
+    /**
+     * Lokal vorhandene, referenzierte Assets hochladen, die auf dem Server fehlen oder von denen dort nur der Rest eines
+     * abgebrochenen Uploads liegt. Den ersetzt das PUT mit `If-Match`, falls ein anderes Gerät es gerade selbst hochlädt.
+     */
     suspend fun uploadMissing(
         webdav: WebDavClient,
         serverUrl: String,
         referenced: Set<String>,
         serverAssets: Map<String, WebDavResource>
     ): AssetTransferCount {
-        val toUpload = referenced.filter { it !in serverAssets && assetStore.getAssetFile(it).exists() }
+        val toUpload = referenced.filter { name ->
+            val onServer = serverAssets[name]
+            assetStore.getAssetFile(name).exists() && (onServer == null || isCutOff(webdav, serverUrl, name, onServer))
+        }
         if (toUpload.isEmpty()) return AssetTransferCount(0, 0)
         Logger.d(TAG, "🚀 Uploading ${toUpload.size} asset(s)")
 
-        return transfer(toUpload) { name -> putWithRetry(webdav, serverUrl, name) }
+        return transfer(toUpload) { name -> putWithRetry(webdav, serverUrl, name, replaces = serverAssets[name]?.etag) }
     }
 
-    /** Referenzierte Assets herunterladen, die lokal fehlen, aber auf dem Server liegen. */
+    /**
+     * 🆕 v2.28.0: Liegt auf dem Server nur ein Anfang unseres Bilds? Kostet ein GET, aber nur, wenn die Datei dort kürzer ist.
+     * Im Zweifel `false`: Dann bleibt sie, wie sie ist.
+     */
+    // ponytail: GETs nacheinander, so viele Reste gibt es nicht.
+    private fun isCutOff(webdav: WebDavClient, serverUrl: String, name: String, onServer: WebDavResource): Boolean {
+        val file = assetStore.getAssetFile(name)
+        if (onServer.contentLength !in 0 until e2ee().sealedSize(file.length())) return false
+        return try {
+            val own = file.readBytes()
+            AssetStore.isIntact(name, own) && webdav.get(urlBuilder.getAssetUrl(serverUrl, name)).use { it.readBytes() }.let { found ->
+                found.size.toLong() == onServer.contentLength && e2ee().isCutOff(found, own)
+            }
+        } catch (e: IOException) {
+            Logger.w(TAG, "⚠️ Short asset $name not checked: ${e.message}")
+            false
+        }
+    }
+
+    /** 🆕 v2.28.0: Bis v2.27.0 blieb ein halb hochgeladenes Bild auf anderen Geräten für immer halb. */
+    private fun isDamaged(name: String, onServer: WebDavResource): Boolean {
+        val file = assetStore.getAssetFile(name)
+        return e2ee().sealedSize(file.length()) < onServer.contentLength &&
+            AssetStore.isHashName(name) &&
+            !AssetStore.isIntact(name, file.readBytes())
+    }
+
+    /** Referenzierte Assets herunterladen, die lokal fehlen oder beschädigt sind, aber auf dem Server liegen. */
     suspend fun downloadMissing(
         webdav: WebDavClient,
         serverUrl: String,
         referenced: Set<String>,
         serverAssets: Map<String, WebDavResource>
     ): AssetTransferCount {
-        val toDownload = referenced.filter { it in serverAssets && !assetStore.getAssetFile(it).exists() }
+        val toDownload = referenced.filter { name ->
+            val onServer = serverAssets[name]
+            onServer != null && (!assetStore.getAssetFile(name).exists() || isDamaged(name, onServer))
+        }
         if (toDownload.isEmpty()) return AssetTransferCount(0, 0)
         Logger.d(TAG, "🚀 Downloading ${toDownload.size} asset(s)")
 
@@ -207,16 +244,20 @@ internal class AssetSyncManager(
         }
     }
 
-    /** @return `null` bei Erfolg, sonst der Fehler des letzten Versuchs. */
-    private suspend fun putWithRetry(webdav: WebDavClient, serverUrl: String, name: String): Exception? {
+    /**
+     * @param replaces ETag des Rests, den dieser Upload ersetzt, `null` = die Datei fehlt dort.
+     * @return `null` bei Erfolg, sonst der Fehler des letzten Versuchs.
+     */
+    private suspend fun putWithRetry(webdav: WebDavClient, serverUrl: String, name: String, replaces: String?): Exception? {
         val file = assetStore.getAssetFile(name)
         val url = urlBuilder.getAssetUrl(serverUrl, name)
         val mime = mimeForExtension(file.extension) ?: FALLBACK_MIME
+        val ifMatch = replaces?.takeUnless { connectionManager.preconditionsUnsupported }?.toIfMatchValue()
         var lastError: Exception? = null
 
         repeat(RETRY_COUNT + 1) { attempt ->
             try {
-                webdav.put(url, e2ee().seal(E2eeCrypto.assetContext(name), file.readBytes()), mime)
+                webdav.put(url, e2ee().seal(E2eeCrypto.assetContext(name), file.readBytes()), mime, ifMatch)
                 Logger.d(TAG, "📤 Uploaded asset: $name")
                 return null
             } catch (e: CancellationException) {
@@ -234,7 +275,7 @@ internal class AssetSyncManager(
     /** Binärer Download-Zwilling zu [dev.dettmer.simplenotes.sync.parallel.ParallelDownloader] —
      * dessen `readText()` würde Bilddaten korrumpieren.
      * 🆕 v2.28.0: Entschlüsselt **vor** dem Speichern. Sonst läge Ciphertext dauerhaft unter dem Namen im lokalen
-     * Store, und kein Sync lüde das Bild je neu. Nicht entschlüsselbar: nichts speichern, kein Retry. */
+     * Store, und kein Sync lüde das Bild je neu. Nicht entschlüsselbar oder gekürzt: nichts speichern, kein Retry. */
     private suspend fun getWithRetry(webdav: WebDavClient, serverUrl: String, name: String): Exception? {
         val url = urlBuilder.getAssetUrl(serverUrl, name)
         var lastError: Exception? = null
@@ -242,6 +283,12 @@ internal class AssetSyncManager(
         repeat(RETRY_COUNT + 1) { attempt ->
             try {
                 val bytes = e2ee().open(E2eeCrypto.assetContext(name), webdav.get(url).use { it.readBytes() })
+                if (AssetStore.isHashName(name) && !AssetStore.isIntact(name, bytes)) {
+                    Logger.e(TAG, "❌ Asset incomplete on the server, not saved: $name (${bytes.size} bytes)")
+                    return IOException("Asset $name is incomplete on the server")
+                }
+                // Ein beschädigtes weicht erst jetzt, wo das heile da ist.
+                if (assetStore.getAssetFile(name).length() != bytes.size.toLong()) assetStore.deleteAsset(name)
                 assetStore.saveAssetAs(bytes, name)
                 Logger.d(TAG, "📥 Downloaded asset: $name")
                 return null
