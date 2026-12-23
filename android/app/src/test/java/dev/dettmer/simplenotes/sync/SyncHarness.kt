@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.sync
 
+import android.app.Application
 import android.content.Context
 import dev.dettmer.simplenotes.crypto.E2EE_KEY_ALIAS
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
@@ -55,7 +56,7 @@ internal class SyncHarness {
     private val dir: File = Files.createTempDirectory("sync-harness").toFile()
     private val prefsByName = mutableMapOf<String, FakeSharedPreferences>()
 
-    val context: Context = mockk(relaxed = true) {
+    val context: Application = mockk(relaxed = true) {
         every { applicationContext } returns this@mockk
         every { filesDir } returns File(dir, "files").apply { mkdirs() }
         every { cacheDir } returns File(dir, "cache").apply { mkdirs() }

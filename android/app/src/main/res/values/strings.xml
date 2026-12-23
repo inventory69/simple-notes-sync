@@ -397,6 +397,7 @@
     <string name="e2ee_turned_off">Encryption is off</string>
     <string name="e2ee_sync_first">Sync didn\'t finish, so encryption stays on. Try again when the server is reachable.</string>
     <string name="e2ee_turn_off_conflicts">Some notes were changed on two devices. Resolve the conflicts, then try again.</string>
+    <string name="e2ee_turn_off_busy">Another device is changing notes right now, so encryption stays on. Try again in a moment.</string>
     <string name="e2ee_marker_gone_yes">Yes, sync without encryption</string>
     <string name="e2ee_marker_gone_hint">If not, check the server. Syncing stays paused and nothing on the server is changed.</string>
     <string name="e2ee_cleanup">Remove unencrypted copy</string>

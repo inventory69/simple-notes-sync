@@ -1,13 +1,20 @@
 package dev.dettmer.simplenotes.sync
 
 import com.google.gson.JsonParser
+import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.ui.settings.E2eeSettings
+import dev.dettmer.simplenotes.ui.settings.SettingsContext
 import dev.dettmer.simplenotes.utils.Constants
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -137,8 +144,14 @@ class E2eeSwitchTest {
             }
         }
 
-        assertTrue(runCatching { service().disableEncryption() }.isFailure)
+        val messages = MutableSharedFlow<String>(replay = 1)
+        val settings = E2eeSettings(
+            SettingsContext(h.context, CoroutineScope(Dispatchers.Unconfined), h.prefs, messages, MutableSharedFlow())
+        )
+        settings.disable()
+        settings.busy.first { !it }
 
+        assertEquals("R:${R.string.e2ee_turn_off_busy}", messages.first())
         h.dav.afterWrite = null
         assertTrue(SyncUrlBuilder(h.prefs).e2eeLayout)
         assertTrue(h.dav.exists("/notes-e2ee/e2ee.json"))

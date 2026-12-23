@@ -12,6 +12,7 @@ import dev.dettmer.simplenotes.sync.E2eeGate
 import dev.dettmer.simplenotes.sync.MigrationPhase
 import dev.dettmer.simplenotes.sync.MigrationStatus
 import dev.dettmer.simplenotes.sync.MigrationStop
+import dev.dettmer.simplenotes.sync.NotesKeepChangingException
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -173,7 +174,13 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
                 return@work
             }
         }
-        service.disableEncryption()
+        try {
+            service.disableEncryption()
+        } catch (e: NotesKeepChangingException) {
+            Logger.w(TAG, "Encryption stays on: ${e.message}")
+            ctx.toast(ctx.string(R.string.e2ee_turn_off_busy))
+            return@work
+        }
         ctx.toast(ctx.string(R.string.e2ee_turned_off))
         // Gleicht den Zielwechsel gleich ab. Sonst lehnte ein sofortiges Wiedereinschalten mit TARGET ab.
         service.syncNotes(ActivityLog.Trigger.SETTINGS)

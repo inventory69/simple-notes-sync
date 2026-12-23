@@ -395,6 +395,7 @@
     <string name="e2ee_turned_off">Verschlüsselung ist aus</string>
     <string name="e2ee_sync_first">Der Sync ist nicht durchgelaufen, die Verschlüsselung bleibt an. Versuche es wieder, wenn der Server erreichbar ist.</string>
     <string name="e2ee_turn_off_conflicts">Einige Notizen wurden auf zwei Geräten geändert. Löse die Konflikte und versuche es dann noch einmal.</string>
+    <string name="e2ee_turn_off_busy">Ein anderes Gerät ändert gerade Notizen, die Verschlüsselung bleibt an. Versuche es gleich noch einmal.</string>
     <string name="e2ee_marker_gone_yes">Ja, ohne Verschlüsselung synchronisieren</string>
     <string name="e2ee_marker_gone_hint">Falls nicht, prüfe den Server. Der Sync bleibt pausiert und auf dem Server wird nichts verändert.</string>
     <string name="e2ee_cleanup">Unverschlüsselte Kopie entfernen</string>

@@ -38,6 +38,9 @@ import kotlinx.coroutines.ensureActive
 
 private const val TAG = "E2eeSwitch"
 
+/** Das Ausschalten gab auf, weil ein anderes Gerät laufend schreibt. Alles bleibt verschlüsselt. */
+internal class NotesKeepChangingException : IllegalStateException("Another device keeps changing notes")
+
 /**
  * 🆕 v2.28.0 (E2EE-Slices 4C und 4D): Beitritt eines weiteren Geräts zu einem verschlüsselten Ordner und Ausschalten.
  * Läuft unter `WebDavSyncService.syncMutex`. Plan: `project-docs/simple-notes-sync/e2ee/slice-4.md`, Abschnitte C und D.
@@ -304,7 +307,8 @@ internal class E2eeSwitch(
             Logger.i(TAG, "Another round: readable copy complete=$complete, encrypted folder changed=${now != listed}")
             listed = now
         }
-        error(if (complete) "Another device keeps changing notes" else "The readable copy is still incomplete after $MAX_ROUNDS attempts")
+        if (complete) throw NotesKeepChangingException()
+        error("The readable copy is still incomplete after $MAX_ROUNDS attempts")
     }
 
     private fun encryptedFiles() = dav.list(destination).filterNot { it.isDirectory }.toSet()
