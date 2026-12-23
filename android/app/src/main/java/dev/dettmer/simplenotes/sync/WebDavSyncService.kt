@@ -718,12 +718,12 @@ class WebDavSyncService(
         return@withContext try {
             val webdav = getOrCreateWebDavClient() ?: return@withContext SyncResult(
                 isSuccess = false,
-                errorMessage = "Server-Zugangsdaten nicht konfiguriert"
+                errorMessage = context.getString(R.string.error_credentials_not_configured)
             )
 
             val serverUrl = getServerUrl() ?: return@withContext SyncResult(
                 isSuccess = false,
-                errorMessage = "Server-URL nicht konfiguriert"
+                errorMessage = context.getString(R.string.error_server_url_not_configured)
             )
 
             // Only test if directory exists or can be created
@@ -1673,13 +1673,13 @@ class WebDavSyncService(
         return@withContext try {
             val webdav = getOrCreateWebDavClient() ?: return@withContext RestoreResult(
                 isSuccess = false,
-                errorMessage = "Server-Zugangsdaten nicht konfiguriert",
+                errorMessage = context.getString(R.string.error_credentials_not_configured),
                 restoredCount = 0
             )
 
             val serverUrl = getServerUrl() ?: return@withContext RestoreResult(
                 isSuccess = false,
-                errorMessage = "Server-URL nicht konfiguriert",
+                errorMessage = context.getString(R.string.error_server_url_not_configured),
                 restoredCount = 0
             )
 
@@ -1754,7 +1754,7 @@ class WebDavSyncService(
                 Logger.w(TAG, "⚠️ No notes found on server!")
                 return@withContext RestoreResult(
                     isSuccess = false,
-                    errorMessage = "Keine Notizen auf Server gefunden",
+                    errorMessage = context.getString(R.string.restore_server_no_notes),
                     restoredCount = 0
                 )
             }
@@ -1803,7 +1803,7 @@ class WebDavSyncService(
             Logger.e(TAG, "═══════════════════════════════════════")
             RestoreResult(
                 isSuccess = false,
-                errorMessage = e.message ?: "Unbekannter Fehler",
+                errorMessage = e.message ?: context.getString(R.string.sync_error_unknown),
                 restoredCount = 0
             )
         }

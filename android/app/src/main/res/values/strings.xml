@@ -959,6 +959,7 @@
     <string name="backup_progress_failed">Backup failed</string>
     <string name="restore_progress_failed">Restore failed</string>
     <string name="restore_server_progress_failed">Download failed</string>
+    <string name="restore_server_no_notes">No notes found on the server</string>
     <string name="about_privacy_title">Privacy</string>
     <string name="about_privacy_text">This app collects no data. All notes are stored only locally on your device and on your own WebDAV server. No telemetry, no ads.</string>
     <!-- ============================= -->

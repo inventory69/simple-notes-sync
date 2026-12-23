@@ -952,6 +952,7 @@
     <string name="backup_progress_failed">Backup fehlgeschlagen</string>
     <string name="restore_progress_failed">Wiederherstellung fehlgeschlagen</string>
     <string name="restore_server_progress_failed">Download fehlgeschlagen</string>
+    <string name="restore_server_no_notes">Keine Notizen auf dem Server gefunden</string>
     <string name="about_privacy_title">Datenschutz</string>
     <string name="about_privacy_text">Diese App sammelt keine Daten. Alle Notizen werden nur lokal auf deinem Gerät und auf deinem eigenen WebDAV-Server gespeichert. Keine Telemetrie, keine Werbung.</string>
     <!-- ============================= -->
