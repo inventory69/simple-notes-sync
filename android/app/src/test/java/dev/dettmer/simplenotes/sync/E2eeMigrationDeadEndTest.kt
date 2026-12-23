@@ -6,6 +6,8 @@ import dev.dettmer.simplenotes.crypto.RecoveryCode
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.utils.Constants
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -183,5 +185,44 @@ class E2eeMigrationDeadEndTest {
             h.prefs.edit().putString(Constants.KEY_SYNC_FOLDER_NAME, "notes").apply()
             assertTrue(service().syncNotes(null).isSuccess)
         }
+    }
+
+    private fun assetStore() = AssetStore(h.context, freeBytes = { Long.MAX_VALUE / 2 })
+
+    /** Eine Notiz, deren Bild es hier nicht gibt. @return Notiz und Pfad des Bildes auf dem Server. */
+    private suspend fun noteWithoutImage(): Pair<Note, String> {
+        val image = assetStore().saveAsset("png".toByteArray(), "png")
+        assetStore().deleteAsset(image)
+        val note = Note(title = "Trip", content = "![](.assets/$image)", deviceId = "test")
+        h.storage.saveNote(note)
+        return note to "/notes-assets/$image"
+    }
+
+    @Test fun missingImageNamesTheNoteBeforeAnythingIsWritten() = runTest {
+        noteWithoutImage()
+        assertEquals(MigrationStatus(null, MigrationStop.IMAGE, listOf("Trip")), start())
+        assertTrue(h.dav.writes().isEmpty())
+    }
+
+    @Test fun imageLostWhileCopyingNamesTheNoteAndContinuesOnceItIsFixed() = runTest {
+        val (note, image) = noteWithoutImage()
+        h.dav.putFile(image, "png")
+        h.dav.respond(image, 503, method = "GET")
+        assertEquals(MigrationStatus(MigrationPhase.COPY, MigrationStop.NETWORK), start())
+        h.dav.respondNormally(image)
+        h.dav.deleteFile(image)
+        assertEquals(MigrationStatus(MigrationPhase.COPY, MigrationStop.IMAGE, listOf("Trip")), start())
+
+        h.storage.updateNote(note.id) { it.copy(content = "no image", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
+        assertEquals(MigrationStop.FINISHED, start().reason)
+    }
+
+    /** „Auf Server behalten“: Die Notiz lässt sich hier nicht öffnen, also darf ihr fehlendes Bild nichts aufhalten. */
+    @Test fun missingImageOfANoteKeptOnlyOnTheServerDoesNotBlock() = runTest {
+        FolderStore(h.context).setLocalOnly("private", true)
+        val kept = Note(title = "kept", content = "![](.assets/lost.png)", deviceId = "tablet", syncStatus = SyncStatus.SYNCED)
+        h.dav.putFile("/notes/private/${kept.id}.json", kept.toJson())
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        assertTrue(h.dav.exists("/notes-e2ee/${kept.id}.json"))
     }
 }

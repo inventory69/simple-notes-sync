@@ -34,6 +34,9 @@ import kotlinx.coroutines.ensureActive
 
 private const val TAG = "MigrationSource"
 
+/** Ein Bild, das hier und auf dem Server fehlt. [notes]: Titel der Notizen, die es zeigen. */
+internal class MissingImageException(val notes: List<String>) : IllegalStateException("Image missing here and on the server")
+
 /** Ausschließlich die alte URL. Vor dem Marker nur lesen, danach nur belegte Einzelaufträge ausführen. */
 internal class MigrationSource(
     private val context: Context,
@@ -71,7 +74,9 @@ internal class MigrationSource(
         }
         if (local.any { it.syncStatus == SyncStatus.CONFLICT }) return false
         metadata(DeletionTracker())
-        val referenced = AssetReferences.extractAllReferenced(local.filterNot { folders.isLocalOnly(it.folderName) }).toMutableSet()
+        // Name des Bildes und Titel der Notiz
+        val images = local.filterNot { folders.isLocalOnly(it.folderName) || it.syncStatus == SyncStatus.DELETED_ON_SERVER }
+            .flatMapTo(mutableSetOf(), ::imagesOf)
         val tree = sourceTree()
         if (tree == null) check(local.none { it.syncStatus == SyncStatus.SYNCED })
         val tasks = noteFiles(tree.orEmpty()).map { (folder, file) ->
@@ -81,6 +86,8 @@ internal class MigrationSource(
             check(samePath(file.path, url))
             DownloadTask(id, url, file, file.etag, file.modified?.time ?: 0L)
         }
+        // Notizen aus hier nur lokalen Ordnern lassen sich hier nicht bearbeiten. Ein fehlendes Bild hält dort nichts auf.
+        val hidden = noteFiles(tree.orEmpty()).filter { (folder, _) -> folders.isLocalOnly(folder) }.map { (_, file) -> file.name }.toSet()
         val oldPaths = pending.map { urls.plainFolderUrl(server, it.folderName) + "${it.id}.json" }.toSet()
         check(tasks.distinctBy { it.url }.size == tasks.size)
         check(tasks.groupBy { it.noteId }.all { (_, copies) -> copies.count { it.url !in oldPaths } <= 1 })
@@ -89,16 +96,20 @@ internal class MigrationSource(
             for (result in downloader.downloadAll(batch)) {
                 if (result is DownloadTaskResult.Failure) throw result.error
                 check(result is DownloadTaskResult.Success)
-                referenced.addAll(AssetReferences.extractAssetNames(checkedNote(result.content, result.noteId).content))
+                val note = checkedNote(result.content, result.noteId)
+                if ("${note.id}.json" !in hidden) images.addAll(imagesOf(note))
             }
         }
-        val missing = referenced.filterNot { assets.getAssetFile(it).isFile }
+        val missing = images.filterNot { (name, _) -> assets.getAssetFile(name).isFile }
         if (missing.isNotEmpty()) {
-            val available = dav.list(urls.getAssetsUrl(server)).filterNot { it.isDirectory }.map { it.name }.toSet()
-            check(available.containsAll(missing))
+            val available = dav.listOrNull(urls.getAssetsUrl(server)).orEmpty().filterNot { it.isDirectory }.map { it.name }.toSet()
+            val lost = missing.filterNot { (name, _) -> name in available }
+            if (lost.isNotEmpty()) throw MissingImageException(lost.map { (_, title) -> title }.distinct())
         }
         return true
     }
+
+    private fun imagesOf(note: Note) = AssetReferences.extractAssetNames(note.content).map { it to note.title }
 
     /** Wie der normale Sync: Nur `<uuid>.json` ist eine Notiz. Fremdes bleibt unberührt im Klartextordner. */
     private fun noteFiles(tree: Map<String?, List<WebDavResource>>): List<Pair<String?, WebDavResource>> {

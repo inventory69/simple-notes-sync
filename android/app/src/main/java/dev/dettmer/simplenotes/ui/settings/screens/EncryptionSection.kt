@@ -111,7 +111,7 @@ fun EncryptionSection(viewModel: SettingsViewModel) {
         SettingsGroup(
             title = null,
             rows = rows.map { row -> { pos -> row(pos, !busy) } },
-            footer = footer(status)?.let { stringResource(it) }
+            footer = footer(status)
         )
     }
 }
@@ -128,10 +128,12 @@ private fun statusText(status: Status): Int = when (status) {
     is Status.Migrating -> R.string.e2ee_status_migrating
 }
 
-private fun footer(status: Status): Int? = when (status) {
-    Status.Off -> R.string.e2ee_turn_on_warning
-    Status.MarkerGone -> R.string.e2ee_marker_gone_hint
-    is Status.Migrating -> E2eeSettings.stopMessage(status.stop)
+@Composable
+private fun footer(status: Status): String? = when (status) {
+    Status.Off -> stringResource(R.string.e2ee_turn_on_warning)
+    Status.MarkerGone -> stringResource(R.string.e2ee_marker_gone_hint)
+    is Status.Migrating ->
+        stringResource(E2eeSettings.stopMessage(status.stop), E2eeSettings.titles(status.notes, stringResource(R.string.untitled)))
     else -> null
 }
 

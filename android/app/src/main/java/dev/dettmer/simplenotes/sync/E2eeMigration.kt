@@ -54,7 +54,7 @@ internal enum class MigrationPhase { PREPARED, CLAIMED, SOURCE, SWITCHING, COPY,
 
 /**
  * [LEFTOVER]: `<sf>-e2ee/` oder `<sf>-e2ee-assets/` ohne Marker, Rest einer früheren Verschlüsselung. Ersetzen nur nach Rückfrage.
- * [MARKER]: Der Marker eines anderen Geräts. [MARKER_GONE]: Der eigene ist weg.
+ * [MARKER]: Der Marker eines anderen Geräts. [MARKER_GONE]: Der eigene ist weg. [IMAGE]: Ein Bild fehlt hier und auf dem Server.
  * [ABORTED_ELSEWHERE]: Verworfen, das alte Ziel blieb unangetastet.
  */
 internal enum class MigrationStop {
@@ -69,11 +69,13 @@ internal enum class MigrationStop {
     STORAGE,
     CONFLICT,
     SOURCE,
+    IMAGE,
     NETWORK,
     FINISHED
 }
 
-internal data class MigrationStatus(val phase: MigrationPhase?, val reason: MigrationStop)
+/** [notes]: Titel der Notizen, deren Bild fehlt ([MigrationStop.IMAGE]). */
+internal data class MigrationStatus(val phase: MigrationPhase?, val reason: MigrationStop, val notes: List<String> = emptyList())
 
 /** Läuft ausschließlich unter WebDavSyncService.syncMutex. Kein normaler Sync vor dem Abschluss. */
 @Suppress("TooManyFunctions", "LargeClass") // Eine Phase je Funktion, die Reihenfolge liest sich besser in einer Klasse.
@@ -127,6 +129,8 @@ internal class E2eeMigration(
             stopped(e, reason)
         } catch (e: IOException) {
             stopped(e, MigrationStop.NETWORK)
+        } catch (e: MissingImageException) {
+            stopped(e, MigrationStop.IMAGE).copy(notes = e.notes)
         } catch (e: Exception) {
             stopped(e, reason)
         } finally {
@@ -432,7 +436,15 @@ internal class E2eeMigration(
         val hidden = source.hiddenCopies(notes.mapTo(mutableSetOf()) { it.id })
         val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
         parallel((AssetReferences.extractAllReferenced(notes + hidden) - present).toList()) { name ->
-            dav.put(urls.getAssetUrl(server, name), state.seal(E2eeCrypto.assetContext(name), assetBytes(name)), "application/octet-stream")
+            val bytes = assetBytes(name)
+            if (bytes == null) {
+                val affected = notes.filter { name in AssetReferences.extractAssetNames(it.content) }
+                if (affected.isNotEmpty()) throw MissingImageException(affected.map { it.title })
+                // Nur in einer ausgeblendeten Serverkopie. Die lässt sich hier nicht bearbeiten, der Halt ließe sich nie beheben.
+                Logger.w(TAG, "An image of a note kept only on the server is missing everywhere")
+                return@parallel
+            }
+            dav.put(urls.getAssetUrl(server, name), state.seal(E2eeCrypto.assetContext(name), bytes), "application/octet-stream")
         }
         val cache = ETagCache(prefs)
         val due = notes.filter {
@@ -446,11 +458,16 @@ internal class E2eeMigration(
         dav.put(destination + FolderSyncManager.FOLDERS_FILE_NAME, state.seal(E2eeCrypto.FOLDERS, folderList), "application/json")
     }
 
-    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. Fehlt es auch dort, bleibt der Auftrag offen. */
-    private fun assetBytes(name: String): ByteArray {
+    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. `null`: Es fehlt auch dort. */
+    private fun assetBytes(name: String): ByteArray? {
         val local = AssetStore(context).getAssetFile(name)
         if (local.isFile) return local.readBytes()
-        return dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
+        return try {
+            dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
+        } catch (e: WebDavException) {
+            if (!e.isWebDavNotFound()) throw e
+            null
+        }
     }
 
     private suspend fun <T> parallel(items: List<T>, action: (T) -> Unit) = coroutineScope {
@@ -494,7 +511,8 @@ internal class E2eeMigration(
             }
         }
         ETagCache(prefs).batchUpdate(updates)
-        if (!verifyAssets(AssetReferences.extractAllReferenced(notes + hidden), state)) complete = false
+        val assetsComplete = verifyAssets(AssetReferences.extractAllReferenced(notes), AssetReferences.extractAllReferenced(hidden), state)
+        if (!assetsComplete) complete = false
         reason = MigrationStop.OWNERSHIP
         val written = try {
             dav.readMetadata(destination + FolderSyncManager.FOLDERS_FILE_NAME, state, E2eeCrypto.FOLDERS)?.folderEntries()
@@ -532,12 +550,15 @@ internal class E2eeMigration(
         return notes
     }
 
-    /** Jedes benötigte Bild entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. */
-    private suspend fun verifyAssets(needed: Set<String>, state: E2eeState): Boolean {
+    /**
+     * Jedes benötigte Bild entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. Eins aus [hidden], den
+     * ausgeblendeten Serverkopien, darf fehlen, wenn es das auch im Klartext tut.
+     */
+    private suspend fun verifyAssets(shown: Set<String>, hidden: Set<String>, state: E2eeState): Boolean {
         reason = MigrationStop.NETWORK
         val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
         val store = AssetStore(context)
-        for (name in needed.intersect(present)) {
+        for (name in (shown + hidden).intersect(present)) {
             currentCoroutineContext().ensureActive()
             val url = urls.getAssetUrl(server, name)
             val bytes = try {
@@ -552,7 +573,7 @@ internal class E2eeMigration(
             check(!local.isFile || local.readBytes().contentEquals(bytes))
             reason = MigrationStop.NETWORK
         }
-        return present.containsAll(needed)
+        return present.containsAll(shown) && (hidden - present).all { assetBytes(it) == null }
     }
 
     private fun dropBroken(url: String) {
