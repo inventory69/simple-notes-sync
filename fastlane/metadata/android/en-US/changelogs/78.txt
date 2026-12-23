@@ -1,0 +1,13 @@
+🦪 v2.28.0 - Encryption
+
+• Beta: end-to-end encryption (Settings → Security). Back up and update all devices first
+• Checked entries offered while typing
+• Checklist sort: unchecked first, A → Z
+• Cards: creation date, link option
+• Fix: encrypted backups with app lock
+• Fix: "Keep mine" applies everywhere
+• Fix: "Replace" checks the server first
+• Updated translations: RU, ZH, IT
+• And more...
+
+Thanks to SilentCoderHere, Sythelux, Hyphonical, PONYATIN, heretic43, hamburger2048, redenfire!

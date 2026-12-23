@@ -19,7 +19,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Weitere Geräte treten mit der Passphrase oder dem Wiederherstellungscode bei. Beim Ausschalten werden die Notizen wieder unverschlüsselt geschrieben
 - Bevor die verschlüsselte Kopie gelöscht wird, liest die App jede geschriebene Datei zurück und vergleicht sie. Was nicht richtig angekommen ist, wird neu geschrieben. Hilft das nicht, bleibt die Verschlüsselung an. Sie bleibt auch an, solange ein anderes Gerät laufend Notizen ändert, und die App bittet dich, es gleich noch einmal zu versuchen
 - Notizen, die du mit eingeschalteter Verschlüsselung endgültig gelöscht hast, bleiben auch nach dem Ausschalten gelöscht, selbst wenn ein anderes Gerät seitdem nicht synchronisiert hat
-- Auch die Desktop-App kann die Verschlüsselung ein- und ausschalten und beitreten, ab der Version, die zusammen mit dieser erscheint. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
+- Auch die Desktop-App kann die Verschlüsselung ein- und ausschalten und beitreten, ab Version 0.18.0. Ältere Desktop-Versionen können verschlüsselte Notizen nicht lesen. Apps älter als 2.20.0 bemerken die Verschlüsselung nicht, aktualisiere deshalb zuerst alle Geräte
 - Das ist eine Beta. Mach bitte vor dem Ausprobieren ein Backup
 - Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
 
@@ -78,6 +78,14 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 **Sync-Meldungen in deiner Sprache** ([a370aa0](https://github.com/inventory69/simple-notes-sync/commit/a370aa0))
 - Einige Meldungen beim Sync und beim Wiederherstellen erschienen in jeder Sprache auf Deutsch. Sie sind jetzt übersetzt
+- Danke an [@Hyphonical](https://github.com/Hyphonical) für die Meldung!
+
+### 🌍 Übersetzungen
+
+- **Chinesisch (vereinfacht)** (99%): [@heretic43](https://github.com/heretic43), hamburger2048
+- **Italienisch** (91%): [@redenfire](https://github.com/redenfire)
+- **Russisch** (99%): PONYATIN
+- Die neuen Texte dieses Releases gibt es vorerst auf Englisch, Deutsch, Russisch und Chinesisch, die anderen Sprachen folgen mit dem nächsten Update
 
 ---
 

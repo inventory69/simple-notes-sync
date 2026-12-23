@@ -52,7 +52,7 @@ Turn it on under **Settings → Security**. You choose a passphrase and get a re
 
 The app then copies your notes into `notes-e2ee/` and your images into `notes-e2ee-assets/`, encrypted. Folder names are stored inside the encrypted notes, so the encrypted folder has no subfolders. The old unencrypted `notes/` folder stays on the server for now, removing it becomes possible in a later version. Markdown copies are turned off while encryption is on.
 
-Other devices join with the passphrase or the recovery code under **Settings → Security**. [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) can join too, update it to the latest version first.
+Other devices join with the passphrase or the recovery code under **Settings → Security**. [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) can join too, from version 0.18.0 on.
 
 You can turn encryption on or off in the Android app and in Simple Notes Desktop. Turning it off works on every device that has joined. It writes the notes back unencrypted and checks them before the encrypted copy is deleted. If that does not finish, encryption stays on. Your other devices ask before they sync without encryption.
 
@@ -60,7 +60,7 @@ You can turn encryption on or off in the Android app and in Simple Notes Desktop
 
 A device that cannot read the encrypted folder must not keep writing into the old one, otherwise it would report "synced" while nobody reads its notes. So every sync first checks for `notes-e2ee/e2ee.json`. If it is there and this device has not joined, the app pauses: no uploads, downloads or deletions on the server, Markdown files and images included. Your notes stay on the device and changes you make are kept for later. The sync status dialog shows **Sync paused** with a **Try again** button, and you get one notification.
 
-The app does this from version 2.20.0 on, Simple Notes Desktop from version 0.15.0 on. Older versions do not notice the encryption, so update all your devices first. Joining needs version 2.28.0 of the app or the latest Simple Notes Desktop.
+The app does this from version 2.20.0 on, Simple Notes Desktop from version 0.15.0 on. Older versions do not notice the encryption, so update all your devices first. Joining needs version 2.28.0 of the app or 0.18.0 of Simple Notes Desktop.
 
 To continue, update the app on this device and enter the passphrase or recovery code under **Settings → Security**, or turn encryption off on a device that has joined.
 

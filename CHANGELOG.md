@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Other devices join with the passphrase or the recovery code. Turning encryption off writes the notes back unencrypted
 - Before the encrypted copy is deleted, the app reads back every file it has written and compares it. Anything that did not arrive correctly is written again. If that does not help, encryption stays on. It also stays on while another device keeps changing notes, and the app asks you to try again in a moment
 - Notes you deleted permanently while encryption was on stay deleted after it is turned off, even if another device had not synced since
-- The desktop app can turn encryption on and off and join too, starting with the version released together with this one. Older desktop versions cannot read encrypted notes. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
+- The desktop app can turn encryption on and off and join too, starting with version 0.18.0. Older desktop versions cannot read encrypted notes. Apps older than 2.20.0 do not notice the encryption, so update all your devices first
 - This is a beta. Please make a backup before trying it
 - Thanks to [@SilentCoderHere](https://github.com/SilentCoderHere) for the request!
 
@@ -78,6 +78,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 **Sync Messages in Your Language** ([a370aa0](https://github.com/inventory69/simple-notes-sync/commit/a370aa0))
 - A few sync and restore messages always appeared in German. They are translated now
+- Thanks to [@Hyphonical](https://github.com/Hyphonical) for the report!
+
+### 🌍 Translations
+
+- **Chinese (Simplified)** (99%): [@heretic43](https://github.com/heretic43), hamburger2048
+- **Italian** (91%): [@redenfire](https://github.com/redenfire)
+- **Russian** (99%): PONYATIN
+- The new texts of this release are in English, German, Russian and Chinese for now and follow in the other languages with the next update
 
 ---
 
