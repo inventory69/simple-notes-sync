@@ -40,7 +40,7 @@ alt="Get it on Google Play" align="center" height="80" /></a>
 <strong>English</strong> · <a href="README.de.md">Deutsch</a>
 </div>
 
-Notes for Android that work offline and sync with your own WebDAV server. No account, no cloud, no tracking.
+Open source, local-first notes and checklists for Android. They work offline and sync with your own WebDAV server. No account or cloud needed, no tracking.
 
 I built this so my notes would sync with the WebDAV server at home on their own, as soon as I get home. That is still the core idea. Everything else grew around it, and the app works just as well without any server.
 
@@ -55,7 +55,8 @@ I built this so my notes would sync with the WebDAV server at home on their own,
 
 ## Highlights
 
-- **Your server, no account.** Notes live on your phone and sync with any WebDAV server: Nextcloud, ownCloud, a NAS or the small Docker server in this repo. Without a server the app works just as well.
+- **Your server, no account.** Notes live on your phone and sync with any WebDAV server: Nextcloud, ownCloud, Nutstore, a NAS or the small Docker server in this repo. Without a server the app works just as well.
+- **End-to-end encryption (beta).** Turn it on and the server only stores encrypted files. It works across Android, Windows and Linux, see [SYNC.md](docs/SYNC.md#end-to-end-encryption).
 - **No silent overwrites.** If a note changed on two devices, you compare both versions side by side and pick the one that stays.
 - **Markdown that pastes well.** Live highlighting, tables and a preview. Pasting from a web page, Word or Google Docs keeps headings, lists, links and tables. Share a note as a PDF with formatting and images.
 - **Images in notes.** Paste or pick them, resize them, place several side by side.
@@ -63,7 +64,8 @@ I built this so my notes would sync with the WebDAV server at home on their own,
 - **Widgets you can write in.** Edit a note in a small card over the home screen and check items right in the widget.
 - **Obsidian and desktop.** Optional Markdown copies of every note on the server, edits made there come back into the app. [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) for Windows and Linux uses the same folder.
 - **Coming from Google Keep?** Import a Takeout export, checklists and colors included.
-- **Private by design.** Local only folders that never leave the phone, app lock, encrypted backups, no analytics and no Google services. 12 languages.
+- **Private by design.** Local only folders that never leave the phone, app lock, encrypted backups, no analytics and no Google services.
+- **Free and open source (FOSS).** AGPL v3, on F-Droid and IzzyOnDroid. Material 3 design with light, dark and AMOLED themes, 12 languages.
 
 All features: [docs/FEATURES.md](docs/FEATURES.md)
 
@@ -103,7 +105,7 @@ Already running Nextcloud or another WebDAV server? Skip the server part. The [q
 
 ## What's next
 
-Optional end-to-end encryption for the sync folder is in beta ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)), see [SYNC.md](docs/SYNC.md#end-to-end-encryption). The latest version of Simple Notes Desktop supports it too. Ideas and votes on what comes after that live in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
+End-to-end encryption is in beta, feedback is welcome in [#9](https://github.com/inventory69/simple-notes-sync/issues/9). Ideas and votes on what comes after that live in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
 
 ## Documentation
 
