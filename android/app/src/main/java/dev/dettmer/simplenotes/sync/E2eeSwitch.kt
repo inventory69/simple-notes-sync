@@ -264,7 +264,9 @@ internal class E2eeSwitch(
         val purged = deletions.filter { (id, deletedAt) ->
             val local = storage.loadNote(id)
             val unchanged = local == null ||
-                local.syncStatus == SyncStatus.SYNCED && local.updatedAt <= deletedAt && !folders.isLocalOnly(local.folderName)
+                local.syncStatus == SyncStatus.SYNCED &&
+                local.updatedAt <= deletedAt &&
+                !folders.isLocalOnly(local.folderName)
             unchanged && copies[id].orEmpty().all { (_, file) -> file.modified?.let { it.time <= deletedAt } == true }
         }.map { it.first }.distinct()
         purged.forEach { storage.deleteNote(it) }

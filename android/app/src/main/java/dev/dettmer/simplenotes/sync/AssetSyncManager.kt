@@ -143,9 +143,10 @@ internal class AssetSyncManager(
         if (onServer.contentLength !in 0 until e2ee().sealedSize(file.length())) return false
         return try {
             val own = file.readBytes()
-            AssetStore.isIntact(name, own) && webdav.get(urlBuilder.getAssetUrl(serverUrl, name)).use { it.readBytes() }.let { found ->
-                found.size.toLong() == onServer.contentLength && e2ee().isCutOff(found, own)
-            }
+            AssetStore.isIntact(name, own) &&
+                webdav.get(urlBuilder.getAssetUrl(serverUrl, name)).use { it.readBytes() }.let { found ->
+                    found.size.toLong() == onServer.contentLength && e2ee().isCutOff(found, own)
+                }
         } catch (e: IOException) {
             Logger.w(TAG, "⚠️ Short asset $name not checked: ${e.message}")
             false
