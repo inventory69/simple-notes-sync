@@ -46,6 +46,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Shared Folders After a Failed Read** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
 - If the server could not deliver the shared folder list or the list of deleted notes, for example after a timeout, the next sync could replace it with this device's state alone. Folders, colors and deletions from other devices are now kept, and the sync tries again next time
 
+**Interrupted Uploads** ([11546fd](https://github.com/inventory69/simple-notes-sync/commit/11546fd))
+- If the connection drops while a note is being uploaded, the next sync uploads it again. The app no longer reports a conflict with your own change, and syncing an encrypted folder continues as usual
+- Images that only partly reached the server are uploaded again, and partly downloaded images are no longer saved
+
+**Interrupted Uploads of the Shared Lists** ([be51701](https://github.com/inventory69/simple-notes-sync/commit/be51701))
+- The list of deleted notes and the folder list on the server are shared by all your devices. If the connection drops while one of them is being uploaded, your devices write it again completely within the next syncs. Before, an encrypted list could stay unreadable, and deletions kept waiting
+- Deletions and folders from other devices are kept. The app only replaces a list that is clearly cut off, never after a network error, with a different key or in a newer format
+
+**Interrupted Uploads of Markdown Files** ([4ab9db7](https://github.com/inventory69/simple-notes-sync/commit/4ab9db7))
+- If only the beginning of a Markdown file reached the server, the device that sent it writes the whole file again with its next sync
+- If another device with Markdown import syncs before that, it keeps the complete note and shows a conflict. "Keep mine" writes the whole file again, "Use server version" takes the shorter text. Once the file is complete again, the conflict goes away on its own
+- The same question appears when only the end of a note was removed in another editor and the `updated` time stayed the same. All other edits are imported as before
+
 **Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z
 
@@ -82,7 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🌍 Translations
 
-- **Chinese (Simplified)** (99%): [@heretic43](https://github.com/heretic43), hamburger2048
+- **Chinese (Simplified)** (100%): [@heretic43](https://github.com/heretic43), hamburger2048
 - **Italian** (91%): [@redenfire](https://github.com/redenfire)
 - **Russian** (99%): PONYATIN
 - The new texts of this release are in English, German, Russian and Chinese for now and follow in the other languages with the next update
