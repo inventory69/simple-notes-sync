@@ -46,6 +46,19 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Geteilte Ordner nach einem Lesefehler** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
 - Konnte der Server die gemeinsame Ordnerliste oder die Liste gelöschter Notizen nicht liefern, etwa nach einem Timeout, konnte der nächste Sync sie mit dem Stand dieses Geräts allein ersetzen. Ordner, Farben und Löschungen anderer Geräte bleiben jetzt erhalten, und der Sync versucht es beim nächsten Mal erneut
 
+**Abgebrochene Uploads** ([11546fd](https://github.com/inventory69/simple-notes-sync/commit/11546fd))
+- Bricht die Verbindung beim Hochladen einer Notiz ab, lädt der nächste Sync sie noch einmal hoch. Die App meldet keinen Konflikt mit deiner eigenen Änderung mehr, und ein verschlüsselter Ordner synchronisiert normal weiter
+- Bilder, die nur zum Teil auf dem Server angekommen sind, werden erneut hochgeladen, und nur zum Teil geladene Bilder werden nicht mehr gespeichert
+
+**Abgebrochene Uploads der gemeinsamen Listen** ([be51701](https://github.com/inventory69/simple-notes-sync/commit/be51701))
+- Die Liste gelöschter Notizen und die Ordnerliste auf dem Server teilen sich alle deine Geräte. Bricht die Verbindung beim Hochladen einer der beiden ab, schreiben deine Geräte sie bei den nächsten Syncs wieder vollständig. Bisher konnte eine verschlüsselte Liste unlesbar bleiben, und Löschungen warteten weiter
+- Löschungen und Ordner anderer Geräte bleiben erhalten. Die App ersetzt nur eine Liste, die eindeutig abgeschnitten ist, nie nach einem Netzfehler, bei einem anderen Schlüssel oder in einem neueren Format
+
+**Abgebrochene Uploads von Markdown-Dateien** ([4ab9db7](https://github.com/inventory69/simple-notes-sync/commit/4ab9db7))
+- Ist nur der Anfang einer Markdown-Datei auf dem Server angekommen, schreibt das Gerät, das sie gesendet hat, sie beim nächsten Sync neu
+- Synchronisiert ein anderes Gerät mit Markdown-Import vorher, behält es die vollständige Notiz und zeigt einen Konflikt. „Meine behalten“ schreibt die Datei wieder ganz, „Server-Fassung nehmen“ übernimmt den kürzeren Text. Ist die Datei wieder vollständig, verschwindet der Konflikt von selbst
+- Dieselbe Frage kommt, wenn in einem anderen Editor nur das Ende einer Notiz entfernt wurde und die `updated`-Zeit gleich blieb. Alle anderen Bearbeitungen werden wie bisher übernommen
+
 **Umlaute beim Sortieren von Checklisten** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In den Sortierungen A → Z und Z → A stehen Einträge wie „Äpfel“ oder „Öl“ jetzt beim Grundbuchstaben statt hinter Z
 
@@ -82,7 +95,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🌍 Übersetzungen
 
-- **Chinesisch (vereinfacht)** (99%): [@heretic43](https://github.com/heretic43), hamburger2048
+- **Chinesisch (vereinfacht)** (100%): [@heretic43](https://github.com/heretic43), hamburger2048
 - **Italienisch** (91%): [@redenfire](https://github.com/redenfire)
 - **Russisch** (99%): PONYATIN
 - Die neuen Texte dieses Releases gibt es vorerst auf Englisch, Deutsch, Russisch und Chinesisch, die anderen Sprachen folgen mit dem nächsten Update

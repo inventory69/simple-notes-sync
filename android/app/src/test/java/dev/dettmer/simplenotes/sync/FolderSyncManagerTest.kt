@@ -194,10 +194,10 @@ class FolderSyncManagerTest {
         assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/"))
     }
 
-    /** Wie auf dem Desktop: vollständig gelesener, aber kaputter Inhalt zählt als leer und wird neu geschrieben. */
-    @Test fun `sync rewrites an unparseable server file`() = runTest {
+    /** Vollständige Liste mit kaputten Einträgen. Abgerissene Dateien: [CutOffListTest]. */
+    @Test fun `sync rewrites a list with broken entries`() = runTest {
         folderStore.replaceMeta(listOf(FolderMeta("A", updatedAt = 100L)))
-        for (broken in listOf("[{}]", """["A"]""", "{")) {
+        for (broken in listOf("[{}]", """["A"]""")) {
             val webdav = webDavWith(broken)
             assertEquals(Outcome.UNCHANGED, manager.sync(webdav, "https://server/"))
             verify(exactly = 1) { webdav.put(any(), any<ByteArray>(), any()) }

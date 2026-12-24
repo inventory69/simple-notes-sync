@@ -1166,7 +1166,7 @@
     <string name="e2ee_status_migrating">正在加密同步文件夹。暂停同步直到它完成。</string>
     <string name="e2ee_busy">正在工作……保持本应用打开。</string>
     <string name="e2ee_turn_on">打开加密</string>
-    <string name="e2ee_turn_on_warning">其他设备停止同步这个文件夹直到你在那边输入密码短语。旧的应用版本和桌面应用还不能读取加密的文件夹。现在未加密的文件保留在服务器。</string>
+    <string name="e2ee_turn_on_warning">其他设备停止同步这个文件夹直到你在那边输入密码短语。旧的应用版本和桌面应用无法读取加密的文件夹，因此先升级它们。现在未加密的文件保留在服务器。</string>
     <string name="e2ee_passphrase">密码短语</string>
     <string name="e2ee_passphrase_repeat">重复密码短语</string>
     <string name="e2ee_passphrase_hint">没有人可以重置密码短语，即使服务器管理员也不行。你在每个设备上都需要它。</string>
@@ -1223,4 +1223,9 @@
     <string name="e2ee_leftover_title">替换旧的加密笔记?</string>
     <string name="e2ee_leftover_text">服务器仍有这个同步文件夹之前配置的加密笔记。它们的加密文件 e2ee.json 缺失， 因此只有旧密钥能打开它们。要打开加密，会从服务器删除这些笔记。这台设备上的笔记会保持原样。</string>
     <string name="e2ee_leftover_replace">删除并打开</string>
+    <string name="e2ee_turn_off_busy">另一台设备正在更改笔记，因此加密保持开启。请稍候再试。</string>
+    <string name="e2ee_aborted_elsewhere">已取消加密。之前的服务器或同步文件夹可能仍有以 -e2ee 结尾的未完成的文件夹。如果要再次使用该文件夹，请在这删除它。</string>
+    <string name="e2ee_stop_marker_gone">服务器上没有 e2ee.json 加密文件。要在无此文件情况下同步请取消加密。可读的笔记仍在服务器上。</string>
+    <string name="e2ee_stop_image">此设备和该服务器上都没有图片。受影响的笔记：%1$s。删除那里的图片或再次添加图片，然后重试。</string>
+    <string name="restore_server_no_notes">服务器上未找到笔记</string>
 </resources>

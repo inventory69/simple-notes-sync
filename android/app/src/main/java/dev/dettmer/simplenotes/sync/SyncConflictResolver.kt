@@ -5,11 +5,13 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.models.ChecklistNesting
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.etagsMatch
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
@@ -60,6 +62,9 @@ class SyncConflictResolver(
      * `updatedAt` rückt auf jetzt, wie in der Desktop-App. War die eigene Bearbeitung die ältere, hielte
      * das andere Gerät sonst seine Fassung für die neuere und meldete denselben Konflikt noch einmal.
      * [Note.editedAt] bleibt stehen, der Text hat sich nicht geändert.
+     *
+     * 🆕 v2.28.0: Ging es nur um die Markdown-Kopie ([ETagCache.getHeldMd]), bleibt der ETag der JSON stehen: Hat sie
+     * inzwischen jemand geändert, soll der Upload das merken. Der Export schreibt danach die Kopie neu.
      */
     suspend fun keepLocal(noteId: String): Boolean = WebDavSyncService.withSyncPaused {
         !E2eeGate.migrating(context) && keepLocalPaused(noteId)
@@ -68,7 +73,11 @@ class SyncConflictResolver(
     private suspend fun keepLocalPaused(noteId: String): Boolean = withContext(ioDispatcher) {
         if (storage.loadNote(noteId) == null) return@withContext false
         PendingServerDeletions(context).forgetReplaced(noteId)
-        eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
+        if (eTagCache.getHeldMd(noteId) == null) {
+            eTagCache.batchUpdate(mapOf("etag_json_$noteId" to null))
+        } else {
+            eTagCache.rejectHeldMd(noteId)
+        }
         prefs.edit { remove("content_hash_$noteId") }
         // Erst die Caches leeren, dann PENDING: ein Sync dazwischen lädt sonst mit altem ETag hoch.
         val note = storage.updateNote(noteId) {
@@ -102,11 +111,13 @@ class SyncConflictResolver(
      * @return `null`, wenn die Notiz lokal fehlt, kein Server eingerichtet ist oder der GET scheitert.
      */
     suspend fun fetchServerVersion(noteId: String): Note? = WebDavSyncService.withSyncPaused {
-        if (E2eeGate.migrating(context)) null else fetchWithPlace(noteId)?.first
+        if (E2eeGate.migrating(context)) null else fetchWithPlace(noteId)?.note
     }
 
-    /** Dazu die Datei, aus der sie stammt, falls die nicht am Platz der lokalen Notiz liegt. */
-    private suspend fun fetchWithPlace(noteId: String): Pair<Note, ServerCopy?>? = withContext(ioDispatcher) {
+    /** @param elsewhere die Datei, aus der [note] stammt, falls sie nicht am Platz der lokalen Notiz liegt. */
+    private class ServerVersion(val note: Note, val elsewhere: ServerCopy?, val fromMarkdown: Boolean)
+
+    private suspend fun fetchWithPlace(noteId: String): ServerVersion? = withContext(ioDispatcher) {
         val local = storage.loadNote(noteId) ?: return@withContext null
         val serverUrl = prefs.getString(Constants.KEY_SERVER_URL, null)
         if (serverUrl.isNullOrBlank()) {
@@ -119,6 +130,7 @@ class SyncConflictResolver(
         }
 
         var elsewhere: ServerCopy? = null
+        var fromMarkdown = false
         val remote = try {
             // 🆕 v2.20.0 (E2EE-Slice 1): Ordner verschlüsselt → die Klartext-Datei ist veraltet und
             // darf die lokale Änderung nicht ersetzen. Fail-closed, „Meine behalten" bleibt.
@@ -130,8 +142,11 @@ class SyncConflictResolver(
             } else {
                 val foreign = foreignFile(webdav, serverUrl, local)
                 elsewhere = foreign?.takeIf { it.folder != local.folderName }
+                // Die JSON kennt dieses Gerät, also geht es um die Markdown-Kopie.
+                val markdown = if (etagsMatch(foreign?.etag, eTagCache.getJsonETag(noteId))) readHeldMarkdown(webdav, local) else null
+                fromMarkdown = markdown != null
                 // Nicht mit `?:`: `folder = null` ist die Wurzel, dort liegt der Papierkorb.
-                readNote(webdav, serverUrl, if (foreign != null) foreign.folder else local.folderName, noteId, state)
+                markdown ?: readNote(webdav, serverUrl, if (foreign != null) foreign.folder else local.folderName, noteId, state)
             }
         } catch (e: java.io.IOException) {
             Logger.e(TAG, "❌ Failed to fetch server version of $noteId: ${e.message}")
@@ -141,8 +156,31 @@ class SyncConflictResolver(
         }
         remote?.let {
             val folder = if (urlBuilder.e2eeLayout) it.folderName?.let(FolderNameValidator::sanitize) else local.folderName
-            it.copy(folderName = folder) to elsewhere
+            ServerVersion(it.copy(folderName = folder), elsewhere, fromMarkdown)
         }
+    }
+
+    /**
+     * 🆕 v2.28.0: [local] mit Titel und Text der Markdown-Kopie, auf deren Entscheidung sie wartet. `null`, wenn sie auf
+     * keine wartet oder die Datei fehlt.
+     */
+    private fun readHeldMarkdown(webdav: WebDavClient, local: Note): Note? {
+        val url = eTagCache.getMdPath(local.id)?.takeIf { eTagCache.getHeldMd(local.id) != null } ?: return null
+        val file = try {
+            webdav.get(url).use { it.bufferedReader().readText() }
+        } catch (e: java.io.IOException) {
+            if (!e.isWebDavNotFound()) throw e
+            return null
+        }
+        val parsed = Note.fromMarkdown(file) ?: throw java.io.IOException("Markdown copy not readable")
+        val version = local.copy(
+            // Endet die Datei vor dem Titel, nennt der Parser sie „Untitled“.
+            title = if (file.lineSequence().any { it.startsWith("# ") && it.length > 2 }) parsed.title else local.title,
+            content = parsed.content,
+            checklistItems = ChecklistNesting.withLevelsFrom(parsed.checklistItems, local.checklistItems)
+        )
+        // Eine Checkliste zeigt den Text, den erst das Speichern bildet.
+        return Note.fromJson(version.toJson())
     }
 
     /**
@@ -183,15 +221,22 @@ class SyncConflictResolver(
     }
 
     private suspend fun useServerPaused(noteId: String): Boolean = withContext(ioDispatcher) {
-        val (remote, elsewhere) = fetchWithPlace(noteId) ?: return@withContext false
+        val version = fetchWithPlace(noteId) ?: return@withContext false
+        val remote = version.note
+        val elsewhere = version.elsewhere
 
-        if (elsewhere == null) {
+        if (version.fromMarkdown) {
+            // Die JSON hat noch den langen Text, sie muss hoch.
+            val now = maxOf(clock(), remote.updatedAt + 1)
+            storage.saveNote(remote.copy(syncStatus = SyncStatus.PENDING, updatedAt = now, contentUpdatedAt = now))
+        } else if (elsewhere == null) {
             storage.saveNote(remote.copy(syncStatus = SyncStatus.SYNCED))
         } else {
             // Sie ersetzt am Platz der Notiz eine Fassung, die jünger sein kann. Andere Geräte hielten ihre sonst für die neuere.
             val replaced = storage.loadNote(noteId)?.updatedAt ?: 0L
             storage.saveNote(remote.copy(syncStatus = SyncStatus.PENDING, updatedAt = maxOf(replaced, remote.updatedAt) + 1))
         }
+        eTagCache.clearHeldMd(noteId)
         // Erst jetzt ist sie übernommen, der Sync darf genau diese Fassung dort löschen.
         elsewhere?.let {
             PendingServerDeletions(context).add(listOf(PendingDeletion(noteId, it.folder, isMove = true, etag = it.etag)))
@@ -201,7 +246,7 @@ class SyncConflictResolver(
         // als ein falsch gesetzter ETag, der eine echte Server-Änderung überspringen ließe.
         prefs.edit {
             remove("content_hash_$noteId")
-            putString(ETagCache.baseHashKey(noteId), remote.textHash())
+            if (!version.fromMarkdown) putString(ETagCache.baseHashKey(noteId), remote.textHash())
         }
         ActivityLog.log(
             ActivityLog.Op.CONFLICT,

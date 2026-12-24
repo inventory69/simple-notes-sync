@@ -170,8 +170,10 @@ private fun actions(status: Status, e2ee: E2eeSettings, open: (E2eeDialog) -> Un
     is Status.Migrating -> listOfNotNull(
         action(Icons.Filled.PlayArrow, R.string.e2ee_continue) { e2ee.resume() },
         // Nach dem Layoutwechsel gibt es kein Zurück mehr, nur noch Fertigstellen. Außer das geht nicht mehr.
-        if (status.phase == null || status.phase <= MigrationPhase.SOURCE ||
-            status.stop == MigrationStop.TARGET || status.stop == MigrationStop.MARKER_GONE
+        if (status.phase == null ||
+            status.phase <= MigrationPhase.SOURCE ||
+            status.stop == MigrationStop.TARGET ||
+            status.stop == MigrationStop.MARKER_GONE
         ) {
             action(Icons.Filled.Stop, R.string.e2ee_cancel_migration, danger = true) { e2ee.abort() }
         } else {

@@ -316,6 +316,7 @@ class E2eeSwitchTest {
             assertEquals(true, plain("/notes/${trashed.id}.json")?.isTrashed)
             assertTrue(h.dav.exists("/notes/home/${moved.id}.json"))
             assertFalse(h.dav.exists("/notes/work/${moved.id}.json"))
+
             fun state(note: Note) = listOf(note.id, note.content, note.folderName, note.isTrashed, note.syncStatus)
             val expected = changed.map { state(it.copy(syncStatus = SyncStatus.SYNCED)) }.toSet()
             for (storage in listOf(h.storage, tablet.storage)) assertEquals(expected, storage.loadAllNotes().map(::state).toSet())

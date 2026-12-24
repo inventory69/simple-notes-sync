@@ -107,6 +107,7 @@ internal fun WebDavClient.findNoteFiles(
 ): NoteFiles {
     val baseUrl = urlBuilder.getNotesUrl(serverUrl)
     val failed = mutableMapOf<String?, IOException>()
+
     fun list(folder: String?, url: String): List<WebDavResource> = try {
         // null = 404: Ordner fehlt (z. B. neu benannt), damit auch jede Datei darin.
         listOrNull(url).orEmpty()

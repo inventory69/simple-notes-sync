@@ -689,6 +689,7 @@ internal class NoteUploader(
     suspend fun markConflict(note: Note, why: String = "if_match_412"): UploadTaskResult {
         Logger.w(TAG, "   ⚠️ Conflict on upload ($why): ${note.id} — server copy differs")
         if (note.syncStatus != SyncStatus.CONFLICT) {
+            eTagCache.clearHeldMd(note.id) // Hier geht es um die JSON
             setStatusUnlessChangedLocally(note, SyncStatus.CONFLICT)
             ActivityLog.log(
                 ActivityLog.Op.CONFLICT,

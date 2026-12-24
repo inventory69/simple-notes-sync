@@ -236,6 +236,7 @@ internal class FakeWebDav : Dispatcher() {
         cuts[path] = keep
         offlineAfterCut = !blip
     }
+
     private var offlineAfterCut = false
 
     /** Nimmt [respond] für [path] zurück. */
