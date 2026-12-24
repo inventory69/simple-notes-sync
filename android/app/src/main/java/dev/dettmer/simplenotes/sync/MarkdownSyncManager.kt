@@ -51,6 +51,7 @@ internal class MarkdownSyncManager(
 
         /** Bis v2.18 zwei Regexe; der aus resolveExportUrl übersah `id` in der ersten Zeile. */
         private val FRONTMATTER_ID = Regex("""\A---\s*\n(?:.*?\n)?id:\s*([a-f0-9-]+)""", RegexOption.DOT_MATCHES_ALL)
+        private const val FRONTMATTER_END = "\n---\n"
         private val FRONTMATTER_OPEN = Regex("""\A---(\r?\n)""")
     }
 
@@ -401,9 +402,15 @@ internal class MarkdownSyncManager(
             val lastSyncTime = timestampManager.getLast()
             Logger.d(TAG, "   📅 Last sync: ${Date(lastSyncTime)}")
 
+            // 🆕 v2.28.0: Kopien, die auf eine Entscheidung warten. Hat sie jemand neu geschrieben, muss der Import sie
+            // ansehen, auch wenn die Notiz selbst in diesem Sync schon neu kam. Sonst bliebe der Konflikt stehen.
+            val heldCopies = storage.loadAllNotes().filter { it.syncStatus == SyncStatus.CONFLICT }
+                .mapNotNull { note -> eTagCache.getHeldMd(note.id)?.let { eTagCache.getMdPath(note.id) to it } }.toMap()
+            val rewritten = mdItems.filter { it.fileUrl in heldCopies && !etagsMatch(it.resource.etag, heldCopies[it.fileUrl]) }
+
             // 🔧 v1.11.0: Fast-Path — wenn alle Dateien älter als letzter Sync sind,
             // überspringe die gesamte Schleife und zeige keine IMPORTING_MARKDOWN-Phase.
-            if (lastSyncTime > 0) {
+            if (lastSyncTime > 0 && rewritten.isEmpty()) {
                 val allUnchanged = mdResources.all { resource ->
                     val serverModifiedTime = resource.modified?.time ?: 0L
                     serverModifiedTime <= lastSyncTime
@@ -424,7 +431,8 @@ internal class MarkdownSyncManager(
                     val serverModifiedTime = resource.modified?.time ?: 0L
 
                     // ⚡ v1.3.1: PERFORMANCE - Skip wenn Datei seit letztem Sync nicht geändert wurde
-                    if (lastSyncTime > 0 && serverModifiedTime <= lastSyncTime) {
+                    val seen = mdItem.fileUrl in heldCopies || lastSyncTime > 0 && serverModifiedTime <= lastSyncTime
+                    if (seen && mdItem !in rewritten) {
                         skippedCount++
                         Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: not modified since last sync")
                         continue
@@ -467,7 +475,7 @@ internal class MarkdownSyncManager(
                     }
 
                     // 🆕 v1.11.0: Skip Markdown files whose note ID was just exported in this sync cycle.
-                    if (mdNote.id in excludeNoteIds) {
+                    if (mdNote.id in excludeNoteIds && mdItem !in rewritten) {
                         skippedCount++
                         Logger.d(
                             TAG,
@@ -571,6 +579,8 @@ internal class MarkdownSyncManager(
                     // 🆕 v2.19.0: Neue und per LWW übernommene MD-Fassungen als PENDING speichern, nur
                     // dann bringt der Re-Upload (Step 6) die JSON auf den Server. Mit SYNCED trashte der
                     // nächste Sync eine neue Notiz bzw. die Editor-Änderung erreichte die JSON nie.
+                    val held = localNote?.syncStatus == SyncStatus.CONFLICT && eTagCache.getHeldMd(mdNote.id) != null
+                    if (held) eTagCache.setHeldMd(mdNote.id, resource.etag)
                     when {
                         localNote == null -> {
                             storage.saveNote(mdNoteFoldered.copy(syncStatus = SyncStatus.PENDING))
@@ -595,6 +605,33 @@ internal class MarkdownSyncManager(
                                 TAG,
                                 "   ⏭️ Skipped ${mdNote.title}: content identical " +
                                     "(local=${localNote.updatedAt}, md=${mdNote.updatedAt})"
+                            )
+                        }
+                        held && !contentChanged -> {
+                            // Die Kopie ist wieder ganz. Wer die Notiz inzwischen hier bearbeitet hat, lädt sie hoch.
+                            val edited = localNote.textHash() != eTagCache.getBaseHash(mdNote.id)
+                            storage.saveNote(localNote.copy(syncStatus = if (edited) SyncStatus.PENDING else SyncStatus.SYNCED))
+                            eTagCache.clearHeldMd(mdNote.id)
+                            Logger.i(TAG, "   ✅ Markdown copy is complete again, conflict cleared: ${mdNote.id}")
+                        }
+                        // 🆕 v2.28.0: Abgerissener Upload oder am Ende gekürzt, das sieht gleich aus. Übernehmen kostete
+                        // im ersten Fall den Rest der Notiz auf allen Geräten, also entscheidet der Nutzer.
+                        contentChanged &&
+                            lastSyncTime > 0 &&
+                            localNote.syncStatus == SyncStatus.SYNCED &&
+                            localNote.trashedAt == null &&
+                            isBeginningOfCopy(mdContent, mdNote, localNote, mdItem.folder) -> {
+                            storage.saveNote(localNote.copy(syncStatus = SyncStatus.CONFLICT))
+                            eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
+                            eTagCache.setHeldMd(mdNote.id, resource.etag)
+                            Logger.w(TAG, "   ⚠️ Conflict: ${resource.path} is only the beginning of ${mdNote.id}")
+                            ActivityLog.log(
+                                ActivityLog.Op.CONFLICT,
+                                ActivityLog.Src.REMOTE,
+                                id = mdNote.id,
+                                title = localNote.title,
+                                folder = localNote.folderName,
+                                why = "markdown_shortened"
                             )
                         }
                         // 🆕 v2.9.0 (Trash): trashedAt == null guarden — sonst würde eine veraltete
@@ -672,6 +709,20 @@ internal class MarkdownSyncManager(
             Logger.e(TAG, "❌ Markdown import failed", e)
             0
         }
+    }
+
+    /**
+     * 🆕 v2.28.0: Ist die Datei nur ein Anfang der Kopie, die [local] heute ergäbe? Dann ist ihr Upload abgerissen, oder
+     * jemand hat in einem anderen Editor das Ende gelöscht. Eine neuere Zeit im Kopf ist sicher eine Bearbeitung: Beide
+     * Apps laden zuerst die JSON hoch und schreiben dieselbe Zeit in die Kopie.
+     *
+     * Der Kopf zählt nicht mit, die Apps schreiben ihn nicht ganz gleich. Ein Abriss mitten in einem Zeichen hinterlässt
+     * beim Lesen U+FFFD.
+     */
+    private fun isBeginningOfCopy(file: String, parsed: Note, local: Note, folder: String?): Boolean {
+        val found = file.substringAfter(FRONTMATTER_END).trimEnd('\uFFFD')
+        val whole = rewriteAssetLinksForMdMirror(local.toMarkdown(), folder).substringAfter(FRONTMATTER_END)
+        return parsed.updatedAt <= local.updatedAt && found.length < whole.length && whole.startsWith(found)
     }
 
     private data class MdItem(

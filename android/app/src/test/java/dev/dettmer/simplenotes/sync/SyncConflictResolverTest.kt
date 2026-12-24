@@ -50,6 +50,7 @@ class SyncConflictResolverTest {
         every { prefs.getString(Constants.KEY_SERVER_URL, any()) } returns "http://server:8080"
         every { prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, any()) } returns "notes"
         every { prefs.getString("etag_json_$noteId", null) } returns "\"server-v1\""
+        every { prefs.getString("etag_md_held_$noteId", null) } returns null
         val editor = mockk<SharedPreferences.Editor>(relaxed = true)
         val removed = slot<String>()
         val putKey = slot<String>()

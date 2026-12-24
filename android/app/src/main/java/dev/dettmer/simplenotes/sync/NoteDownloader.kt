@@ -103,6 +103,9 @@ internal class NoteDownloader(
         get() = prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME)
             ?: Constants.DEFAULT_SYNC_FOLDER_NAME
 
+    private fun Note.isHeldForMarkdownOnly() =
+        syncStatus == SyncStatus.CONFLICT && eTagCache.getHeldMd(id) != null && textHash() == eTagCache.getBaseHash(id)
+
     /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
     private fun markdownFeaturesEnabled(): Boolean = urlBuilder.markdownExportEnabled || urlBuilder.markdownImportEnabled
 
@@ -510,8 +513,13 @@ internal class NoteDownloader(
                                     continue
                                 }
                                 if (e2eeLayout && remoteFolder != null) discoveredFolders.add(remoteFolder)
-                                val localNote = storage.loadNote(remoteNote.id)
-                                if (localNote == null && remoteNote.id in deletedMeanwhile) continue
+                                val stored = storage.loadNote(remoteNote.id)
+                                if (stored == null && remoteNote.id in deletedMeanwhile) continue
+                                // 🆕 v2.28.0: Wartet sie nur wegen ihrer Markdown-Kopie, ist hier nichts geändert. Die neue
+                                // Fassung kommt an wie sonst, und die Frage bleibt nur offen, wenn ihr Text derselbe ist.
+                                val held = stored?.takeIf { it.isHeldForMarkdownOnly() }
+                                val localNote = held?.copy(syncStatus = SyncStatus.SYNCED) ?: stored
+                                val stillHeld = held != null && remoteNote.trashedAt == null && held.textHash() == remoteNote.textHash()
                                 val remoteNoteFoldered = remoteNote.copy(folderName = remoteFolder)
 
                                 when {
@@ -571,7 +579,9 @@ internal class NoteDownloader(
                                             Logger.w(TAG, "   ⚠️ Conflict: ${remoteNote.id}")
                                         } else {
                                             // Safe to overwrite
-                                            storage.saveNote(remoteNoteFoldered.copy(syncStatus = SyncStatus.SYNCED))
+                                            val status = if (stillHeld) SyncStatus.CONFLICT else SyncStatus.SYNCED
+                                            storage.saveNote(remoteNoteFoldered.copy(syncStatus = status))
+                                            if (held != null && !stillHeld) eTagCache.clearHeldMd(held.id)
                                             // 🆕 v2.19.0: Der MD-Spiegel ist jetzt älter als die JSON —
                                             // der Import darf ihn in diesem Zyklus nicht zurückschreiben.
                                             adoptedNoteIds.add(result.noteId)

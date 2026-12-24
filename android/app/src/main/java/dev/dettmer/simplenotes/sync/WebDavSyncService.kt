@@ -1088,7 +1088,7 @@ class WebDavSyncService(
 
                 // 🆕 v2.19.0: Step 4.1 — gescheiterte MD-Kopien früherer Syncs nachziehen. Vor dem
                 // Import, damit der die frisch geschriebenen Dateien ausschließt.
-                val storedExportProblems = ExportProblems.load(prefs)
+                var storedExportProblems = ExportProblems.load(prefs)
                 if (mdExport) {
                     // ponytail: Hat der Upload eben eine getrashte Notiz aus dem Set gelöscht, löscht
                     // der Retry sie ein zweites Mal — ein DELETE, 404 toleriert, nur im Fehlerfall.
@@ -1100,6 +1100,17 @@ class WebDavSyncService(
                     mdFailedIds += retry.carriedOver + retry.failed.keys
                     mdLastError = retry.failed.values.lastOrNull() ?: mdLastError
                     markdownExportedNoteIds = markdownExportedNoteIds + retry.exportedIds
+                }
+                // Schon hier merken: Ist das Netz weg, scheitert gleich der ganze Sync. Der nächste hielte die halbe Kopie
+                // von diesem Gerät sonst für eine fremde Änderung, statt sie neu zu schreiben.
+                if (mdFailedIds.isNotEmpty()) {
+                    val soFar = (storedExportProblems ?: ExportProblems()).copy(
+                        markdownFailedIds = mdFailedIds.toSet(),
+                        markdownReason = mdLastError?.let(::mapSyncExceptionToMessage) ?: storedExportProblems?.markdownReason
+                    )
+                    logExportFailTransitions(storedExportProblems, soFar)
+                    ExportProblems.save(prefs, soFar)
+                    storedExportProblems = soFar
                 }
 
                 // Step 4.5: Process pending server deletions (queued from offline deletes)
@@ -1225,10 +1236,11 @@ class WebDavSyncService(
                         // 🆕 v1.11.0: Pass exported note IDs to prevent re-import of just-exported files.
                         // 🆕 Also exclude IDs whose JSON was just taken from the server (new, remote
                         // newer, tied-timestamp edit) so a stale MD mirror cannot override it this cycle.
+                        // 🆕 v2.28.0: Auch gescheiterte Exporte, dort liegt eine alte oder halbe Kopie von hier.
                         markdownImportedCount = importMarkdownFiles(
                             webdav,
                             serverUrl,
-                            markdownExportedNoteIds + adoptedFromDownloadIds
+                            markdownExportedNoteIds + adoptedFromDownloadIds + mdFailedIds
                         )
                         Logger.d(TAG, "✅ Auto-imported: $markdownImportedCount Markdown files")
 

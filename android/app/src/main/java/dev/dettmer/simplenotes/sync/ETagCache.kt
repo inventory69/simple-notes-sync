@@ -14,7 +14,9 @@ import dev.dettmer.simplenotes.utils.Logger
  * - Markdown file URL: "etag_md_path_<noteId>" (Präfix `etag_md_`, damit `WebDavSyncService.clearServerCaches` ihn mitnimmt)
  * - Text des letzten gemeinsamen Stands: "content_hash_base_<noteId>" ([textHash]), gehört zum JSON-ETag
  * - Geprüfte Zweitkopien, die liegen bleiben: "etag_json_leftover_<noteId>" ([RelocatedNotes.tidy])
+ * - Markdown-Kopie, die auf eine Entscheidung wartet: "etag_md_held_<noteId>" ([getHeldMd])
  * - E2EE-Layout, Fassung in einem hier nur-lokalen Ordner: "etag_json_localonly_<noteId>" ([NoteDownloader])
+ * - Gemeinsame Listen: "etag_json_rest_<Liste>" ([sawBefore]), "etag_json_deletions_…" ([DeletionSyncManager])
  */
 class ETagCache(private val prefs: SharedPreferences) {
     companion object {
@@ -22,6 +24,7 @@ class ETagCache(private val prefs: SharedPreferences) {
         private const val PREFIX_JSON = "etag_json_"
         private const val PREFIX_MD = "etag_md_"
         private const val PREFIX_MD_PATH = "${PREFIX_MD}path_"
+        private const val PREFIX_MD_HELD = "${PREFIX_MD}held_"
         private const val PREFIX_LEFTOVER = "${PREFIX_JSON}leftover_"
         private const val PREFIX_LOCAL_ONLY = "${PREFIX_JSON}localonly_"
 
@@ -48,6 +51,26 @@ class ETagCache(private val prefs: SharedPreferences) {
     fun setMdPath(noteId: String, url: String) = prefs.edit { putString("$PREFIX_MD_PATH$noteId", url) }
 
     fun clearMdPath(noteId: String) = prefs.edit { remove("$PREFIX_MD_PATH$noteId") }
+
+    /**
+     * 🆕 v2.28.0: ETag der Markdown-Kopie, wegen der die Notiz auf Konflikt steht: Sie ist nur ein Anfang der Notiz
+     * ([MarkdownSyncManager.isBeginningOfCopy]). Leer, wenn der Server keinen nennt. Die Datei liegt unter [getMdPath].
+     */
+    fun getHeldMd(noteId: String): String? = prefs.getString("$PREFIX_MD_HELD$noteId", null)
+
+    fun setHeldMd(noteId: String, etag: String?) = prefs.edit { putString("$PREFIX_MD_HELD$noteId", etag.orEmpty()) }
+
+    fun clearHeldMd(noteId: String) = prefs.edit { remove("$PREFIX_MD_HELD$noteId") }
+
+    /** „Meine behalten“: Der nächste Export schreibt die Kopie neu, und der Import übergeht die abgelehnte Fassung. */
+    fun rejectHeldMd(noteId: String) {
+        val rejected = getHeldMd(noteId)
+        prefs.edit {
+            remove("$PREFIX_MD_HELD$noteId")
+            remove("content_hash_md_$noteId")
+            if (!rejected.isNullOrEmpty()) putString("$PREFIX_MD$noteId", rejected)
+        }
+    }
 
     fun getBaseHash(noteId: String): String? = prefs.getString(baseHashKey(noteId), null)
 
