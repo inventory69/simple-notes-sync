@@ -3,7 +3,9 @@ package dev.dettmer.simplenotes.sync
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.google.gson.Gson
+import com.google.gson.JsonArray
 import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
 import dev.dettmer.simplenotes.crypto.E2eeState
@@ -11,8 +13,10 @@ import dev.dettmer.simplenotes.storage.FolderMeta
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.sanitized
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.toIfMatchValue
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.CancellationException
@@ -32,6 +36,9 @@ class FolderSyncManager(
     enum class Outcome { CHANGED, UNCHANGED, FAILED }
 
     private val gson = Gson()
+
+    /** @param rest die Datei ist nur der Anfang eines abgerissenen Uploads und wird ersetzt. */
+    private class Remote(val folders: List<FolderMeta>, val rest: WebDavResource? = null)
 
     /** Lädt Server-folders.json, merged per-Ordner-LWW mit lokal, schreibt beide Seiten zurück.
      *  Gibt CHANGED zurück, wenn das Merge-Ergebnis vom lokalen Stand abweicht (Farbe/Name/Tombstone).
@@ -67,7 +74,8 @@ class FolderSyncManager(
                 return Outcome.UNCHANGED
             }
 
-            val remote = downloadRemote(webdav, url) ?: return Outcome.FAILED
+            val found = downloadRemote(webdav, url, removalQueue) ?: return Outcome.FAILED
+            val remote = found.folders
             val local = folderStore.loadMeta()
 
             val remoteVisible = remote.filterNot { it.name.lowercase() in excludedLower }
@@ -75,9 +83,10 @@ class FolderSyncManager(
             folderStore.replaceMeta(merged)
 
             val uploadList = buildUploadList(merged, remote, localOnlyLower, removalLower)
-            val uploaded = dirty || uploadList.toSet() != remote.toSet()
+            val uploaded = dirty || found.rest != null || uploadList.toSet() != remote.toSet()
             if (uploaded) {
-                webdav.put(url, e2ee().seal(E2eeCrypto.FOLDERS, gson.toJson(uploadList).toByteArray(Charsets.UTF_8)), "application/json")
+                val bytes = e2ee().seal(E2eeCrypto.FOLDERS, gson.toJson(uploadList).toByteArray(Charsets.UTF_8))
+                webdav.put(url, bytes, "application/json", found.rest?.etag?.toIfMatchValue())
             }
             prefs.edit {
                 putBoolean(Constants.KEY_FOLDERS_DIRTY, false)
@@ -129,29 +138,38 @@ class FolderSyncManager(
 
     /**
      * Normaler Sync. Kein vorheriges `exists()`, der 404-Zweig spart einen Request.
-     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar): dann nichts schreiben, sonst überschreibt
-     * der leere Stand die Ordner, Farben und Tombstones der anderen Geräte. Vollständig gelesener,
-     * aber kaputter Inhalt zählt als leer und wird neu geschrieben (wie auf dem Desktop).
+     * `null` = nicht lesbar (Netz, 5xx, abgebrochene Antwort, nicht entschlüsselbar, keine Liste): dann nichts schreiben, sonst
+     * überschreibt der leere Stand die Ordner, Farben und Tombstones der anderen Geräte.
+     *
+     * 🆕 v2.28.0: Ausnahme ist der Rest eines abgerissenen Uploads, der beim letzten Sync schon genauso dalag. Er wird ersetzt,
+     * danach ergänzt jedes Gerät seine Ordner wieder (wie auf dem Desktop). Was darin stand, ist nicht mehr zu sehen, deshalb
+     * gilt [toRemove] als vorhanden: Ohne Tombstone wäre „Vom Server entfernen“ erledigt, und ein anderes Gerät trüge den
+     * Ordner wieder ein.
      */
-    private fun downloadRemote(webdav: WebDavClient, url: String): List<FolderMeta>? {
-        val text = try {
-            e2ee().open(E2eeCrypto.FOLDERS, webdav.get(url).use { it.readBytes() }).decodeToString()
-        } catch (e: Exception) {
+    private fun downloadRemote(webdav: WebDavClient, url: String, toRemove: Set<String>): Remote? = try {
+        val text = e2ee().open(E2eeCrypto.FOLDERS, webdav.get(url).use { it.readBytes() }).decodeToString()
+        Remote(parse(JsonParser.parseString(text).asJsonArray))
+    } catch (e: Exception) {
+        when {
             // 404 = folders.json noch nie geschrieben. Normalfall, kein Warnfall.
-            if (e.isWebDavNotFound()) {
-                Logger.d(TAG, "download folders.json: ${e.message}")
-                return emptyList()
+            e.isWebDavNotFound() -> Remote(emptyList())
+            e.meansUnreadable() -> {
+                val rest = webdav.findCutOffList(url, e2ee(), E2eeCrypto.FOLDERS)
+                Logger.w(TAG, "folders.json not readable (${e.javaClass.simpleName}), cut off=${rest != null}")
+                rest?.takeIf { prefs.sawBefore(it, E2eeCrypto.FOLDERS) }?.let { Remote(toRemove.map(::FolderMeta), it) }
             }
-            Logger.w(TAG, "download folders.json failed, skipping folder sync: ${e.message}")
-            return null
+            else -> {
+                Logger.w(TAG, "download folders.json failed, skipping folder sync: ${e.message}")
+                null
+            }
         }
-        return try {
-            val type = object : TypeToken<List<FolderMeta>>() {}.type
-            (gson.fromJson<List<FolderMeta>>(text, type) ?: emptyList()).sanitized()
-        } catch (e: JsonParseException) {
-            Logger.w(TAG, "folders.json not parseable, treating as empty: ${e.javaClass.simpleName}")
-            emptyList()
-        }
+    }
+
+    private fun parse(json: JsonArray): List<FolderMeta> = try {
+        gson.fromJson<List<FolderMeta>>(json, object : TypeToken<List<FolderMeta>>() {}.type).sanitized()
+    } catch (e: JsonParseException) {
+        Logger.w(TAG, "folders.json has broken entries, treating as empty: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     /** Per-Name-Merge (case-insensitiv): höchstes updatedAt gewinnt. Bei Gleichstand bleibt der erste (lokal). */

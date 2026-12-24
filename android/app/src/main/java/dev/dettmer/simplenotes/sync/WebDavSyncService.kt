@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
@@ -283,7 +284,7 @@ class WebDavSyncService(
         e2ee = e2ee
     )
 
-    private val deletionSyncManager = DeletionSyncManager(urlBuilder, e2ee) // 🆕 shared ledger
+    private val deletionSyncManager = DeletionSyncManager(urlBuilder, e2ee, prefs) // 🆕 shared ledger
 
     // 🆕 Bild-Attachments
     private val assetStore = AssetStore(context)
@@ -1423,7 +1424,9 @@ class WebDavSyncService(
                 deletionSyncManager.appendAllAndUpload(
                     webdav,
                     deletionSyncManager.deletionsFileUrl(serverUrl),
-                    records
+                    records,
+                    retried = pending.filter { it.confirmed }.mapTo(mutableSetOf()) { it.id },
+                    alive = { livingAgain(webdav, serverUrl, it) }
                 )
             }
             val acknowledged = done.filter { it in pathOnly || ledger?.confirmed == true }
@@ -1518,7 +1521,8 @@ class WebDavSyncService(
     ) {
         try {
             val url = deletionSyncManager.deletionsFileUrl(serverUrl)
-            val remoteLedger = prefetched ?: deletionSyncManager.downloadRemote(webdav, url) ?: return
+            val remoteLedger = prefetched
+                ?: deletionSyncManager.appendAllAndUpload(webdav, url, emptyList()) { livingAgain(webdav, serverUrl, it) }.tracker
             if (remoteLedger.deletedNotes.isEmpty()) return
             val localTracker = storage.loadDeletionTracker()
             val now = System.currentTimeMillis()
@@ -1532,6 +1536,19 @@ class WebDavSyncService(
         } catch (e: Exception) {
             Logger.w(TAG, "⚠️ Shared deletions ledger seed failed (non-fatal): ${e.message}")
         }
+    }
+
+    /**
+     * 🆕 v2.28.0: Welche dieser gelöschten Notizen leben wieder? Beim Löschen verschwindet erst die Datei, dann kommt der Eintrag.
+     * Liegt sie da, hat ein anderes Gerät die Notiz wieder hochgeladen, auch wenn seine Bearbeitung älter ist als das Löschen.
+     * Nur „liegt hier lokal“ reicht nicht, dann stünde das Löschen hier noch aus.
+     */
+    private fun livingAgain(webdav: WebDavClient, serverUrl: String, records: Collection<DeletionRecord>): Set<String> {
+        val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, records.mapTo(mutableSetOf()) { it.id })
+        files.failure?.let { throw it }
+        return records.filter { record ->
+            files.of(record.id).isNotEmpty() || (storage.loadNoteSync(record.id)?.updatedAt ?: 0L) > record.deletedAt
+        }.mapTo(mutableSetOf()) { it.id }
     }
 
     private suspend fun syncFolderMetadataSafe(
