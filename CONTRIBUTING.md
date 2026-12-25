@@ -4,24 +4,26 @@ Thanks for helping. Bug fixes, tests and documentation improvements are always w
 
 ## Build
 
-You need JDK 17 or newer and the Android SDK (compile and target SDK 36, minimum SDK 24).
+You need JDK 17 or newer and the Android SDK (compile SDK 37, target SDK 36, minimum SDK 24).
 
 ```bash
 git clone https://github.com/inventory69/simple-notes-sync.git
 cd simple-notes-sync/android
-./gradlew detekt lint assembleFdroidDebug   # what has to pass before a PR
-./gradlew test                              # unit tests
+./gradlew detekt ktlintCheck lint assembleFdroidDebug   # what has to pass before a PR
+./gradlew test                                          # unit tests
 ```
 
 The debug APK lands in `app/build/outputs/apk/fdroid/debug/` and installs next to a release version (package `dev.dettmer.simplenotes.debug`).
 
-There are two flavors: `fdroid` and `standard`. Both are fully FOSS and currently identical. Keep it that way: no Google Play Services, no Firebase, no proprietary libraries.
+There are three flavors. `fdroid` (F-Droid, IzzyOnDroid) and `standard` (the APK on GitHub) are fully FOSS and identical. Keep it that way: no Google Play Services, no Firebase, no proprietary libraries. `play` is only for Google Play and the only one with a proprietary library, Play Core for in-app updates. Code for it lives in `src/play/`, the other two share an empty stub in `src/noPlay/`.
+
+Signed release builds are described in [android/README.md](android/README.md).
 
 ## Pull requests
 
 - One topic per PR, branched from `main` (`fix/...`, `feature/...`).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `fix(sync): ...`, `feat(editor): ...`, `docs: ...`.
-- Every PR runs detekt, ktlint, a debug build of both flavors and the unit tests. It must be green before it can be merged.
+- Every PR runs detekt, ktlint, a debug build of `fdroid` and `standard` and the unit tests. It must be green before it can be merged.
 - New UI text goes into `values/strings.xml` (English) only. The other languages come through Weblate.
 - Say how you tested it, ideally on a real device.
 
@@ -51,6 +53,7 @@ All code lives in `android/app/src/main/java/dev/dettmer/simplenotes/`:
 | `markdown`, `images` | Markdown rendering, HTML paste, image handling |
 | `backup` | Backup and restore, backup encryption |
 | `noteimport` | Google Keep and file import |
+| `crypto` | End-to-end encryption: file format, keys |
 | `security` | App lock |
 
 The architecture is plain MVVM with `StateFlow`, no dependency injection framework and no database.

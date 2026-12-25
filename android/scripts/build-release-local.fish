@@ -19,7 +19,7 @@ if not test -f "$KEY_PROPERTIES"
     echo "  cp key.properties.example key.properties"
     echo ""
     echo "Und fülle sie mit den echten Keystore-Daten aus."
-    echo "Siehe: android/LOCAL_BUILDS.md"
+    echo "Siehe: android/README.md"
     exit 1
 end
 

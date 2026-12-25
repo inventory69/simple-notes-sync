@@ -1,120 +1,32 @@
-# Simple Notes - Android App
+# Android app
 
-## 🚧 Development Setup
+The app lives in `app/`, written in Kotlin with Jetpack Compose. How to build it, what a pull request needs and where to find what in the code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-### Voraussetzungen
+## Signed release builds
 
-- Android Studio Hedgehog (2023.1.1) oder neuer
-- JDK 17
-- Android SDK 34
-- Min SDK 24
+You only need this for an APK that updates an installed release. For everything else a debug build is enough, it installs next to the release version.
 
-### Projekt in Android Studio öffnen
+1. Put the keystore at `app/simple-notes-release.jks`.
+2. Copy `key.properties.example` to `key.properties` and fill in the passwords and the key alias. Both files are in `.gitignore`, never commit them.
+3. Build:
+   ```bash
+   ./gradlew assembleStandardRelease
+   ```
+   The APK is `app/build/outputs/apk/standard/release/app-standard-release.apk`.
+4. Check the signature. The SHA-256 digest must match the one in the [README](../README.md):
+   ```bash
+   apksigner verify --print-certs app/build/outputs/apk/standard/release/app-standard-release.apk
+   ```
+   `apksigner` is in the `build-tools` folder of the Android SDK. `keytool` cannot read this signature.
 
-```bash
-# In Android Studio:
-# File → New → New Project
-# Template: Empty Views Activity
-# 
-# Settings:
-# Name: Simple Notes
-# Package: com.example.simplenotes
-# Save location: /home/liq/gitProjects/simple-notes-sync/android/
-# Language: Kotlin
-# Minimum SDK: API 24
-# Build configuration: Kotlin DSL
-```
+Without `key.properties`, a release build is signed with the debug key and Android refuses to install it over a release.
 
-### Dependencies
+## Scripts
 
-Siehe `ANDROID_GUIDE.md` in project-docs für vollständige `build.gradle.kts`:
+The scripts in `scripts/` need the fish shell.
 
-**Hauptabhängigkeiten:**
-- Sardine Android (WebDAV Client)
-- Kotlin Coroutines
-- Gson (JSON)
-- WorkManager (Background Sync)
-- Material Design Components
-
-### Projektstruktur
-
-```
-android/
-└── app/
-    └── src/
-        └── main/
-            ├── AndroidManifest.xml
-            ├── java/com/example/simplenotes/
-            │   ├── MainActivity.kt
-            │   ├── NoteEditorActivity.kt
-            │   ├── SettingsActivity.kt
-            │   ├── models/
-            │   │   ├── Note.kt
-            │   │   └── SyncStatus.kt
-            │   ├── storage/
-            │   │   └── NotesStorage.kt
-            │   ├── sync/
-            │   │   ├── WebDavSyncService.kt
-            │   │   ├── WifiSyncReceiver.kt
-            │   │   ├── SyncWorker.kt
-            │   │   └── ConflictResolver.kt
-            │   ├── adapters/
-            │   │   └── NotesAdapter.kt
-            │   └── utils/
-            │       ├── DeviceIdGenerator.kt
-            │       ├── NotificationHelper.kt
-            │       ├── Extensions.kt
-            │       └── Constants.kt
-            └── res/
-                ├── layout/
-                ├── values/
-                └── drawable/
-```
-
-## 📖 Development Guide
-
-Vollständige Code-Beispiele und Implementation:
-- [ANDROID_GUIDE.md](https://github.com/inventory69/project-docs/blob/main/simple-notes-sync/ANDROID_GUIDE.md)
-- [IMPLEMENTATION_PLAN.md](https://github.com/inventory69/project-docs/blob/main/simple-notes-sync/IMPLEMENTATION_PLAN.md)
-
-## 🏗️ Build
-
-```bash
-# Debug Build
-./gradlew assembleDebug
-
-# Release Build
-./gradlew assembleRelease
-
-# Install on connected device
-./gradlew installDebug
-```
-
-## 🧪 Testing
-
-```bash
-# Run unit tests
-./gradlew test
-
-# Run instrumented tests
-./gradlew connectedAndroidTest
-```
-
-## 📝 TODO
-
-- [ ] Projekt in Android Studio erstellen
-- [ ] Dependencies einrichten
-- [ ] Models implementieren (Note.kt, SyncStatus.kt)
-- [ ] Storage Layer (NotesStorage.kt)
-- [ ] UI Layouts erstellen
-- [ ] Activities implementieren
-- [ ] Sync Service (WebDavSyncService.kt)
-- [ ] WLAN Detection (WifiSyncReceiver.kt)
-- [ ] WorkManager Setup (SyncWorker.kt)
-- [ ] Notifications (NotificationHelper.kt)
-- [ ] Error Handling
-- [ ] Testing
-
----
-
-**Next Step:** Projekt in Android Studio erstellen und Code aus ANDROID_GUIDE.md übernehmen.
+| Script | What |
+|---|---|
+| `build-release-local.fish` | Checks that keystore and `key.properties` exist, then builds the flavor you pick |
+| `verify-secrets.fish` | Checks the signing secrets on GitHub and the local files |
+| `create-keystore.fish` | Creates a new keystore and sets the secrets on GitHub. Only for a fork: an app signed with a new key cannot update existing installations |

@@ -90,6 +90,7 @@ Optional fields appear when set: `folder`, `color`, `pinned`, `labels`, `sort`, 
 To edit the files, mount the WebDAV folder on your computer (Explorer "Map network drive", Finder "Connect to Server", `dav://` or `davs://` in your Linux file manager) and open `notes-md/` in any editor, Obsidian included. Things to know:
 
 - A changed file wins when it was modified after the note's last change in the app. The Markdown copy is a mirror, so there is no conflict check like for the JSON files. Do not edit the same note in the app and in an editor at the same time.
+- One exception: if a file only holds the beginning of the note and its `updated` time is unchanged, the upload was probably cut off. The app then keeps the complete note and shows a [conflict](#conflicts). You see the same when you remove only the end of a note in an editor.
 - A new `.md` file becomes a new note. The app writes an `id` into its front matter and renames the file to the note's title on the next sync. Links that point to the old file name break.
 - Keep the front matter block intact, especially the `id`. Without it the app cannot tell which note a file belongs to.
 
