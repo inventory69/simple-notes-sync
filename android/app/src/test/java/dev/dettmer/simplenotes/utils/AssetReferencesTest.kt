@@ -60,4 +60,19 @@ class AssetReferencesTest {
             AssetReferences.extractAllReferenced(notes)
         )
     }
+
+    @Test fun `examples in code are references but not shown`() {
+        val content = """
+            ![](.assets/a.webp) und `1. ![](.assets/x.jpg)`
+              ```md
+            ![](.assets/y.png)
+            ```
+            ![|inline](.assets/b.webp)
+            ```
+            ![](.assets/z.png)
+        """.trimIndent()
+
+        assertEquals(setOf("a.webp", "b.webp"), AssetReferences.extractShownNames(content))
+        assertEquals(setOf("a.webp", "b.webp", "x.jpg", "y.png", "z.png"), AssetReferences.extractAssetNames(content))
+    }
 }

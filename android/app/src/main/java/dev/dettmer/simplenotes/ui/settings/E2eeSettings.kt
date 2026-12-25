@@ -34,6 +34,9 @@ internal sealed interface E2eeDialog {
     /** Alter verschlüsselter Ordner ohne Marker auf dem Server, Einschalten erst nach Bestätigung ([MigrationStop.LEFTOVER]). */
     data class ReplaceLeftover(val passphrase: String, val code: String) : E2eeDialog
 
+    /** Bilder fehlen hier und auf dem Server, Einschalten erst nach Bestätigung ([MigrationStop.IMAGE]). [notes]: Titel. */
+    data class SkipImages(val passphrase: String, val code: String, val notes: List<String>) : E2eeDialog
+
     data object Unlock : E2eeDialog
 
     data object Verify : E2eeDialog
@@ -67,7 +70,7 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
 
         data object NewerVersion : Status
 
-        data class Migrating(val phase: MigrationPhase?, val stop: MigrationStop?, val notes: List<String> = emptyList()) : Status
+        data class Migrating(val phase: MigrationPhase?, val stop: MigrationStop?) : Status
     }
 
     private val _status = MutableStateFlow<Status>(Status.Checking)
@@ -118,15 +121,23 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
     /** Neuer Recovery-Code für die Einrichtung, wird erst mit [enable] gültig. */
     fun newRecoveryCode(): String = RecoveryCode.generate()
 
-    /** [replace]: Der Nutzer hat bestätigt, dass ein alter verschlüsselter Ordner ohne Marker gelöscht wird. */
-    fun enable(passphrase: String, recoveryCode: String, replace: Boolean = false) = work {
+    /**
+     * [replace]: Der Nutzer hat bestätigt, dass ein alter verschlüsselter Ordner ohne Marker gelöscht wird. [skipImages]: Es
+     * darf ohne die fehlenden Bilder weitergehen.
+     */
+    fun enable(passphrase: String, recoveryCode: String, replace: Boolean = false, skipImages: Boolean = false) = work {
         _dialog.value = null
-        val result = WebDavSyncService(ctx.app).startMigration(passphrase, recoveryCode, replace)
-        if (result.reason == MigrationStop.LEFTOVER && !replace) {
-            _status.value = load()
-            _dialog.value = E2eeDialog.ReplaceLeftover(passphrase, recoveryCode)
-        } else {
+        val result = WebDavSyncService(ctx.app).startMigration(passphrase, recoveryCode, replace, skipImages)
+        val question = when (result.reason) {
+            MigrationStop.LEFTOVER -> E2eeDialog.ReplaceLeftover(passphrase, recoveryCode).takeIf { !replace }
+            MigrationStop.IMAGE -> E2eeDialog.SkipImages(passphrase, recoveryCode, result.notes)
+            else -> null
+        }
+        if (question == null) {
             show(result)
+        } else {
+            _status.value = load()
+            _dialog.value = question
         }
     }
 
@@ -196,9 +207,9 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
         if (result.reason == MigrationStop.FINISHED) {
             ctx.toast(ctx.string(R.string.e2ee_enabled_done))
         } else {
-            ctx.toast(ctx.string(stopMessage(result.reason), titles(result.notes, ctx.string(R.string.untitled))))
+            ctx.toast(ctx.string(stopMessage(result.reason)))
         }
-        _status.value = load().let { if (it is Status.Migrating) it.copy(stop = result.reason, notes = result.notes) else it }
+        _status.value = load().let { if (it is Status.Migrating) it.copy(stop = result.reason) else it }
     }
 
     /** Eine Aktion zur Zeit. Fehler landen als Snackbar, der Zustand wird neu gelesen. */
