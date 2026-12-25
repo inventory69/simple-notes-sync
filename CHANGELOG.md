@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - New under Settings → Security: encrypt your notes on the server with a passphrase ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Only your devices can read them, the server stores encrypted files
 - Turning it on asks for a passphrase and shows a recovery code. Keep both safe: if you lose both, the notes on the server cannot be decrypted
 - Your notes are copied into a new, encrypted folder on the server. The old unencrypted folder stays there for now. Removing it becomes possible in a later version
+- If an image of a note is missing on your device and on the server, the app names the note and asks whether to continue without it
 - Other devices join with the passphrase or the recovery code. Turning encryption off writes the notes back unencrypted
 - Before the encrypted copy is deleted, the app reads back every file it has written and compares it. Anything that did not arrive correctly is written again. If that does not help, encryption stays on. It also stays on while another device keeps changing notes, and the app asks you to try again in a moment
 - Notes you deleted permanently while encryption was on stay deleted after it is turned off, even if another device had not synced since
@@ -58,6 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - If only the beginning of a Markdown file reached the server, the device that sent it writes the whole file again with its next sync
 - If another device with Markdown import syncs before that, it keeps the complete note and shows a conflict. "Keep mine" writes the whole file again, "Use server version" takes the shorter text. Once the file is complete again, the conflict goes away on its own
 - The same question appears when only the end of a note was removed in another editor and the `updated` time stayed the same. All other edits are imported as before
+
+**Image Links in Code Examples** ([3372185](https://github.com/inventory69/simple-notes-sync/commit/3372185))
+- An image link in backticks, for example in a note about Markdown, is shown as text in the app and in PDFs. Before, a placeholder for a missing image appeared there
 
 **Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z
