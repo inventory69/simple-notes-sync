@@ -154,4 +154,26 @@ class MarkdownEngineImageTest {
         assertEquals(firstOrdinal, images.first { it.assetName == "first.webp" }.ordinal)
         assertEquals(secondOrdinal, images.first { it.assetName == "second.webp" }.ordinal)
     }
+
+    /** Aus einem Plan mit Markdown-Beispielen: zeigte den Platzhalter „Bild nicht verfügbar“ statt des Codes. */
+    @Test
+    fun `image link in inline code stays text`() {
+        val line = "Ein `1. ![](.assets/x.jpg)` wird weiter abgetrennt"
+
+        assertEquals(listOf(MarkdownEngine.MarkdownBlock.Paragraph(line)), MarkdownEngine.parse(line))
+        assertEquals(
+            listOf(MarkdownEngine.MarkdownBlock.UnorderedList(listOf(line))),
+            MarkdownEngine.parse("- $line")
+        )
+    }
+
+    @Test
+    fun `image next to an example in inline code is still an image`() {
+        val blocks = MarkdownEngine.parse("`![](.assets/x.jpg)` wird zu ![](.assets/real.webp)")
+
+        assertEquals("`![](.assets/x.jpg)` wird zu", (blocks[0] as MarkdownEngine.MarkdownBlock.Paragraph).text)
+        val image = blocks[1] as MarkdownEngine.MarkdownBlock.Image
+        assertEquals("real.webp" to 1, image.assetName to image.ordinal)
+        assertEquals(2, blocks.size)
+    }
 }

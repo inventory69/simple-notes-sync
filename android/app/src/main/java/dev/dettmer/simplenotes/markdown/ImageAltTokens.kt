@@ -68,3 +68,13 @@ fun computeImageRewrite(
     val newAlt = buildImageAlt(resolvedCleanAlt, sizePercent, align)
     return match.range to "![$newAlt](.assets/$assetName)"
 }
+
+private val INLINE_CODE_REGEX = Regex("`[^`]+`")
+
+/** Bild-Links in [text] ohne die in Inline-Code, wie in `` `![](.assets/x.jpg)` ``: Das ist ein Beispiel, kein Bild. */
+internal fun imagesOutsideCode(text: String): Sequence<MatchResult> {
+    val images = MarkdownEngine.IMAGE_REGEX.findAll(text)
+    if ('`' !in text) return images
+    val code = INLINE_CODE_REGEX.findAll(text).map { it.range }.toList()
+    return images.filter { image -> code.none { image.range.first in it } }
+}

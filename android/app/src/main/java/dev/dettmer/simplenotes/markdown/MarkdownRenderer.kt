@@ -760,7 +760,6 @@ private fun buildParagraphInlineContent(
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
     val inlineContent = mutableMapOf<String, InlineTextContent>()
     var imageIndex = 0
-    var imageOrdinalOffset = 0
     val annotated = buildAnnotatedString {
         var pos = 0
         for (match in INLINE_COMBINED_REGEX.findAll(text)) {
@@ -771,10 +770,9 @@ private fun buildParagraphInlineContent(
                 val assetName = match.groupValues[INLINE_GROUP_IMAGE_ASSET]
                 val altInfo = parseImageAlt(match.groupValues[INLINE_GROUP_IMAGE_ALT])
                 val cleanAlt = altInfo.cleanAlt
-                // Jeder IMAGE_REGEX-Match im Paragraph zählt, unabhängig davon ob er später ein
-                // InlineTextContent bekommt — muss exakt den findAll-Index treffen, den
-                // MarkdownEngine.parse() für [startOrdinal] verwendet hat.
-                val ordinal = startOrdinal + imageOrdinalOffset++
+                // Jeder IMAGE_REGEX-Match im Paragraph zählt, auch einer in Inline-Code: muss exakt den
+                // findAll-Index treffen, den MarkdownEngine.parse() für [startOrdinal] verwendet hat.
+                val ordinal = startOrdinal + MarkdownEngine.IMAGE_REGEX.findAll(text.substring(0, match.range.first)).count()
                 val aspect = aspects[assetName]
                 if (aspect != null) {
                     val key = "img:${imageIndex++}"
