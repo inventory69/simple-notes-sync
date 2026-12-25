@@ -1,0 +1,12 @@
+🦪 v2.28.0 - Encryption
+
+• Beta: end-to-end encryption (Settings → Security). Back up and update all devices first
+• New in beta 5: image links in code no longer block encryption
+• Checked entries offered while typing
+• Checklist sort: unchecked first, A → Z
+• Fix: "Keep mine" applies everywhere
+• Fix: false conflicts after lost connection
+• Updated translations: RU, ZH, IT
+• And more...
+
+Thanks to SilentCoderHere, Sythelux, Hyphonical, PONYATIN, heretic43, hamburger2048, redenfire!

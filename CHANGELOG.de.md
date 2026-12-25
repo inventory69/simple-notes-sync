@@ -60,8 +60,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Synchronisiert ein anderes Gerät mit Markdown-Import vorher, behält es die vollständige Notiz und zeigt einen Konflikt. „Meine behalten“ schreibt die Datei wieder ganz, „Server-Fassung nehmen“ übernimmt den kürzeren Text. Ist die Datei wieder vollständig, verschwindet der Konflikt von selbst
 - Dieselbe Frage kommt, wenn in einem anderen Editor nur das Ende einer Notiz entfernt wurde und die `updated`-Zeit gleich blieb. Alle anderen Bearbeitungen werden wie bisher übernommen
 
-**Bild-Links in Code-Beispielen** ([3372185](https://github.com/inventory69/simple-notes-sync/commit/3372185))
+**Bild-Links in Code-Beispielen** ([3372185](https://github.com/inventory69/simple-notes-sync/commit/3372185), [6abc160](https://github.com/inventory69/simple-notes-sync/commit/6abc160))
 - Ein Bild-Link in Backticks, etwa in einer Notiz über Markdown, erscheint in der App und im PDF als Text. Vorher stand dort ein Platzhalter für ein fehlendes Bild
+- Beim Teilen oder Kopieren einer Notiz als Text bleiben solche Beispiele, wie sie sind
 
 **Umlaute beim Sortieren von Checklisten** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In den Sortierungen A → Z und Z → A stehen Einträge wie „Äpfel“ oder „Öl“ jetzt beim Grundbuchstaben statt hinter Z

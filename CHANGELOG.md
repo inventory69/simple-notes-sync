@@ -60,8 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - If another device with Markdown import syncs before that, it keeps the complete note and shows a conflict. "Keep mine" writes the whole file again, "Use server version" takes the shorter text. Once the file is complete again, the conflict goes away on its own
 - The same question appears when only the end of a note was removed in another editor and the `updated` time stayed the same. All other edits are imported as before
 
-**Image Links in Code Examples** ([3372185](https://github.com/inventory69/simple-notes-sync/commit/3372185))
+**Image Links in Code Examples** ([3372185](https://github.com/inventory69/simple-notes-sync/commit/3372185), [6abc160](https://github.com/inventory69/simple-notes-sync/commit/6abc160))
 - An image link in backticks, for example in a note about Markdown, is shown as text in the app and in PDFs. Before, a placeholder for a missing image appeared there
+- Sharing or copying a note as text keeps such examples as they are
 
 **Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z

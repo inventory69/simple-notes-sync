@@ -1,0 +1,12 @@
+🦪 v2.28.0 - Verschlüsselung
+
+• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, alle Geräte updaten
+• Neu in Beta 5: Bild-Links in Code blockieren die Verschlüsselung nicht
+• Erledigtes beim Tippen angeboten
+• Sortierung: Offene zuerst, A → Z
+• Fix: „Meine behalten“ gilt überall
+• Fix: kein Fehlkonflikt nach Abbruch
+• Übersetzungen: RU, ZH, IT
+• Und mehr...
+
+Danke an SilentCoderHere, Sythelux, Hyphonical, PONYATIN, heretic43, hamburger2048, redenfire!
