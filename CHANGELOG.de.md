@@ -64,6 +64,10 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Ein Bild-Link in Backticks, etwa in einer Notiz über Markdown, erscheint in der App und im PDF als Text. Vorher stand dort ein Platzhalter für ein fehlendes Bild
 - Beim Teilen oder Kopieren einer Notiz als Text bleiben solche Beispiele, wie sie sind
 
+**Notizen bis zum Bildschirmrand** ([0054388](https://github.com/inventory69/simple-notes-sync/commit/0054388), [d2346c8](https://github.com/inventory69/simple-notes-sync/commit/d2346c8))
+- Mit dem neuen Design scrollen Notizen und Checklisten im Editor hinter die Navigationsleiste, wie in der Notizliste. Die letzte Zeile bleibt dabei frei
+- Im Querformat mit 3-Tasten-Navigation bleiben Notizkarten und Zahnrad neben der Systemleiste
+
 **Umlaute beim Sortieren von Checklisten** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In den Sortierungen A → Z und Z → A stehen Einträge wie „Äpfel“ oder „Öl“ jetzt beim Grundbuchstaben statt hinter Z
 

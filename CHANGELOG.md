@@ -64,6 +64,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - An image link in backticks, for example in a note about Markdown, is shown as text in the app and in PDFs. Before, a placeholder for a missing image appeared there
 - Sharing or copying a note as text keeps such examples as they are
 
+**Notes Up to the Screen Edge** ([0054388](https://github.com/inventory69/simple-notes-sync/commit/0054388), [d2346c8](https://github.com/inventory69/simple-notes-sync/commit/d2346c8))
+- With the new design, notes and checklists in the editor scroll behind the navigation bar, like the note list. The last line stays clear of the bar
+- In landscape with three-button navigation, the note cards and the settings button stay next to the system bar
+
 **Accented Letters in Checklist Sorting** ([689b279](https://github.com/inventory69/simple-notes-sync/commit/689b279))
 - In the A → Z and Z → A sorts, entries like "Äpfel" or "Öl" are sorted under their base letter instead of after Z
 
