@@ -132,8 +132,7 @@ private fun statusText(status: Status): Int = when (status) {
 private fun footer(status: Status): String? = when (status) {
     Status.Off -> stringResource(R.string.e2ee_turn_on_warning)
     Status.MarkerGone -> stringResource(R.string.e2ee_marker_gone_hint)
-    is Status.Migrating ->
-        stringResource(E2eeSettings.stopMessage(status.stop), E2eeSettings.titles(status.notes, stringResource(R.string.untitled)))
+    is Status.Migrating -> stringResource(E2eeSettings.stopMessage(status.stop))
     else -> null
 }
 
@@ -185,6 +184,24 @@ private fun actions(status: Status, e2ee: E2eeSettings, open: (E2eeDialog) -> Un
 }
 
 @Composable
+private fun ReplaceLeftoverDialog(dialog: E2eeDialog.ReplaceLeftover, e2ee: E2eeSettings, onDismiss: () -> Unit) = TextDialog(
+    title = stringResource(R.string.e2ee_leftover_title),
+    text = stringResource(R.string.e2ee_leftover_text),
+    confirm = stringResource(R.string.e2ee_leftover_replace),
+    onDismiss = onDismiss,
+    onConfirm = { e2ee.enable(dialog.passphrase, dialog.code, replace = true) }
+)
+
+@Composable
+private fun SkipImagesDialog(dialog: E2eeDialog.SkipImages, e2ee: E2eeSettings, onDismiss: () -> Unit) = TextDialog(
+    title = stringResource(R.string.e2ee_images_title),
+    text = stringResource(R.string.e2ee_stop_image, E2eeSettings.titles(dialog.notes, stringResource(R.string.untitled))),
+    confirm = stringResource(R.string.e2ee_images_continue),
+    onDismiss = onDismiss,
+    onConfirm = { e2ee.enable(dialog.passphrase, dialog.code, skipImages = true) }
+)
+
+@Composable
 private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeDialog?) -> Unit) {
     val close = { onChange(null) }
     when (dialog) {
@@ -220,13 +237,8 @@ private fun E2eeDialogs(dialog: E2eeDialog, e2ee: E2eeSettings, onChange: (E2eeD
             close()
             e2ee.enable(dialog.passphrase, dialog.code)
         }
-        is E2eeDialog.ReplaceLeftover -> TextDialog(
-            title = stringResource(R.string.e2ee_leftover_title),
-            text = stringResource(R.string.e2ee_leftover_text),
-            confirm = stringResource(R.string.e2ee_leftover_replace),
-            onDismiss = close,
-            onConfirm = { e2ee.enable(dialog.passphrase, dialog.code, replace = true) }
-        )
+        is E2eeDialog.ReplaceLeftover -> ReplaceLeftoverDialog(dialog, e2ee, onDismiss = close)
+        is E2eeDialog.SkipImages -> SkipImagesDialog(dialog, e2ee, onDismiss = close)
         E2eeDialog.Unlock -> SecretDialog(
             title = stringResource(R.string.e2ee_unlock),
             text = stringResource(R.string.e2ee_status_needs_secret),

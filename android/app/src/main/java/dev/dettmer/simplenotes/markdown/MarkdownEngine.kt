@@ -109,7 +109,7 @@ object MarkdownEngine {
             val headingMatch = HEADING_REGEX.matchEntire(line)
             // Nur der erste NICHT-inline Bild-Link auf der Zeile wird block-level gerendert;
             // Zeilen, deren Bilder alle |inline sind, fallen zu Paragraph/List durch.
-            val imageMatch = IMAGE_REGEX.findAll(line).firstOrNull { parseImageAlt(it.groupValues[1]).align != ImageAlign.INLINE }
+            val imageMatch = blockImage(line)
 
             when {
                 // ── Fenced code block ──
@@ -498,9 +498,12 @@ object MarkdownEngine {
         if (HEADING_REGEX.matchEntire(line) != null) return false
         if (TASK_LIST_REGEX.matches(line)) return false
         if (LIST_ITEM_REGEX.matches(line)) return false
-        if (IMAGE_REGEX.findAll(line).any { parseImageAlt(it.groupValues[1]).align != ImageAlign.INLINE }) return false
+        if (blockImage(line) != null) return false
         return true
     }
+
+    private fun blockImage(line: String): MatchResult? =
+        imagesOutsideCode(line).firstOrNull { parseImageAlt(it.groupValues[1]).align != ImageAlign.INLINE }
 
     private val HEADING_REGEX = Regex("""^(#{1,3})\s+(.+)$""")
     private val LIST_ITEM_REGEX = Regex("""^\s*[-*+]\s+(.+)$""")

@@ -3,7 +3,7 @@ package dev.dettmer.simplenotes.utils
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
-import dev.dettmer.simplenotes.markdown.MarkdownEngine
+import dev.dettmer.simplenotes.markdown.imagesOutsideCode
 import dev.dettmer.simplenotes.markdown.parseImageAlt
 import dev.dettmer.simplenotes.models.ChecklistNesting
 import dev.dettmer.simplenotes.models.NoteType
@@ -70,17 +70,19 @@ object NoteShareHelper {
      */
     fun resolveShareableImageUris(context: Context, textContent: String): List<Uri> {
         val assetStore = AssetStore(context)
-        return AssetReferences.extractAssetNames(textContent).mapNotNull { name ->
+        return AssetReferences.extractShownNames(textContent).mapNotNull { name ->
             val file = assetStore.getAssetFile(name)
             if (!file.exists()) return@mapNotNull null
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }
     }
 
-    /** Ersetzt Bild-Tags durch [placeholder]-Text (Alt-Text ohne Größen-/Align-Tokens). */
-    fun formatTextForShare(textContent: String, placeholder: (cleanAlt: String) -> String): String =
-        MarkdownEngine.IMAGE_REGEX
-            .replace(textContent) { m -> placeholder(parseImageAlt(m.groupValues[1]).cleanAlt) }
-            .replace(Regex("""\n{3,}"""), "\n\n")
-            .trim()
+    /** Ersetzt Bild-Tags durch [placeholder]-Text (Alt-Text ohne Größen-/Align-Tokens). Beispiele in Code bleiben stehen. */
+    fun formatTextForShare(textContent: String, placeholder: (cleanAlt: String) -> String): String {
+        val text = StringBuilder(textContent)
+        for (m in imagesOutsideCode(textContent).toList().asReversed()) {
+            text.replace(m.range.first, m.range.last + 1, placeholder(parseImageAlt(m.groupValues[1]).cleanAlt))
+        }
+        return text.replace(Regex("""\n{3,}"""), "\n\n").trim()
+    }
 }

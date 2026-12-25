@@ -29,6 +29,7 @@ import dev.dettmer.simplenotes.markdown.LAYOUT_BREAK
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownEngine.ColumnAlign
 import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
+import dev.dettmer.simplenotes.markdown.imagesOutsideCode
 import dev.dettmer.simplenotes.markdown.layoutBreakPositions
 import dev.dettmer.simplenotes.markdown.markdownInlineToHtml
 import dev.dettmer.simplenotes.markdown.parseImageAlt
@@ -456,14 +457,15 @@ object PdfExporter {
      * Bildinhalte verloren. Größen-Token werden bei Inline-Bildern überall ignoriert (Format-Spec).
      */
     private fun renderParagraph(renderer: PageRenderer, context: Context, text: String) {
-        if (!MarkdownEngine.IMAGE_REGEX.containsMatchIn(text)) {
+        val images = imagesOutsideCode(text).toList()
+        if (images.isEmpty()) {
             renderer.drawWrappedText(toSpanned(text), bodyPaint, TEXT_WIDTH)
             renderer.advanceY(BODY_FONT_SIZE * LINE_HEIGHT_MULTIPLIER * PARAGRAPH_BREAK_MULTIPLIER)
             return
         }
 
         var pos = 0
-        for (match in MarkdownEngine.IMAGE_REGEX.findAll(text)) {
+        for (match in images) {
             val segment = text.substring(pos, match.range.first)
             if (segment.isNotBlank()) {
                 renderer.drawWrappedText(toSpanned(segment), bodyPaint, TEXT_WIDTH)

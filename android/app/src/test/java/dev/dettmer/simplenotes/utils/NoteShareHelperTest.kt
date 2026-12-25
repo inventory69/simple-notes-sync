@@ -26,4 +26,10 @@ class NoteShareHelperTest {
         val result = NoteShareHelper.formatTextForShare(text) { "[img]" }
         assertEquals("Ein Absatz ohne Bilder.", result)
     }
+
+    @Test fun `examples in code are shared as written`() {
+        val text = "Use `![](.assets/x.jpg)`:\n\n```\n![](.assets/y.jpg)\n```\n\n![Sun](.assets/a.webp) and ![](.assets/b.webp)"
+        val result = NoteShareHelper.formatTextForShare(text) { alt -> "[img $alt]" }
+        assertEquals("Use `![](.assets/x.jpg)`:\n\n```\n![](.assets/y.jpg)\n```\n\n[img Sun] and [img ]", result)
+    }
 }

@@ -418,7 +418,9 @@
     <string name="e2ee_leftover_text">Auf dem Server liegen noch verschlüsselte Notizen aus einer früheren Einrichtung dieses Sync-Ordners. Ihre Verschlüsselungsdatei e2ee.json fehlt, öffnen lassen sie sich nur mit dem alten Schlüssel. Zum Einschalten werden sie vom Server gelöscht. Die Notizen auf diesem Gerät bleiben, wie sie sind.</string>
     <string name="e2ee_leftover_replace">Löschen und einschalten</string>
     <string name="e2ee_stop_source">Einige Dateien auf dem Server sind nicht lesbar. Es wurde nichts verändert. Details im Aktivitätsprotokoll.</string>
-    <string name="e2ee_stop_image">Ein Bild fehlt auf diesem Gerät und auf dem Server. Betroffene Notizen: %1$s. Entferne es dort oder füge es neu ein und versuche es dann noch einmal.</string>
+    <string name="e2ee_stop_image">Ein Bild fehlt auf diesem Gerät und auf dem Server. Betroffene Notizen: %1$s. Hat es ein anderes Gerät noch, lädt es das Bild hoch, sobald du dort die Passphrase eingibst.</string>
+    <string name="e2ee_images_title">Ohne diese Bilder weitermachen?</string>
+    <string name="e2ee_images_continue">Ohne sie weitermachen</string>
     <string name="e2ee_stop_storage">Der Fortschritt konnte auf diesem Gerät nicht gespeichert werden. Es wurde nichts weiter verändert.</string>
     <string name="e2ee_stop_paused">Die Verschlüsselung ist pausiert und läuft beim nächsten Sync weiter.</string>
     <string name="sync_status_paused">Sync pausiert</string>

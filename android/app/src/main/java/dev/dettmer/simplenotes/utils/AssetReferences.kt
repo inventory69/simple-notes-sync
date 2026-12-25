@@ -1,5 +1,6 @@
 package dev.dettmer.simplenotes.utils
 
+import dev.dettmer.simplenotes.markdown.imagesOutsideCode
 import dev.dettmer.simplenotes.models.Note
 
 /**
@@ -13,6 +14,13 @@ object AssetReferences {
 
     fun extractAssetNames(content: String): Set<String> =
         ASSET_LINK_REGEX.findAll(content).map { it.groupValues[1] }.toSet()
+
+    /**
+     * Nur die Bilder, die [content] zeigt, ohne Beispiele in Code. Für Fragen an den Nutzer. Aufräumen und Abgleich nehmen
+     * [extractAssetNames]: Ein Name zu viel schadet dort nicht, einer zu wenig kostet ein Bild.
+     */
+    fun extractShownNames(content: String): Set<String> =
+        imagesOutsideCode(content).map { it.groupValues[2] }.toSet()
 
     /** Über alle Notizen inkl. Trash + Archiv — GC darf referenzierte Assets nie fälschlich löschen. */
     fun extractAllReferenced(notes: List<Note>): Set<String> =

@@ -54,7 +54,8 @@ internal enum class MigrationPhase { PREPARED, CLAIMED, SOURCE, SWITCHING, COPY,
 
 /**
  * [LEFTOVER]: `<sf>-e2ee/` oder `<sf>-e2ee-assets/` ohne Marker, Rest einer früheren Verschlüsselung. Ersetzen nur nach Rückfrage.
- * [MARKER]: Der Marker eines anderen Geräts. [MARKER_GONE]: Der eigene ist weg. [IMAGE]: Ein Bild fehlt hier und auf dem Server.
+ * [MARKER]: Der Marker eines anderen Geräts. [MARKER_GONE]: Der eigene ist weg. [IMAGE]: Ein Bild fehlt hier und auf dem Server,
+ * weiter geht es nach Rückfrage.
  * [ABORTED_ELSEWHERE]: Verworfen, das alte Ziel blieb unangetastet.
  */
 internal enum class MigrationStop {
@@ -99,8 +100,13 @@ internal class E2eeMigration(
     private var phase: MigrationPhase? = null
     private var reason = MigrationStop.TARGET
 
-    suspend fun run(passphrase: String?, recovery: String?, replaceLeftover: Boolean = false): MigrationStatus = guarded {
-        execute(passphrase, recovery, replaceLeftover)
+    suspend fun run(
+        passphrase: String?,
+        recovery: String?,
+        replaceLeftover: Boolean = false,
+        skipMissingImages: Boolean = false
+    ): MigrationStatus = guarded {
+        execute(passphrase, recovery, replaceLeftover, skipMissingImages)
         MigrationStatus(phase, if (phase == MigrationPhase.DONE) MigrationStop.FINISHED else MigrationStop.PAUSED)
     }
 
@@ -138,7 +144,7 @@ internal class E2eeMigration(
         }
     }
 
-    private suspend fun execute(passphrase: String?, recovery: String?, replaceLeftover: Boolean) {
+    private suspend fun execute(passphrase: String?, recovery: String?, replaceLeftover: Boolean, skipMissingImages: Boolean) {
         val user = checkNotNull(CredentialStore.getUsername(context))
         check(user.isNotEmpty() && server.isNotBlank() && folder.matches(Regex("[a-zA-Z0-9_-]+")))
         val base = URI(server)
@@ -149,7 +155,7 @@ internal class E2eeMigration(
         } else {
             check(!urls.e2eeLayout && !SyncTarget.hasChanged(context, prefs))
             check(!keys.hasTarget(server, folder))
-            prepare(user, checkNotNull(passphrase), checkNotNull(recovery), replaceLeftover)
+            prepare(user, checkNotNull(passphrase), checkNotNull(recovery), replaceLeftover, skipMissingImages)
         }
         resume(job, user, resuming)
     }
@@ -275,13 +281,19 @@ internal class E2eeMigration(
         error("Another device encrypted this folder")
     }
 
-    private suspend fun prepare(user: String, passphrase: String, recovery: String, replaceLeftover: Boolean): JsonObject {
+    private suspend fun prepare(
+        user: String,
+        passphrase: String,
+        recovery: String,
+        replaceLeftover: Boolean,
+        skipMissingImages: Boolean
+    ): JsonObject {
         reason = MigrationStop.MARKER
         check(readMarker() == null)
         // Ohne Marker und ohne Auftrag gehört ein Zielordner niemandem mehr, etwa nach dem Ausschalten über „Marker fehlt“.
         // Er hält Daten unter einem alten Schlüssel, deshalb nur nach Bestätigung.
         checkFree(MigrationStop.LEFTOVER, replace = replaceLeftover)
-        checkSource()
+        checkSource(skipMissingImages)
         currentCoroutineContext().ensureActive()
         reason = MigrationStop.STORAGE
         val master = E2eeCrypto.randomBytes(E2eeCrypto.KEY_BYTES)
@@ -441,10 +453,8 @@ internal class E2eeMigration(
         parallel((AssetReferences.extractAllReferenced(notes + hidden) - present).toList()) { name ->
             val bytes = assetBytes(name)
             if (bytes == null) {
-                val affected = notes.filter { name in AssetReferences.extractAssetNames(it.content) }
-                if (affected.isNotEmpty()) throw MissingImageException(affected.map { it.title })
-                // Nur in einer ausgeblendeten Serverkopie. Die lässt sich hier nicht bearbeiten, der Halt ließe sich nie beheben.
-                Logger.w(TAG, "An image of a note kept only on the server is missing everywhere")
+                // Schon vorher verloren. Hat es ein anderes Gerät noch, lädt es das nach dem Beitritt hoch.
+                Logger.w(TAG, "Image $name is missing here and on the server, continuing without it")
                 return@parallel
             }
             dav.put(urls.getAssetUrl(server, name), state.seal(E2eeCrypto.assetContext(name), bytes), "application/octet-stream")
@@ -461,14 +471,14 @@ internal class E2eeMigration(
         dav.put(destination + FolderSyncManager.FOLDERS_FILE_NAME, state.seal(E2eeCrypto.FOLDERS, folderList), "application/json")
     }
 
-    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. `null`: Es fehlt auch dort. */
+    /** Fehlt das Bild hier, kommt es aus `<sf>-assets/`. `null`: Es fehlt auch dort, auch in der Liste des Servers. */
     private fun assetBytes(name: String): ByteArray? {
         val local = AssetStore(context).getAssetFile(name)
         if (local.isFile) return local.readBytes()
         return try {
             dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
         } catch (e: WebDavException) {
-            if (!e.isWebDavNotFound()) throw e
+            if (!e.isWebDavNotFound() || dav.listOrNull(urls.plainAssetsUrl(server)).orEmpty().any { it.name == name }) throw e
             null
         }
     }
@@ -514,7 +524,7 @@ internal class E2eeMigration(
             }
         }
         ETagCache(prefs).batchUpdate(updates)
-        val assetsComplete = verifyAssets(AssetReferences.extractAllReferenced(notes), AssetReferences.extractAllReferenced(hidden), state)
+        val assetsComplete = verifyAssets(AssetReferences.extractAllReferenced(notes + hidden), state)
         if (!assetsComplete) complete = false
         reason = MigrationStop.OWNERSHIP
         val written = try {
@@ -554,14 +564,14 @@ internal class E2eeMigration(
     }
 
     /**
-     * Jedes benötigte Bild entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. Eins aus [hidden], den
-     * ausgeblendeten Serverkopien, darf fehlen, wenn es das auch im Klartext tut.
+     * Jedes Bild aus [needed] entschlüsselt sich und gleicht dem lokalen, falls es hier liegt. Fehlen darf nur eins, das es
+     * auch im Klartext nicht gibt.
      */
-    private suspend fun verifyAssets(shown: Set<String>, hidden: Set<String>, state: E2eeState): Boolean {
+    private suspend fun verifyAssets(needed: Set<String>, state: E2eeState): Boolean {
         reason = MigrationStop.NETWORK
         val present = dav.list(assets).filterNot { it.isDirectory }.mapTo(mutableSetOf()) { it.name }
         val store = AssetStore(context)
-        for (name in (shown + hidden).intersect(present)) {
+        for (name in needed.intersect(present)) {
             currentCoroutineContext().ensureActive()
             val url = urls.getAssetUrl(server, name)
             val bytes = try {
@@ -576,7 +586,7 @@ internal class E2eeMigration(
             check(!local.isFile || local.readBytes().contentEquals(bytes))
             reason = MigrationStop.NETWORK
         }
-        return present.containsAll(shown) && (hidden - present).all { assetBytes(it) == null }
+        return (needed - present).all { assetBytes(it) == null }
     }
 
     private fun dropBroken(url: String) {
@@ -667,9 +677,10 @@ internal class E2eeMigration(
 
     private fun WebDavResource.isSelf(url: String) = isDirectory && comparablePath(path) == comparablePath(URI(url).path)
 
-    private suspend fun checkSource() {
+    /** Gefragt wird nur vor dem Auftrag. Danach hält ein verlorenes Bild nie mehr an, wie im Desktop. */
+    private suspend fun checkSource(skipMissingImages: Boolean = true) {
         reason = MigrationStop.SOURCE
-        if (!source.preflight()) conflict("Unresolved conflict")
+        if (!source.preflight(skipMissingImages)) conflict("Unresolved conflict")
     }
 
     private companion object {

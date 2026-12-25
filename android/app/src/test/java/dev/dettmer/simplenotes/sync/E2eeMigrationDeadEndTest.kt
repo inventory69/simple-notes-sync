@@ -198,23 +198,36 @@ class E2eeMigrationDeadEndTest {
         return note to "/notes-assets/$image"
     }
 
-    @Test fun missingImageNamesTheNoteBeforeAnythingIsWritten() = runTest {
-        noteWithoutImage()
+    @Test fun missingImageNamesTheNoteFirstAndTheUserMayGoOn() = runTest {
+        val (note) = noteWithoutImage()
         assertEquals(MigrationStatus(null, MigrationStop.IMAGE, listOf("Trip")), start())
         assertTrue(h.dav.writes().isEmpty())
+
+        val status = service().startMigration("test passphrase", RecoveryCode.generate(), skipMissingImages = true)
+        assertEquals(MigrationStop.FINISHED, status.reason)
+        assertTrue(h.dav.exists("/notes-e2ee/${note.id}.json"))
+        assertTrue(service().syncNotes(null).isSuccess)
     }
 
-    @Test fun imageLostWhileCopyingNamesTheNoteAndContinuesOnceItIsFixed() = runTest {
+    /** Ein Plan mit Markdown-Beispielen, wie er das Einschalten auf dem Pixel anhielt. */
+    @Test fun imageLinkInACodeExampleIsNotAMissingImage() = runTest {
+        val plan = "- Engine: `1. ![](.assets/x.jpg)` zählt weiter\n\n```md\n![](.assets/y.png)\n```"
+        h.storage.saveNote(Note(title = "Plan", content = plan, deviceId = "test"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+    }
+
+    @Test fun imageLostWhileCopyingDoesNotStopIt() = runTest {
         val (note, image) = noteWithoutImage()
         h.dav.putFile(image, "png")
-        h.dav.respond(image, 503, method = "GET")
-        assertEquals(MigrationStatus(MigrationPhase.COPY, MigrationStop.NETWORK), start())
+        // Der Server listet das Bild noch, liefert es aber nicht: ein Fehler des Servers, kein verlorenes Bild.
+        for (error in listOf(503, 404)) {
+            h.dav.respond(image, error, method = "GET")
+            assertEquals(MigrationStatus(MigrationPhase.COPY, MigrationStop.NETWORK), start())
+        }
         h.dav.respondNormally(image)
         h.dav.deleteFile(image)
-        assertEquals(MigrationStatus(MigrationPhase.COPY, MigrationStop.IMAGE, listOf("Trip")), start())
-
-        h.storage.updateNote(note.id) { it.copy(content = "no image", updatedAt = it.updatedAt + 1, syncStatus = SyncStatus.PENDING) }
         assertEquals(MigrationStop.FINISHED, start().reason)
+        assertTrue(h.dav.exists("/notes-e2ee/${note.id}.json"))
     }
 
     /** „Auf Server behalten“: Die Notiz lässt sich hier nicht öffnen, also darf ihr fehlendes Bild nichts aufhalten. */

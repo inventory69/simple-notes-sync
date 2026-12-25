@@ -34,7 +34,7 @@ import kotlinx.coroutines.ensureActive
 
 private const val TAG = "MigrationSource"
 
-/** Ein Bild, das hier und auf dem Server fehlt. [notes]: Titel der Notizen, die es zeigen. */
+/** Ein Bild, das hier und auf dem Server fehlt, nur vor dem Einschalten gefragt. [notes]: Titel der Notizen, die es zeigen. */
 internal class MissingImageException(val notes: List<String>) : IllegalStateException("Image missing here and on the server")
 
 /** Ausschließlich die alte URL. Vor dem Marker nur lesen, danach nur belegte Einzelaufträge ausführen. */
@@ -67,7 +67,8 @@ internal class MigrationSource(
         return Metadata(target, DeletionSyncManager.merge(ledger, confirmed.deletedNotes))
     }
 
-    suspend fun preflight(): Boolean {
+    /** [skipMissingImages]: Ein Bild, das hier und auf dem Server fehlt, hält nicht an. */
+    suspend fun preflight(skipMissingImages: Boolean): Boolean {
         val pending = queue.getForCurrentTarget()
         val local = checkNotNull(storage.getNotesDir().listFiles()).filter { it.extension == "json" }.map { file ->
             checkedNote(file.readText(), file.nameWithoutExtension)
@@ -101,7 +102,7 @@ internal class MigrationSource(
             }
         }
         val missing = images.filterNot { (name, _) -> assets.getAssetFile(name).isFile }
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !skipMissingImages) {
             val available = dav.listOrNull(urls.getAssetsUrl(server)).orEmpty().filterNot { it.isDirectory }.map { it.name }.toSet()
             val lost = missing.filterNot { (name, _) -> name in available }
             if (lost.isNotEmpty()) throw MissingImageException(lost.map { (_, title) -> title }.distinct())
@@ -109,7 +110,7 @@ internal class MigrationSource(
         return true
     }
 
-    private fun imagesOf(note: Note) = AssetReferences.extractAssetNames(note.content).map { it to note.title }
+    private fun imagesOf(note: Note) = AssetReferences.extractShownNames(note.content).map { it to note.title }
 
     /** Wie der normale Sync: Nur `<uuid>.json` ist eine Notiz. Fremdes bleibt unberührt im Klartextordner. */
     private fun noteFiles(tree: Map<String?, List<WebDavResource>>): List<Pair<String?, WebDavResource>> {
