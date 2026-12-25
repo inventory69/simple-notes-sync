@@ -19,14 +19,8 @@ object AssetReferences {
      * Nur die Bilder, die [content] zeigt, ohne Beispiele in Code. Für Fragen an den Nutzer. Aufräumen und Abgleich nehmen
      * [extractAssetNames]: Ein Name zu viel schadet dort nicht, einer zu wenig kostet ein Bild.
      */
-    fun extractShownNames(content: String): Set<String> {
-        var fenced = false
-        return content.lineSequence().flatMapTo(mutableSetOf()) { line ->
-            val fence = line.trimStart().startsWith("```")
-            if (fence) fenced = !fenced
-            if (fence || fenced) emptySequence() else imagesOutsideCode(line).map { it.groupValues[2] }
-        }
-    }
+    fun extractShownNames(content: String): Set<String> =
+        imagesOutsideCode(content).map { it.groupValues[2] }.toSet()
 
     /** Über alle Notizen inkl. Trash + Archiv — GC darf referenzierte Assets nie fälschlich löschen. */
     fun extractAllReferenced(notes: List<Note>): Set<String> =

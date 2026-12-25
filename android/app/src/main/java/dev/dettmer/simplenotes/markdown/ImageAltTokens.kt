@@ -71,10 +71,34 @@ fun computeImageRewrite(
 
 private val INLINE_CODE_REGEX = Regex("`[^`]+`")
 
-/** Bild-Links in [text] ohne die in Inline-Code, wie in `` `![](.assets/x.jpg)` ``: Das ist ein Beispiel, kein Bild. */
+/**
+ * Bild-Links in [text] ohne Beispiele in Code, also in Inline-Code wie `` `![](.assets/x.jpg)` `` und in ```-Blöcken.
+ * Die einzige Stelle für diese Regel. Der Desktop zählt genauso, die Fälle in `ImagesOutsideCodeTest` gelten für beide.
+ */
 internal fun imagesOutsideCode(text: String): Sequence<MatchResult> {
     val images = MarkdownEngine.IMAGE_REGEX.findAll(text)
     if ('`' !in text) return images
-    val code = INLINE_CODE_REGEX.findAll(text).map { it.range }.toList()
+    val code = codeRanges(text)
     return images.filter { image -> code.none { image.range.first in it } }
+}
+
+/** Ein offener Block reicht bis zum Ende, wie in [MarkdownEngine.parse]. */
+private fun codeRanges(text: String): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    var blockStart = -1
+    var pos = 0
+    for (line in text.split('\n')) {
+        val fence = line.trimStart().startsWith("```")
+        when {
+            fence && blockStart < 0 -> blockStart = pos
+            fence -> {
+                ranges += blockStart..pos + line.length
+                blockStart = -1
+            }
+            blockStart < 0 -> INLINE_CODE_REGEX.findAll(line).mapTo(ranges) { it.range.first + pos..it.range.last + pos }
+        }
+        pos += line.length + 1
+    }
+    if (blockStart >= 0) ranges += blockStart..text.length
+    return ranges
 }

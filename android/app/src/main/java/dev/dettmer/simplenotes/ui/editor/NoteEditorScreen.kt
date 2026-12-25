@@ -380,7 +380,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                         // Text + Bild-URIs liefert pro Empfänger ein anderes Ergebnis (Telegram und
                         // Thunderbird nehmen den Text, Element X nur die Bilder und verliert den Text) —
                         // der Sender kann das nicht steuern. Bilder gehen über Teilen (SEND_MULTIPLE).
-                        val text = if (AssetReferences.extractAssetNames(event.text).isEmpty()) {
+                        val text = if (AssetReferences.extractShownNames(event.text).isEmpty()) {
                             event.text
                         } else {
                             NoteShareHelper.formatTextForShare(event.text) { alt ->
