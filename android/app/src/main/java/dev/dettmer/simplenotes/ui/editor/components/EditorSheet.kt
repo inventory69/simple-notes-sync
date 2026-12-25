@@ -1,7 +1,10 @@
 package dev.dettmer.simplenotes.ui.editor.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -118,15 +122,14 @@ internal fun Modifier.collapseUp(fraction: () -> Float): Modifier = clipToBounds
 }
 
 /**
- * #180: Formatierleiste über der Tastatur. Schrumpft Bild für Bild mit [open] (1 = Tastatur offen) bis auf [rest],
- * den Randabstand, der danach unter dem Text gilt; so springt der Text weder am Ende noch beim Öffnen. Ohne Clip,
+ * #180: Formatierleiste über der Tastatur. Schrumpft Bild für Bild mit [open] (1 = Tastatur offen) bis auf 0, danach
+ * reicht der Text bis zum Bildschirmrand; so springt er weder am Ende noch beim Öffnen. Ohne Clip,
  * sonst fehlte der Schatten der schwebenden Leiste; was unten übersteht, liegt hinter der Tastatur.
  */
-internal fun Modifier.shrinkWithKeyboard(rest: Dp, open: () -> Float): Modifier = layout { measurable, constraints ->
+internal fun Modifier.shrinkWithKeyboard(open: () -> Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val f = open()
-    val restPx = rest.roundToPx()
-    layout(placeable.width, (restPx + (placeable.height - restPx) * f).roundToInt()) {
+    layout(placeable.width, (placeable.height * f).roundToInt()) {
         placeable.placeWithLayer(0, 0) { alpha = f }
     }
 }
@@ -284,8 +287,10 @@ private fun blockY(anchor: TapAnchor, text: String, layout: TextLayoutResult): F
  * E2: Inhalt ohne Rahmen, gleiche Ränder (SpacingSmall) und Schrift (bodyLarge) wie MarkdownPreview.
  * Das Feld ist so hoch wie sein Text und scrollt nicht selbst, sondern mit [scrollState] im Container
  * ([modifier]), siehe KeepCursorInView in TextNoteContent. verticalScroll reicht die Mindesthöhe des
- * Containers durch: Ein Tipp unter kurzen Text fokussiert das Feld.
+ * Containers durch: Ein Tipp unter kurzen Text fokussiert das Feld. Der Container reicht bis zum unteren
+ * Bildschirmrand; beim Tippen bleibt der Cursor um [cursorMargin] darüber, sonst stünde er hinter der Gestenleiste.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FramelessContentField(
     textFieldState: TextFieldState,
@@ -294,27 +299,37 @@ internal fun FramelessContentField(
     fieldModifier: Modifier,
     keyboardOptions: KeyboardOptions,
     outputTransformation: MarkdownOutputTransformation,
+    cursorMargin: Dp,
     onTextLayout: (TextLayoutResult?) -> Unit
 ) {
     val placeholder = stringResource(R.string.content)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(modifier = modifier.verticalScrollbar(scrollState).verticalScroll(scrollState), propagateMinConstraints = true) {
-        BasicTextField(
-            state = textFieldState,
-            modifier = fieldModifier,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            keyboardOptions = keyboardOptions,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            outputTransformation = outputTransformation,
-            onTextLayout = { getResult -> onTextLayout(getResult()) },
-            decorator = { innerTextField ->
-                Box {
-                    if (textFieldState.text.isEmpty()) {
-                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+    val marginPx = with(LocalDensity.current) { cursorMargin.toPx() }
+    val aboveMargin = remember(marginPx) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                super.calculateScrollDistance(offset, size, containerSize - marginPx)
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides aboveMargin) {
+        Box(modifier = modifier.verticalScrollbar(scrollState).verticalScroll(scrollState), propagateMinConstraints = true) {
+            BasicTextField(
+                state = textFieldState,
+                modifier = fieldModifier,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = keyboardOptions,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                outputTransformation = outputTransformation,
+                onTextLayout = { getResult -> onTextLayout(getResult()) },
+                decorator = { innerTextField ->
+                    Box {
+                        if (textFieldState.text.isEmpty()) {
+                            Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
                 }
-            }
-        )
+            )
+        }
     }
 }

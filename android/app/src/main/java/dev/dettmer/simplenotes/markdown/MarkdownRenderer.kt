@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
@@ -98,7 +99,7 @@ private const val FULL_WIDTH_PERCENT = 100
  * and inline formatting (bold, italic, strikethrough, inline code, links).
  */
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
-@Suppress("CyclomaticComplexMethod", "LongMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
 @Composable
 fun MarkdownPreview(
     blocks: List<MarkdownBlock>,
@@ -111,6 +112,8 @@ fun MarkdownPreview(
     // Gesetzt: Tipp auf `Inline-Code` kopiert ihn, Codeblöcke bekommen ein Kopier-Symbol. Aufruf nach dem Kopieren.
     onCodeCopied: (() -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
+    // Abstand am Ende des Inhalts, scrollt mit: der Editor reicht bis hinter die Gestenleiste.
+    bottomPadding: Dp = 0.dp,
     // UI-Beta (E10): einfacher Tipp auf Text. Links, Bilder und Kästchen verbrauchen ihren Tipp
     // selbst (Main-Pass, Kind zuerst; das Kästchen per eigenem detectTapGestures), langes Drücken
     // bleibt bei der Textauswahl.
@@ -171,7 +174,7 @@ fun MarkdownPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(scrollModifier)
-                .padding(horizontal = Dimensions.SpacingSmall)
+                .padding(start = Dimensions.SpacingSmall, end = Dimensions.SpacingSmall, bottom = bottomPadding)
         ) {
             var i = 0
             while (i < blocks.size) {
