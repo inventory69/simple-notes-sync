@@ -20,13 +20,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -590,10 +597,26 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
             .imePadding()
             .then(if (newDesign) Modifier.noteColorGradient(noteAccentColor, surfaceColor, isDark) else Modifier)
     ) { paddingValues ->
+        // Neues Design: der Inhalt läuft unten hinter der Gestenleiste weiter wie die Notizliste (e12d456a), den Abstand
+        // hält jede Scrollfläche selbst am Ende ihres Inhalts. Er zählt die Leiste auch bei offener Tastatur mit: ein
+        // Abstand, der ihr folgt, ließe das Textfeld in jedem Bild neu zeichnen.
+        val contentBottomPadding = if (newDesign) {
+            Dimensions.SpacingLarge + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        } else {
+            0.dp
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .then(
+                    if (newDesign) {
+                        Modifier
+                            .padding(top = paddingValues.calculateTopPadding())
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                    } else {
+                        Modifier.padding(paddingValues)
+                    }
+                )
         ) {
             // 🆕 v2.5.0: 3 dp accent stripe, full width, outside content padding (E7: im neuen Design Verlauf)
             if (!newDesign) {
@@ -624,7 +647,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                         start = Dimensions.SpacingLarge,
                         end = Dimensions.SpacingLarge,
                         top = if (newDesign) Dimensions.SpacingSmall else Dimensions.SpacingLarge,
-                        bottom = if (showFormattingBar) 0.dp else Dimensions.SpacingLarge
+                        bottom = if (newDesign || showFormattingBar) 0.dp else Dimensions.SpacingLarge
                     )
             ) {
                 // 🆕 v2.16.0: Konflikt-Banner über allem anderen — die Entscheidung kommt vor
@@ -768,6 +791,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                         blocks = blocks,
                                         modifier = Modifier.fillMaxSize(),
                                         scrollState = previewScrollState,
+                                        bottomPadding = contentBottomPadding,
                                         // E10 (#131), Stufe 1: Tipp auf den Text öffnet das Bearbeiten an derselben Stelle.
                                         onTextTap = if (newDesign) {
                                             { anchor ->
@@ -809,6 +833,8 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                         },
                                         onFocusChanged = { isContentFocused = it },
                                         modifier = Modifier.fillMaxSize(),
+                                        bottomPadding = contentBottomPadding,
+                                        barBelow = showFormattingBar,
                                         tapAnchor = tapAnchor,
                                         onTapAnchorApplied = { tapAnchor = null }
                                     )
@@ -834,10 +860,11 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                             MarkdownToolbar(
                                 floating = newDesign, // E6: abgerundeter, schwebender Balken
                                 // #180: geht mit der Tastatur; verschwände sie erst am Ende, spränge der Text.
-                                modifier = if (newDesign && !hasHardwareKeyboard) {
-                                    Modifier.shrinkWithKeyboard(Dimensions.SpacingLarge) { imeOpen.value }
-                                } else {
-                                    Modifier
+                                modifier = when {
+                                    !newDesign -> Modifier
+                                    // Ohne Bildschirmtastatur steht die Leiste unten und muss über der Gestenleiste bleiben.
+                                    hasHardwareKeyboard -> Modifier.navigationBarsPadding()
+                                    else -> Modifier.shrinkWithKeyboard { imeOpen.value }
                                 },
                                 textFieldState = textFieldState,
                                 onImageClick = {

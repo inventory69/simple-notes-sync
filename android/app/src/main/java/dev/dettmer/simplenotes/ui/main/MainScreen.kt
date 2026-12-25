@@ -12,9 +12,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -339,11 +344,13 @@ fun MainScreen(
             PullToRefreshBox(
                 isRefreshing = isSyncing,
                 onRefresh = { if (isSyncAvailable) viewModel.sync.triggerManualSync(ActivityLog.Trigger.PULL_REFRESH) },
-                // Nur oben: die Liste läuft unten hinter der Gestenleiste weiter,
+                // Unten kein Abstand: die Liste läuft hinter der Gestenleiste weiter,
                 // NotesList/NotesStaggeredGrid halten den Navbar-Abstand selbst im contentPadding.
+                // Seitlich schon: im Querformat sitzt die 3-Tasten-Leiste am Rand.
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = paddingValues.calculateTopPadding())
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Main content column

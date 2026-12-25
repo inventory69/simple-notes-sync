@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.markdown.HtmlToMarkdown
@@ -168,6 +169,7 @@ internal fun applyImageTokenRewrite(
     viewModel.updateContent(textFieldState.text.toString())
 }
 
+@Suppress("LongParameterList") // Compose-State + Callbacks; ein Wrapper-Objekt brächte nichts
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TextNoteContent(
@@ -178,6 +180,8 @@ internal fun TextNoteContent(
     onPasteImages: (List<Uri>) -> Unit, // 🆕 v2.12.0
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
+    bottomPadding: Dp = 0.dp, // Neues Design: Abstand unter dem Text, der Container reicht hinter die Gestenleiste
+    barBelow: Boolean = false, // Formatierleiste sichtbar: der Text endet an ihr, der Cursor braucht keinen Abstand
     tapAnchor: TapAnchor? = null, // UI-Beta (E10): Tippstelle aus dem Lesemodus
     onTapAnchorApplied: () -> Unit = {}
 ) {
@@ -260,10 +264,11 @@ internal fun TextNoteContent(
             scrollState = scrollState,
             fieldModifier = fieldModifier
                 .bringIntoViewRequester(cursorInView)
-                .padding(horizontal = Dimensions.SpacingSmall)
+                .padding(start = Dimensions.SpacingSmall, end = Dimensions.SpacingSmall, bottom = bottomPadding)
                 .then(checkboxTapModifier),
             keyboardOptions = keyboardOptions,
             outputTransformation = outputTransformation,
+            cursorMargin = if (barBelow) 0.dp else bottomPadding,
             onTextLayout = { textLayoutRef.value = it }
         )
         return

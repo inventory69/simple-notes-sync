@@ -9,11 +9,18 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -55,6 +62,7 @@ import dev.dettmer.simplenotes.models.ChecklistNesting
 import dev.dettmer.simplenotes.models.ChecklistSortOption
 import dev.dettmer.simplenotes.ui.editor.components.CheckedItemsSeparator
 import dev.dettmer.simplenotes.ui.editor.components.ChecklistItemRow
+import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.ui.theme.LocalNewDesign
 import dev.dettmer.simplenotes.ui.theme.verticalScrollbar
 import dev.dettmer.simplenotes.utils.Constants
@@ -676,13 +684,22 @@ internal fun ChecklistEditor(
         }
 
         // UI-Beta: Hinzufügen als FAB über der Liste statt eigener Zeile darunter.
-        val addFab = LocalNewDesign.current && !readOnly
+        val newDesign = LocalNewDesign.current
+        val addFab = newDesign && !readOnly
+        // Die Liste läuft unten hinter der Gestenleiste weiter. Ohne die Tastatur gerechnet: ist sie offen, liegt die
+        // Gestenleiste dahinter und zählt nicht. asPaddingValues liest erst im Layout, also ohne Recomposition je Bild.
+        val bottomInsets = if (newDesign) {
+            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).exclude(WindowInsets.ime)
+                .add(WindowInsets(bottom = Dimensions.SpacingLarge))
+        } else {
+            WindowInsets(0)
+        }
         Box(modifier = Modifier.weight(1f)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
                 // Unten Platz für den FAB (56 dp + 16 dp Rand + Luft), damit die letzte Zeile samt ✕ frei liegt.
-                contentPadding = PaddingValues(top = 8.dp, bottom = if (addFab) 88.dp else 8.dp),
+                contentPadding = bottomInsets.add(WindowInsets(top = 8.dp, bottom = if (addFab) 88.dp else 8.dp)).asPaddingValues(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 // IMPL_29f F2: Während Drag: User-Scroll deaktivieren.
                 // Verhindert Gesture-Konkurrenz zwischen LazyColumn-Scroll und Drag-Gesture (RC-2).
@@ -859,6 +876,7 @@ internal fun ChecklistEditor(
                     onClick = onAddItemAtEnd,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .padding(bottomInsets.asPaddingValues())
                         .padding(16.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_item))
@@ -869,7 +887,7 @@ internal fun ChecklistEditor(
         // 🔀 v1.8.0: Add Item Button + Sort Button
         // 🆕 Issue #156: im Lesemodus ausgeblendet, die Liste nutzt die volle Höhe
         // UI-Beta: FAB und ⋮-Menü ersetzen die Zeile, sie bleibt nur im alten Design.
-        if (!readOnly && !LocalNewDesign.current) {
+        if (!readOnly && !newDesign) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
