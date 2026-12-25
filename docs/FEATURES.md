@@ -104,7 +104,7 @@ No location, contacts, storage or camera permission. Files and images are picked
 
 ## Languages
 
-12 languages: English, German, Spanish, French, Indonesian, Italian, Norwegian Bokmål, Polish, Russian, Turkish, Ukrainian and Chinese (Simplified). The app follows the system language, or you pick one in the settings. Translations are done by volunteers on [Weblate](https://hosted.weblate.org/engage/simple-notes-sync/), a new language ships once it reaches 40 percent of about 950 strings.
+12 languages: English, German, Spanish, French, Indonesian, Italian, Norwegian Bokmål, Polish, Russian, Turkish, Ukrainian and Chinese (Simplified). The app follows the system language, or you pick one in the settings. Translations are done by volunteers on [Weblate](https://hosted.weblate.org/engage/simple-notes-sync/), a new language ships once it reaches 40 percent of about 1,070 strings.
 
 ## Requirements
 
