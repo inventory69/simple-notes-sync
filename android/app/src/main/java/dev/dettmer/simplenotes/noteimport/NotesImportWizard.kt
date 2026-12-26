@@ -11,6 +11,7 @@ import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictResolver
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.DeviceIdGenerator
@@ -129,7 +130,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                     ImportCandidate(
                         name = resource.name,
                         source = ImportSource.WebDav(
-                            url = "$baseUrl/${resource.name}",
+                            url = "$baseUrl/" + SyncUrlBuilder.encodeSegment(resource.name),
                             webdav = webdav
                         ),
                         size = resource.contentLength,
@@ -148,7 +149,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                         !isSyncFolder(res.name)
                 }
                 .forEach { subDir ->
-                    val subUrl = "$baseUrl/${subDir.name}"
+                    val subUrl = "$baseUrl/" + SyncUrlBuilder.encodeSegment(subDir.name)
                     try {
                         val subResources = webdav.list(subUrl, 1)
                         subResources
@@ -161,7 +162,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                                 ImportCandidate(
                                     name = "${subDir.name}/${resource.name}",
                                     source = ImportSource.WebDav(
-                                        url = "$subUrl/${resource.name}",
+                                        url = "$subUrl/" + SyncUrlBuilder.encodeSegment(resource.name),
                                         webdav = webdav
                                     ),
                                     size = resource.contentLength,
