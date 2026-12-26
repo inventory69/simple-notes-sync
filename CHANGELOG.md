@@ -44,6 +44,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🐛 Bug Fixes
 
+**`#` and `%` in Note Titles With Markdown Export** ([2f786c5](https://github.com/inventory69/simple-notes-sync/commit/2f786c5), [f136397](https://github.com/inventory69/simple-notes-sync/commit/f136397))
+- With Markdown export on, a `#` in a note title can no longer delete the whole folder of Markdown files ([#211](https://github.com/inventory69/simple-notes-sync/issues/211)). Moving such a note to the trash hit the folder instead of the note's own file. The notes themselves were not affected
+- A Markdown file is now deleted only if it belongs to the note, and titles with `#` or `%` get the right file name
+- Missing or wrongly named Markdown files are written again once with the next sync after the update
+- If you rename a note whose Markdown file was written by another device, the old file is now removed
+- Importing from the WebDAV server also finds files with `#` or `%` in their name
+- Update all your devices, computers too: an older version of either app can still delete the folder
+- Thanks to [@philipp-volgger](https://github.com/philipp-volgger) for the report!
+
 **Shared Folders After a Failed Read** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
 - If the server could not deliver the shared folder list or the list of deleted notes, for example after a timeout, the next sync could replace it with this device's state alone. Folders, colors and deletions from other devices are now kept, and the sync tries again next time
 
