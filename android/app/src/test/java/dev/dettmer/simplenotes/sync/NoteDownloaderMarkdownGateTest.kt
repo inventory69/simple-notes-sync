@@ -6,8 +6,9 @@ import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.utils.Constants
-import io.mockk.coEvery
+import io.mockk.Called
 import io.mockk.coVerify
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -65,26 +66,21 @@ class NoteDownloaderMarkdownGateTest {
     @Test fun `markdown disabled skips the MD lookup and the MD delete`() = runTest {
         assertTrue(downloader(mdExport = false, mdAutoImport = false).deleteFromServer("gone"))
 
-        coVerify(exactly = 0) { markdownSyncManager.findAllByNoteId(any(), any(), any()) }
-        verify(exactly = 0) { webdav.delete(match { it.endsWith(".md") }) }
+        verify { markdownSyncManager wasNot Called }
         verify(exactly = 1) { webdav.delete(match { it.endsWith("gone.json") }) }
     }
 
     @Test fun `markdown export enabled still deletes the MD mirror`() = runTest {
-        coEvery { markdownSyncManager.findAllByNoteId(any(), any(), any()) } returns listOf("Gone.md")
-
         downloader(mdExport = true, mdAutoImport = false).deleteFromServer("gone")
 
-        verify(exactly = 1) { webdav.delete(match { it.endsWith("Gone.md") }) }
+        coVerify(exactly = 1) { markdownSyncManager.deleteAllByNoteId(webdav, any(), null, "gone") }
     }
 
     /** Auto-Import allein reicht — MD-Dateien können auch ohne Export auf dem Server liegen. */
     @Test fun `auto import alone also deletes the MD mirror`() = runTest {
-        coEvery { markdownSyncManager.findAllByNoteId(any(), any(), any()) } returns listOf("Gone.md")
-
         downloader(mdExport = false, mdAutoImport = true).deleteFromServer("gone")
 
-        verify(exactly = 1) { webdav.delete(match { it.endsWith("Gone.md") }) }
+        coVerify(exactly = 1) { markdownSyncManager.deleteAllByNoteId(webdav, any(), null, "gone") }
     }
 
     /** 🆕 v2.19.0: Der Export in den neuen Ordner hat den Pfad schon umgesetzt und die alte Datei gelöscht. */
@@ -93,17 +89,17 @@ class NoteDownloaderMarkdownGateTest {
 
         downloader(mdExport = true, mdAutoImport = false).deleteFromServer("a1", folderName = "Work", isMove = true)
 
-        verify(exactly = 0) { webdav.delete(match { it.endsWith(".md") }) }
-        coVerify(exactly = 0) { markdownSyncManager.findAllByNoteId(any(), any(), any()) }
+        verify { markdownSyncManager wasNot Called }
     }
 
-    /** 🆕 v2.19.0: Altbestand ohne gemerkten Pfad: alle Zwillinge mit der ID gehen weg. */
-    @Test fun `legacy note without a path deletes every file with its id`() = runTest {
-        coEvery { markdownSyncManager.findAllByNoteId(any(), any(), any()) } returns listOf("A.md", "B.md")
+    /** 🆕 v2.19.0: Liegt die Kopie in dem Ordner, der geräumt wird, geht nur sie, ohne Listing. */
+    @Test fun `a remembered copy in the cleaned folder is the only one deleted`() = runTest {
+        val url = "http://server:8080/notes-md/Work/New.md"
+        every { prefs.getString("etag_md_path_a1", any()) } returns url
 
-        downloader(mdExport = true, mdAutoImport = false).deleteFromServer("a1")
+        downloader(mdExport = true, mdAutoImport = false).deleteFromServer("a1", folderName = "Work", isMove = true)
 
-        verify(exactly = 1) { webdav.delete(match { it.endsWith("/A.md") }) }
-        verify(exactly = 1) { webdav.delete(match { it.endsWith("/B.md") }) }
+        verify(exactly = 1) { markdownSyncManager.deleteOwnCopy(webdav, url, "a1") }
+        confirmVerified(markdownSyncManager)
     }
 }

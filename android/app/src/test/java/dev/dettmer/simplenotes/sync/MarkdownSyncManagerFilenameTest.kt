@@ -114,8 +114,13 @@ class MarkdownSyncManagerFilenameTest {
         trashedAt = 123L
     )
 
+    // Echter Stream statt relaxed Mock, ein gemockter InputStream liefe endlos.
+    private fun webdavWithCopy() = mockk<WebDavClient>(relaxed = true).also {
+        every { it.get(any()) } answers { "---\nid: trash-1\n---\n".byteInputStream() }
+    }
+
     @Test fun `deleteSingle tolerates 404 (already gone)`() {
-        val webdav = mockk<WebDavClient>(relaxed = true)
+        val webdav = webdavWithCopy()
         every { webdav.delete(any()) } throws WebDavException("DELETE failed: 404 Not Found", 404)
         // Must not throw — parallel purge on two devices is safe.
         manager.deleteSingle(webdav, "http://server", trashNote())
@@ -123,7 +128,7 @@ class MarkdownSyncManagerFilenameTest {
     }
 
     @Test fun `deleteSingle rethrows non-404 errors`() {
-        val webdav = mockk<WebDavClient>(relaxed = true)
+        val webdav = webdavWithCopy()
         every { webdav.delete(any()) } throws IOException("HTTP 500 Server Error")
         assertThrows(IOException::class.java) {
             manager.deleteSingle(webdav, "http://server", trashNote())

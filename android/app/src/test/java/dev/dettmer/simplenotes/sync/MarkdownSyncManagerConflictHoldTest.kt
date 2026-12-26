@@ -51,6 +51,7 @@ class MarkdownSyncManagerConflictHoldTest {
             urlBuilder = mockk(relaxed = true) {
                 every { getMarkdownUrl(any()) } returns MD_URL
                 every { getMarkdownFolderUrl(any(), null) } returns MD_URL
+                every { getMarkdownFileUrl(any(), null, any()) } answers { MD_URL + thirdArg<String>() }
             },
             connectionManager = mockk(relaxed = true),
             timestampManager = mockk(relaxed = true),

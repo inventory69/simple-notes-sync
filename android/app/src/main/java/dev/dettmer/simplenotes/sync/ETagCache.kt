@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.sync
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.utils.Logger
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 🆕 v2.0.0: Extracted from WebDavSyncService.
@@ -45,8 +46,33 @@ class ETagCache(private val prefs: SharedPreferences) {
     /**
      * 🆕 v2.19.0: Volle URL, unter der die MD-Kopie der Notiz zuletzt lag. Überlebt
      * [clearForNote] bewusst (läuft auch nach Downloads), damit ein Export die alte Kopie findet.
+     *
+     * 🐛 #211: Bis v2.28.0-beta5 stand der Dateiname unkodiert darin. Für `abc #1.md` bekam der Server `abc `, für
+     * `50%41.md` `50A.md`. Zurück kommt immer der Pfad, unter dem die Datei wirklich liegt, und `null`, wenn die URL auf
+     * einen Ordner zeigt (`#test.md`).
      */
-    fun getMdPath(noteId: String): String? = prefs.getString("$PREFIX_MD_PATH$noteId", null)
+    fun getMdPath(noteId: String): String? {
+        val stored = storedMdPath(noteId) ?: return null
+        val name = sentFileName(stored)?.takeIf { it.isNotEmpty() } ?: return null
+        return stored.substringBeforeLast('/') + "/" + SyncUrlBuilder.encodeSegment(name)
+    }
+
+    private fun storedMdPath(noteId: String): String? = prefs.getString("$PREFIX_MD_PATH$noteId", null)
+
+    /** Dateiname, den der Server für [url] bekommt, dekodiert. Leer, wenn sie auf einen Ordner zeigt. */
+    private fun sentFileName(url: String): String? = url.toHttpUrlOrNull()?.pathSegments?.last()
+
+    /** 🐛 #211: Heißt die Kopie wegen der unkodierten URL anders als die Notiz? Der nächste Export schreibt sie neu. */
+    fun isMdCopyMisnamed(noteId: String): Boolean {
+        val stored = storedMdPath(noteId) ?: return false
+        val name = stored.substringAfterLast('/')
+        val sent = sentFileName(stored)
+        return name != sent && name != sent?.let(SyncUrlBuilder::encodeSegment)
+    }
+
+    fun misnamedMdCopies(): Set<String> = prefs.all.keys.filter { it.startsWith(PREFIX_MD_PATH) }
+        .map { it.removePrefix(PREFIX_MD_PATH) }
+        .filterTo(mutableSetOf(), ::isMdCopyMisnamed)
 
     fun setMdPath(noteId: String, url: String) = prefs.edit { putString("$PREFIX_MD_PATH$noteId", url) }
 

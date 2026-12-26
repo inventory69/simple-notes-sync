@@ -1095,14 +1095,17 @@ class WebDavSyncService(
                 // Import, damit der die frisch geschriebenen Dateien ausschließt.
                 var storedExportProblems = ExportProblems.load(prefs)
                 if (mdExport) {
-                    // ponytail: Hat der Upload eben eine getrashte Notiz aus dem Set gelöscht, löscht
-                    // der Retry sie ein zweites Mal — ein DELETE, 404 toleriert, nur im Fehlerfall.
+                    // ponytail: Hat der Upload eben die Kopie einer getrashten Notiz aus dem Set gelöscht, sucht
+                    // der Retry sie ein zweites Mal: zwei GETs mit 404, nur im Fehlerfall.
+                    // 🐛 #211: Auch Kopien, die wegen der unkodierten URL falsch heißen. Einmalig, ohne solche 0 Requests.
+                    // Wartet die Notiz selbst noch auf etwas, sind sie kein Exportproblem und kommen beim nächsten Sync dran.
+                    val failedBefore = storedExportProblems?.markdownFailedIds.orEmpty()
                     val retry = noteUploader.retryMarkdownMirrors(
                         webdav,
                         serverUrl,
-                        storedExportProblems?.markdownFailedIds.orEmpty() - markdownExportedNoteIds - mdFailedIds
+                        failedBefore + eTagCache.misnamedMdCopies() - markdownExportedNoteIds - mdFailedIds
                     )
-                    mdFailedIds += retry.carriedOver + retry.failed.keys
+                    mdFailedIds += retry.carriedOver.intersect(failedBefore) + retry.failed.keys
                     mdLastError = retry.failed.values.lastOrNull() ?: mdLastError
                     markdownExportedNoteIds = markdownExportedNoteIds + retry.exportedIds
                 }
@@ -1221,7 +1224,13 @@ class WebDavSyncService(
                 // 🆕 v2.19.0: Step 5.7: einmal pro Server-Config alte MD-Kopien räumen. Nach den
                 // Downloads (lokale Notizen + Ledger vollständig), vor dem Import (keine Zwillinge
                 // als Änderung übernehmen).
-                if (mdExport) markdownSyncManager.healStaleMirrors(webdav, serverUrl)
+                // 🐛 #211: Dabei fallen auch Kopien auf, die ein DELETE auf den Ordner mitgenommen hat.
+                if (mdExport) {
+                    val lost = markdownSyncManager.healStaleMirrors(webdav, serverUrl)
+                    val retry = noteUploader.retryMarkdownMirrors(webdav, serverUrl, lost)
+                    mdFailedIds += retry.failed.keys
+                    mdLastError = retry.failed.values.lastOrNull() ?: mdLastError
+                }
 
                 Logger.d(TAG, "📍 Step 6: Auto-import Markdown (if enabled)")
 
