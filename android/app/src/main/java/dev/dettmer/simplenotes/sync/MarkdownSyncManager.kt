@@ -12,6 +12,7 @@ import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
+import dev.dettmer.simplenotes.sync.webdav.isTemporary
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.sync.webdav.listTreeOrNull
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -49,8 +50,6 @@ internal class MarkdownSyncManager(
         /** 404 = Parent fehlt, 409 = Conflict (Parent-Collection existiert nicht). */
         private val MISSING_DIR_STATUS_CODES = setOf(404, 409)
 
-        /** Bis v2.18 zwei Regexe; der aus resolveExportUrl übersah `id` in der ersten Zeile. */
-        private val FRONTMATTER_ID = Regex("""\A---\s*\n(?:.*?\n)?id:\s*([a-f0-9-]+)""", RegexOption.DOT_MATCHES_ALL)
         private const val FRONTMATTER_END = "\n---\n"
         private val FRONTMATTER_OPEN = Regex("""\A---(\r?\n)""")
     }
@@ -95,10 +94,6 @@ internal class MarkdownSyncManager(
             }
         }
 
-        val baseFilename = sanitizeFilename(note.title)
-        // 🔧 v1.8.2 (IMPL_025): trimEnd('/') verhindert Double-Slash
-        val noteUrlByTitle = "${mdUrl.trimEnd('/')}/$baseFilename.md"
-
         // 🆕 v1.9.0 (Opt 6): MD-Content-Hash berechnen und mit Cache vergleichen
         val mdContentStr = rewriteAssetLinksForMdMirror(note.toMarkdown(), note.folderName)
         val mdContentBytes = mdContentStr.toByteArray()
@@ -108,12 +103,13 @@ internal class MarkdownSyncManager(
         val cachedMdHash = prefs.getString("content_hash_md_${note.id}", null)
         val cachedMdETag = eTagCache.getMdETag(note.id)
 
-        if (mdHash == cachedMdHash && cachedMdETag != null) {
+        // 🐛 #211: Eine falsch benannte Kopie auch bei gleichem Inhalt neu schreiben.
+        if (mdHash == cachedMdHash && cachedMdETag != null && !eTagCache.isMdCopyMisnamed(note.id)) {
             Logger.d(TAG, "   ⏭️ MD skip: ${note.title} (content unchanged)")
             return
         }
 
-        val noteUrl = resolveExportUrl(webdav, note, mdUrl, baseFilename, noteUrlByTitle)
+        val noteUrl = resolveExportUrl(webdav, serverUrl, note)
 
         // Upload
         val putETag = putMarkdown(webdav, noteUrl, mdContentBytes)
@@ -140,29 +136,37 @@ internal class MarkdownSyncManager(
 
     /**
      * Liegt unter dem Titel-Dateinamen bereits die MD-Datei einer ANDEREN Notiz, weicht der
-     * Export auf `<titel>_<kurz-id>.md` aus. Fehler beim Check sind non-fatal — dann bleibt es
-     * beim Titel-Dateinamen.
+     * Export auf `<titel>_<kurz-id>.md` aus, ebenso, wenn dort ein Ordner liegt (`foo.md`, +1 PROPFIND
+     * nur ohne lesbare ID). Fehler beim Check sind non-fatal, dann bleibt es beim Titel-Dateinamen.
      */
-    private fun resolveExportUrl(
-        webdav: WebDavClient,
-        note: Note,
-        mdUrl: String,
-        baseFilename: String,
-        noteUrlByTitle: String
-    ): String {
+    private fun resolveExportUrl(webdav: WebDavClient, serverUrl: String, note: Note): String {
+        val (noteUrlByTitle, noteUrlWithId) = copyUrls(serverUrl, note.folderName, note)
         val existingId = try {
             if (!webdav.exists(noteUrlByTitle)) return noteUrlByTitle
-            frontmatterId(webdav.get(noteUrlByTitle).use { it.bufferedReader().readText() })
+            readId(webdav, noteUrlByTitle)
         } catch (e: Exception) {
             Logger.w(TAG, "⚠️ Could not check existing file: ${e.message}")
-            return noteUrlByTitle
+            null
         }
 
-        if (existingId == null || existingId == note.id) return noteUrlByTitle
+        if (existingId == note.id || existingId == null && !isFolder(webdav, noteUrlByTitle)) return noteUrlByTitle
 
-        val filename = "${baseFilename}_${note.id.take(SHORT_ID_LENGTH)}.md"
-        Logger.d(TAG, "📝 Duplicate title, using: $filename")
-        return "${mdUrl.trimEnd('/')}/$filename"
+        Logger.d(TAG, "📝 Name is taken, using: $noteUrlWithId")
+        return noteUrlWithId
+    }
+
+    private fun isFolder(webdav: WebDavClient, url: String): Boolean = try {
+        webdav.list(url, 0).firstOrNull()?.isDirectory == true
+    } catch (e: Exception) {
+        Logger.w(TAG, "⚠️ Could not check for a folder at $url: ${e.message}")
+        false
+    }
+
+    /** Wo die Kopie von [note] in [folder] liegen kann: `<titel>.md`, bei doppeltem Titel `<titel>_<kurz-id>.md`. */
+    internal fun copyUrls(serverUrl: String, folder: String?, note: Note): List<String> {
+        val title = sanitizeFilename(note.title)
+        return listOf("$title.md", "${title}_${note.id.take(SHORT_ID_LENGTH)}.md")
+            .map { urlBuilder.getMarkdownFileUrl(serverUrl, folder, it) }
     }
 
     /**
@@ -185,29 +189,46 @@ internal class MarkdownSyncManager(
     /**
      * 🆕 v2.19.0: Die Kopie folgt der Notiz. Lag sie vorher unter einem anderen Pfad (Umbenennen,
      * Ordnerwechsel, Import einer Editor-Datei), wird die alte Datei gelöscht und der neue Pfad
-     * gemerkt. Fehler beim Löschen brechen den Export nicht ab.
+     * gemerkt. Geht das gerade nicht, scheitert der Export: Der alte Pfad bleibt gemerkt, und der
+     * nächste Sync holt beides nach.
      *
-     * Gelöscht wird nur, wenn die alte Datei noch die ID der Notiz trägt (+1 GET, nur bei
-     * Pfadwechsel). Ein gemerkter Pfad kann aus [healStaleMirrors] stammen, und dort gehört die
-     * Titeldatei womöglich einer Editor-Notiz, die noch nicht importiert ist.
+     * Die ID-Prüfung ([deleteOwnCopy], +1 GET nur bei Pfadwechsel) ist auch hier nötig: Ein
+     * gemerkter Pfad kann aus [healStaleMirrors] stammen, und dort gehört die Titeldatei womöglich
+     * einer Editor-Notiz, die noch nicht importiert ist.
      */
     private fun replacePreviousCopy(webdav: WebDavClient, serverUrl: String, noteId: String, noteUrl: String) {
         val previous = rememberedMdPath(noteId, serverUrl)
-        if (previous != null && previous != noteUrl && readFrontmatterId(webdav, previous) == noteId) {
-            try {
-                if (deleteIfPresent(webdav, previous)) Logger.d(TAG, "🗑️ Removed previous MD copy: $previous")
-            } catch (e: Exception) {
-                // ponytail: die alte Kopie ist danach vergessen; healStaleMirrors räumt sie beim
-                // nächsten Config-Wechsel, eine Retry-Liste lohnt sich erst bei Häufung.
-                Logger.w(TAG, "⚠️ Could not remove previous MD copy $previous: ${e.message}")
-            }
-        }
+        if (previous != null && previous != noteUrl) deleteOwnCopy(webdav, previous, noteId)
         eTagCache.setMdPath(noteId, noteUrl)
     }
 
     /** Gemerkter Pfad der MD-Kopie, nur wenn er unter der MD-Wurzel des aktuellen Servers liegt. */
     private fun rememberedMdPath(noteId: String, serverUrl: String): String? =
         eTagCache.getMdPath(noteId)?.takeIf { it.startsWith(urlBuilder.getMarkdownUrl(serverUrl).trimEnd('/') + "/") }
+
+    /**
+     * 🐛 #211: Löscht [url] nur, wenn dort die Kopie von [noteId] liegt. Der Name allein beweist das nicht: Die Datei kann
+     * einer Notiz mit gleichem Titel gehören, und ein Ordner darf `foo.md` heißen. Jede einzelne Kopie wird hierüber
+     * gelöscht, +1 GET.
+     *
+     * @return `true`, wenn gelöscht wurde. `false`, wenn die Datei fehlt, einer anderen Notiz gehört oder der Server das
+     *   Lesen oder Löschen auf Dauer ablehnt. Dann bleibt sie liegen, und die Löschung gilt als erledigt.
+     * @throws java.io.IOException wenn ein späterer Versuch gelingen kann. Auftrag und gemerkter Pfad müssen dann bleiben.
+     */
+    fun deleteOwnCopy(webdav: WebDavClient, url: String, noteId: String): Boolean = unlessRefused(url, false) {
+        (readId(webdav, url) == noteId && deleteIfPresent(webdav, url)).also {
+            Logger.d(TAG, if (it) "🗑️ Removed MD copy of $noteId: $url" else "ℹ️ No MD copy of $noteId there: $url")
+        }
+    }
+
+    /** [block], oder [otherwise], wenn der Server auf Dauer ablehnt. Was später gelingen kann, wirft. */
+    private inline fun <T> unlessRefused(url: String, otherwise: T, block: () -> T): T = try {
+        block()
+    } catch (e: WebDavException) {
+        if (e.isTemporary()) throw e
+        Logger.w(TAG, "   ⚠️ MD copy left as is, server answered ${e.statusCode}: $url")
+        otherwise
+    }
 
     /** DELETE, 404-tolerant. @return `false`, wenn die Datei schon fehlte. */
     private fun deleteIfPresent(webdav: WebDavClient, url: String): Boolean = try {
@@ -223,20 +244,15 @@ internal class MarkdownSyncManager(
      * Papierkorb verschoben wurde. Spiegelt den MD-Delete-Block aus
      * [NoteDownloader.deleteFromServer], 404-tolerant.
      *
-     * 🆕 v2.19.0: Der gemerkte Pfad hat Vorrang vor dem Titelpfad. Der Titelpfad kann einer anderen
-     * Notiz gehören (`<titel>_<kurz-id>.md`) oder nach einer Umbenennung ins Leere zeigen.
+     * 🆕 v2.19.0: Der gemerkte Pfad hat Vorrang vor dem Titelpfad, der nach einer Umbenennung ins
+     * Leere zeigt. Ohne gemerkten Pfad (die Kopie schrieb ein anderes Gerät) kommen beide Namen in Frage.
      *
      * Invalidiert anschließend MD-Content-Hash + E-Tag, damit ein späteres Restore die Datei neu
      * exportiert (sonst würde der Skip-per-Hash den Re-Export verschlucken).
      */
     fun deleteSingle(webdav: WebDavClient, serverUrl: String, note: Note) {
-        val mdUrl = rememberedMdPath(note.id, serverUrl)
-            ?: (urlBuilder.getMarkdownFolderUrl(serverUrl, note.folderName).trimEnd('/') + "/" + sanitizeFilename(note.title) + ".md")
-        if (deleteIfPresent(webdav, mdUrl)) {
-            Logger.d(TAG, "🗑️ Deleted server MD (trashed): $mdUrl")
-        } else {
-            Logger.d(TAG, "ℹ️ Server MD not found (already gone): $mdUrl")
-        }
+        val urls = rememberedMdPath(note.id, serverUrl)?.let(::listOf) ?: copyUrls(serverUrl, note.folderName, note)
+        urls.any { deleteOwnCopy(webdav, it, note.id) }
         prefs.edit {
             remove("content_hash_md_${note.id}")
             remove("etag_md_${note.id}")
@@ -250,12 +266,8 @@ internal class MarkdownSyncManager(
      * einer anderen Notiz gehören.
      */
     fun deleteCopyIn(webdav: WebDavClient, serverUrl: String, folder: String?, note: Note) {
-        val title = sanitizeFilename(note.title)
-        val base = urlBuilder.getMarkdownFolderUrl(serverUrl, folder).trimEnd('/')
         try {
-            listOf("$base/$title.md", "$base/${title}_${note.id.take(SHORT_ID_LENGTH)}.md")
-                .filter { readFrontmatterId(webdav, it) == note.id }
-                .forEach { deleteIfPresent(webdav, it) }
+            copyUrls(serverUrl, folder, note).forEach { deleteOwnCopy(webdav, it, note.id) }
         } catch (e: java.io.IOException) {
             Logger.w(TAG, "⚠️ Could not remove the MD copy of ${note.id}: ${e.message}")
         }
@@ -320,8 +332,7 @@ internal class MarkdownSyncManager(
                     }
                     val used = usedFilenamesByFolder.getOrPut(note.folderName) { mutableSetOf() }
                     val filename = getUniqueFilename(note, used) + ".md"
-                    // 🔧 v1.8.2 (IMPL_025): trimEnd('/') verhindert Double-Slash
-                    val noteUrl = "${folderUrl.trimEnd('/')}/$filename"
+                    val noteUrl = urlBuilder.getMarkdownFileUrl(serverUrl, note.folderName, filename)
 
                     // Konvertiere zu Markdown
                     val mdContent = rewriteAssetLinksForMdMirror(note.toMarkdown(), note.folderName).toByteArray()
@@ -392,6 +403,7 @@ internal class MarkdownSyncManager(
 
             val mdItems = collectMdItems(webdav, serverUrl)
             val mdResources = mdItems.map { it.resource } // für bestehende Logs/Counts
+            val listedUrls = mdItems.mapTo(mutableSetOf()) { it.fileUrl }
 
             var importedCount = 0
             var skippedCount = 0
@@ -462,6 +474,9 @@ internal class MarkdownSyncManager(
                         Logger.w(TAG, "      ⚠️ Failed to parse ${resource.path} - fromMarkdown returned null")
                         continue
                     }
+
+                    // 🐛 #211: Die Kopie schrieb ein anderes Gerät. Ohne ihren Pfad bliebe sie beim Umbenennen liegen.
+                    if (rememberedMdPath(mdNote.id, serverUrl) !in listedUrls) eTagCache.setMdPath(mdNote.id, mdFileUrl)
 
                     // FIX-05 (v2.2.0): Checklist-Import-Logging + Korruptions-Warnung
                     if (mdNote.noteType == NoteType.CHECKLIST) {
@@ -748,7 +763,7 @@ internal class MarkdownSyncManager(
         }
         val rootList = deepTree?.get(null) ?: webdav.list(mdUrl)
         rootList.filter { !it.isDirectory && it.name.endsWith(".md") }.forEach {
-            mdItems.add(MdItem(it, mdUrl.trimEnd('/') + "/" + it.name, null))
+            mdItems.add(MdItem(it, urlBuilder.getMarkdownFileUrl(serverUrl, null, it.name), null))
         }
         val mdSubDirs = rootList.filter { res ->
             res.isDirectory &&
@@ -771,7 +786,7 @@ internal class MarkdownSyncManager(
                 continue
             }
             sub.filter { !it.isDirectory && it.name.endsWith(".md") }.forEach {
-                mdItems.add(MdItem(it, folderUrl.trimEnd('/') + "/" + it.name, folder))
+                mdItems.add(MdItem(it, urlBuilder.getMarkdownFileUrl(serverUrl, folder, it.name), folder))
             }
         }
         return mdItems
@@ -794,17 +809,19 @@ internal class MarkdownSyncManager(
      *
      * Alles andere bleibt. Liegt die einzige Kopie einer Notiz unter einem alten Namen, wird sie
      * als Pfad gemerkt, der nächste Export zieht sie dann über [replacePreviousCopy] um.
+     *
+     * @return Notizen, deren Kopie dieses Gerät geschrieben hat und die weg ist ([forgetLostCopies]).
      */
     // ponytail: ein GET je nicht erwarteter Datei, einmal pro Config. Bei sehr vielen Editor-Dateien
     // teuer, dann nur Dateien mit `modified` vor dem Upgrade prüfen.
     @Suppress("CyclomaticComplexMethod", "LongMethod", "NestedBlockDepth")
-    suspend fun healStaleMirrors(webdav: WebDavClient, serverUrl: String) {
-        if (connectionManager.mdMirrorsHealed) return
+    suspend fun healStaleMirrors(webdav: WebDavClient, serverUrl: String): Set<String> {
+        if (connectionManager.mdMirrorsHealed) return emptySet()
         val items = try {
             collectMdItems(webdav, serverUrl)
         } catch (e: Exception) {
             Logger.w(TAG, "⚠️ MD mirror heal: listing failed, retrying next sync: ${e.message}")
-            return
+            return emptySet()
         }
         val byUrl = items.associateBy { it.fileUrl }
         val allNotes = storage.loadAllNotes()
@@ -815,13 +832,8 @@ internal class MarkdownSyncManager(
         // Erwartete Datei je Notiz: gemerkter Pfad, sonst `<titel>_<kurz-id>.md` (eindeutig), sonst
         // Titelpfad. Beanspruchen zwei Notizen dieselbe Datei, gilt sie für keine als erwartet.
         val claimed = active.mapNotNull { note ->
-            val folderUrl = urlBuilder.getMarkdownFolderUrl(serverUrl, note.folderName).trimEnd('/')
-            val title = sanitizeFilename(note.title)
-            listOfNotNull(
-                rememberedMdPath(note.id, serverUrl),
-                "$folderUrl/${title}_${note.id.take(SHORT_ID_LENGTH)}.md",
-                "$folderUrl/$title.md"
-            ).firstOrNull { it in byUrl }?.let { note.id to it }
+            (listOfNotNull(rememberedMdPath(note.id, serverUrl)) + copyUrls(serverUrl, note.folderName, note).reversed())
+                .firstOrNull { it in byUrl }?.let { note.id to it }
         }
         val claimCount = claimed.groupingBy { it.second }.eachCount()
         val expected = claimed.filter { claimCount[it.second] == 1 }.toMap()
@@ -868,8 +880,38 @@ internal class MarkdownSyncManager(
                 }
             }
         }
+        val found = claimed.mapTo(mutableSetOf()) { it.first } + candidatesById.keys
+        val lost = forgetLostCopies(webdav, serverUrl, active.filter { it.id !in found })
         connectionManager.mdMirrorsHealed = true
-        Logger.i(TAG, "🧹 MD mirror heal: ${items.size} files, ${candidatesById.values.sumOf { it.size }} checked, $removed removed")
+        val checked = candidatesById.values.sumOf { it.size }
+        Logger.i(TAG, "🧹 MD mirror heal: ${items.size} files, $checked checked, $removed removed, ${lost.size} lost")
+        return lost
+    }
+
+    /**
+     * 🐛 #211: Ein `DELETE` auf den Ordner nahm die Kopien aller Notizen darin mit. Der Export überspringt sie seitdem, weil
+     * sich ihr Inhalt nicht geändert hat. Hier wird dieser Stand vergessen, der Aufrufer exportiert sie neu.
+     *
+     * Der HEAD je Notiz ist nötig: Scheitert das Listing eines Ordners, fehlen seine Dateien nur in der Liste, und ein
+     * Export überschriebe, was am PC geändert wurde.
+     */
+    private fun forgetLostCopies(webdav: WebDavClient, serverUrl: String, unlisted: List<Note>): Set<String> {
+        val lost = unlisted.filter { note ->
+            eTagCache.getMdETag(note.id) != null &&
+                try {
+                    !webdav.exists(rememberedMdPath(note.id, serverUrl) ?: copyUrls(serverUrl, note.folderName, note).first())
+                } catch (e: Exception) {
+                    Logger.w(TAG, "   ⚠️ Could not check the MD copy of ${note.id}: ${e.message}")
+                    false
+                }
+        }.mapTo(mutableSetOf()) { it.id }
+        prefs.edit {
+            lost.forEach {
+                remove("content_hash_md_$it")
+                remove("etag_md_$it")
+            }
+        }
+        return lost
     }
 
     /**
@@ -902,11 +944,15 @@ internal class MarkdownSyncManager(
 
     /** `id` aus dem Frontmatter der Datei, `null` bei fehlender ID oder Fehler. */
     private fun readFrontmatterId(webdav: WebDavClient, url: String): String? = try {
-        frontmatterId(webdav.get(url).use { it.bufferedReader().readText() })
+        readId(webdav, url)
     } catch (e: Exception) {
         Logger.w(TAG, "   ⚠️ Could not read $url: ${e.message}")
         null
     }
+
+    /** Wie [readFrontmatterId], Fehler werfen. */
+    private fun readId(webdav: WebDavClient, url: String): String? =
+        frontmatterId(webdav.get(url).use { it.bufferedReader().readText() })
 
     // ─────────────────────────────────────────────────────────────
     // Utilities
@@ -926,9 +972,15 @@ internal class MarkdownSyncManager(
         return content.replace("](.assets/", "]($depthPrefix$syncFolderName${SyncUrlBuilder.ASSETS_SUFFIX}/")
     }
 
-    /** `id:` aus dem YAML-Frontmatter; `id` darf die erste Zeile sein. */
-    internal fun frontmatterId(content: String): String? =
-        FRONTMATTER_ID.find(content)?.groupValues?.get(1)
+    /**
+     * `id:` aus dem YAML-Frontmatter; `id` darf die erste Zeile sein. Nur aus dem Kopf und immer der ganze Wert, davon
+     * hängt das Löschen ab ([deleteOwnCopy]). Dem Kopf darf das Ende fehlen, so sieht ein abgerissener Upload aus.
+     */
+    internal fun frontmatterId(content: String): String? = content.lineSequence().map { it.trimEnd() }
+        .takeIf { it.first() == "---" }
+        ?.drop(1)?.takeWhile { it != "---" }
+        ?.firstOrNull { it.substringBefore(":", "").trim() == "id" }
+        ?.substringAfter(":")?.trim()?.ifEmpty { null }
 
     /**
      * Sanitize Filename für sichere Dateinamen.
@@ -961,24 +1013,21 @@ internal class MarkdownSyncManager(
     }
 
     /**
-     * Finds all Markdown files in [mdUrl] whose YAML frontmatter carries [noteId].
+     * Deletes all Markdown files in [folder] whose YAML frontmatter carries [noteId].
      * Used when local note is deleted and title is unavailable.
      *
      * 🆕 v2.19.0: alle Treffer statt nur des ersten, ältere Versionen hinterließen Zwillinge.
+     *
+     * @return ob etwas gelöscht wurde. Fehler wie bei [deleteOwnCopy].
      */
-    suspend fun findAllByNoteId(webdav: WebDavClient, mdUrl: String, noteId: String): List<String> = withContext(ioDispatcher) {
-        return@withContext try {
+    suspend fun deleteAllByNoteId(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String): Boolean =
+        withContext(ioDispatcher) {
             Logger.d(TAG, "🔍 Scanning MD files for ID: $noteId")
-            webdav.list(mdUrl)
+            val mdUrl = urlBuilder.getMarkdownFolderUrl(serverUrl, folder)
+            unlessRefused(mdUrl, emptyList()) { webdav.list(mdUrl) }
                 .filter { !it.isDirectory && it.name.endsWith(".md") }
-                .filter { readFrontmatterId(webdav, mdUrl.trimEnd('/') + "/" + it.name) == noteId }
-                .map { it.name }
-                .also { Logger.d(TAG, "   Found ${it.size} MD file(s) for ID: $noteId") }
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to scan MD files: ${e.message}")
-            emptyList()
+                .count { deleteOwnCopy(webdav, urlBuilder.getMarkdownFileUrl(serverUrl, folder, it.name), noteId) } > 0
         }
-    }
 
     /**
      * 🔧 v1.8.2: One-time cleanup of stale "/" directory at WebDAV root.

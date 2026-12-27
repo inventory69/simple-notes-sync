@@ -16,6 +16,9 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         internal const val MARKDOWN_SUFFIX = "-md"
         internal const val ASSETS_SUFFIX = "-assets"
         internal const val E2EE_SUFFIX = "-e2ee"
+
+        internal fun encodeSegment(segment: String): String =
+            java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
     }
 
     /**
@@ -125,6 +128,14 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
     }
 
     /**
+     * 🐛 #211: URL einer Datei im Markdown-Ordner, [fileName] unkodiert und mit `.md`. Notiztitel und Namen aus einem
+     * Listing nur hierüber in eine URL setzen: Unkodiert endet sie am ersten `#`, und aus `DELETE …/#test.md` wird
+     * `DELETE …/`, der ganze Ordner.
+     */
+    fun getMarkdownFileUrl(baseUrl: String, folderName: String?, fileName: String): String =
+        getMarkdownFolderUrl(baseUrl, folderName) + encodeSegment(fileName)
+
+    /**
      * 🆕 Bild-Attachments: Geschwister-Ordner `<syncFolder>-assets/` (flach), analog zu
      * [getMarkdownUrl]. Bewusst NICHT `.assets/` im Notiz-Baum — jedes Unterverzeichnis
      * dort würde von bereits ausgelieferten Clients (Subdir-Scan) als Notiz-Ordner gelesen.
@@ -167,7 +178,4 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME)
             ?.takeIf { it.isNotEmpty() }
             ?: Constants.DEFAULT_SYNC_FOLDER_NAME
-
-    private fun encodeSegment(segment: String): String =
-        java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
 }

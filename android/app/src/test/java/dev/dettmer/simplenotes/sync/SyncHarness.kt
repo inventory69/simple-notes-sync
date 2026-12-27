@@ -23,6 +23,8 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.file.Files
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -147,7 +149,7 @@ private val TEST_KEYSTORE_KEY = SecretKeySpec(ByteArray(E2eeCrypto.KEY_BYTES) { 
  * WebDAV im Speicher: GET/PUT/DELETE/MKCOL/HEAD/PROPFIND (Depth 0, 1, infinity), 404 für
  * Fehlendes, 409 bei fehlendem Elternordner, 412 bei falschem `If-Match` (wie Apache, Nextcloud und
  * hacdias/webdav ab v6). Pfade sind die kodierten Request-Pfade, Ordner
- * enden auf `/`.
+ * enden auf `/`. `%41` und `A` oder `(` und `%28` sind wie bei echten Servern derselbe Name ([key]).
  *
  * Verlangt bewusst **keine** Auth: sonst zählte die 401-Challenge des Authenticators als eigener
  * Request in [requests].
@@ -191,21 +193,24 @@ internal class FakeWebDav : Dispatcher() {
 
     @Synchronized fun clearRequests() = requests.clear()
 
-    @Synchronized fun text(path: String): String? = files[path]?.bytes?.decodeToString()
+    @Synchronized fun text(path: String): String? = files[key(path)]?.bytes?.decodeToString()
 
-    @Synchronized fun bytes(path: String): ByteArray? = files[path]?.bytes
+    @Synchronized fun bytes(path: String): ByteArray? = files[key(path)]?.bytes
 
-    @Synchronized fun etag(path: String): String? = files[path]?.etag
+    @Synchronized fun etag(path: String): String? = files[key(path)]?.etag
 
-    @Synchronized fun exists(path: String): Boolean = path in files || dirKey(path) in dirs
+    @Synchronized fun exists(path: String): Boolean = key(path) in files || dirKey(key(path)) in dirs
+
+    /** Alle Dateien unter [dir], auch in Unterordnern. */
+    @Synchronized fun filesIn(dir: String): Set<String> = files.keys.filterTo(mutableSetOf()) { it.startsWith(dir) }
 
     /** Legt eine Datei samt fehlender Elternordner an, ohne Request. */
     fun putFile(path: String, body: String) = putFile(path, body.toByteArray())
 
     @Synchronized fun putFile(path: String, body: ByteArray) {
-        var parent = parentOf(path)
+        var parent = parentOf(key(path))
         while (dirs.add(parent)) parent = parentOf(parent)
-        files[path] = Entry(body, nextEtag(), System.currentTimeMillis() + clockAheadMs)
+        files[key(path)] = Entry(body, nextEtag(), System.currentTimeMillis() + clockAheadMs)
     }
 
     /** Auf einem anderen Gerät gelöscht, ohne Request. Mit `/` am Ende der ganze Ordner. */
@@ -246,7 +251,7 @@ internal class FakeWebDav : Dispatcher() {
 
     @Synchronized override fun dispatch(request: RecordedRequest): MockResponse {
         val method = request.method.orEmpty()
-        val path = stored(request.requestUrl?.encodedPath ?: "/")
+        val path = stored(key(request.requestUrl?.encodedPath ?: "/"))
         if (offline) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
         requests += "$method $path"
         beforeRequest?.invoke("$method $path")
@@ -285,6 +290,7 @@ internal class FakeWebDav : Dispatcher() {
     private fun put(path: String, bytes: ByteArray, ifMatch: String?): MockResponse {
         if (ifMatch != null && files[path]?.etag != ifMatch) return status(412)
         if (parentOf(path) !in dirs) return status(409)
+        if (dirKey(path) in dirs) return status(405)
         cuts.remove(path)?.let { keep ->
             files[path] = Entry(bytes.copyOf(minOf(keep, bytes.size)), nextEtag(), System.currentTimeMillis() + clockAheadMs)
             offline = offlineAfterCut
@@ -354,6 +360,10 @@ internal class FakeWebDav : Dispatcher() {
         const val PROPFIND_TAIL = "</d:multistatus>"
         val httpDate = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("GMT")
+        }
+
+        fun key(path: String) = path.split("/").joinToString("/") {
+            URLEncoder.encode(URLDecoder.decode(it.replace("+", "%2B"), "UTF-8"), "UTF-8").replace("+", "%20")
         }
 
         fun dirKey(path: String) = if (path.endsWith("/")) path else "$path/"

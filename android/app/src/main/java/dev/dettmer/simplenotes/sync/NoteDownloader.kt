@@ -1158,27 +1158,10 @@ internal class NoteDownloader(
             }
 
             // 🆕 v2.14.0: MD-Spiegel nur anfassen, wenn ein MD-Feature aktiv ist — sonst kostet
-            // jede Löschung einen findAllByNoteId-PROPFIND + DELETE für Dateien, die es nie gab.
+            // jede Löschung ein PROPFIND über die Kopien (deleteAllByNoteId) für Dateien, die es nie gab.
             // Trade-off (bewusst): in Mixed-Setups (anderes Gerät exportiert MD) bleiben hier
             // stale Mirrors liegen; das exportierende Gerät räumt sie bei seiner Löschung auf.
-            if (markdownFeaturesEnabled()) {
-                // Delete Markdown (v1.3.0: YAML-scan based approach)
-                val mdUrls = mdMirrorUrls(webdav, serverUrl, folderName, noteId)
-                for (mdUrl in mdUrls) {
-                    // 🔧 v2.0.0 (Issue #44): try/delete instead of exists()+delete()
-                    try {
-                        webdav.delete(mdUrl)
-                        deletedMd = true
-                        Logger.d(TAG, "🗑️ Deleted from server: $mdUrl")
-                    } catch (e: java.io.IOException) {
-                        if (e.isWebDavNotFound()) {
-                            Logger.w(TAG, "⚠️ MD file not found on server: $mdUrl")
-                        } else {
-                            throw e
-                        }
-                    }
-                }
-            }
+            if (markdownFeaturesEnabled()) deletedMd = deleteMdMirror(webdav, serverUrl, folderName, noteId)
 
             if (!deletedJson && !deletedMd) {
                 // 🔧 v1.9.0 Fix: Note nicht auf Server = bereits gelöscht = Ziel erreicht
@@ -1210,32 +1193,32 @@ internal class NoteDownloader(
     }
 
     /**
-     * MD-Kopien einer Notiz in [folderName], die [deleteFromServer] löschen soll.
+     * Löscht die MD-Kopien einer Notiz in [folderName] für [deleteFromServer]. Wirft, wenn ein späterer Versuch gelingen
+     * kann, dann bleibt der Löschauftrag stehen ([MarkdownSyncManager.deleteOwnCopy]).
      *
      * 🆕 v2.19.0: Ist ein Pfad gemerkt, ist er die einzige Kopie. Gelöscht wird er nur, wenn er in
      * genau diesem Ordner liegt: Bei einem Move hat der Export in den neuen Ordner ihn schon
      * umgesetzt und die alte Datei dabei gelöscht (Step 4). Ohne Pfad: Titel der lokalen Notiz,
      * sonst YAML-Scan nach allen Dateien mit der ID.
      */
-    private suspend fun mdMirrorUrls(webdav: WebDavClient, serverUrl: String, folderName: String?, noteId: String): List<String> {
+    private suspend fun deleteMdMirror(webdav: WebDavClient, serverUrl: String, folderName: String?, noteId: String): Boolean {
         val mdBaseUrl = urlBuilder.getMarkdownFolderUrl(serverUrl, folderName).trimEnd('/')
         val mdRoot = urlBuilder.getMarkdownUrl(serverUrl).trimEnd('/') + "/"
         val remembered = eTagCache.getMdPath(noteId)?.takeIf { it.startsWith(mdRoot) }
-        if (remembered != null) return listOfNotNull(remembered.takeIf { it.substringBeforeLast('/') == mdBaseUrl })
+        if (remembered != null) {
+            return remembered.substringBeforeLast('/') == mdBaseUrl && markdownSyncManager.deleteOwnCopy(webdav, remembered, noteId)
+        }
 
         val note = storage.loadNote(noteId)
         if (note != null) {
             // Fast path: Note still exists locally, use title
             Logger.d(TAG, "🔍 MD deletion: Using title from local note")
-            return listOf("$mdBaseUrl/" + markdownSyncManager.sanitizeFilename(note.title) + ".md")
+            return markdownSyncManager.copyUrls(serverUrl, folderName, note)
+                .any { markdownSyncManager.deleteOwnCopy(webdav, it, noteId) }
         }
         // Fallback: Note deleted locally, scan YAML frontmatter (alle Zwillinge)
         Logger.d(TAG, "⚠️ MD deletion: Note not found locally, scanning YAML...")
-        return markdownSyncManager.findAllByNoteId(webdav, "$mdBaseUrl/", noteId).map { "$mdBaseUrl/$it" }
-            .ifEmpty {
-                Logger.w(TAG, "⚠️ Could not determine MD filename for note $noteId")
-                emptyList()
-            }
+        return markdownSyncManager.deleteAllByNoteId(webdav, serverUrl, folderName, noteId)
     }
 
     /**

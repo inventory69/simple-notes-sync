@@ -58,6 +58,11 @@ internal fun comparablePath(path: String): List<String> =
 class WebDavException(message: String, val statusCode: Int) : IOException(message)
 
 private const val HTTP_NOT_FOUND = 404
+private const val HTTP_NOT_IMPLEMENTED = 501
+private val SERVER_ERRORS = 500..599
+
+/** Anmeldung, Zeitüberschreitung, gesperrte Datei, zu viele Anfragen. */
+private val TEMPORARY_CLIENT_ERRORS = setOf(401, 408, 423, 429)
 
 /**
  * `true`, wenn der Fehler ein HTTP 404 des Servers ist.
@@ -66,6 +71,15 @@ private const val HTTP_NOT_FOUND = 404
  * das auch auf eine 404 im Dateinamen anspringen würde.
  */
 fun Throwable.isWebDavNotFound(): Boolean = this is WebDavException && statusCode == HTTP_NOT_FOUND
+
+/**
+ * Kann derselbe Request später gelingen? Netzfehler immer. 501 nicht, so antwortet sabre/dav auf ein GET für einen Ordner.
+ * Bei den anderen 4xx bleibt es dabei, etwa bei fehlenden Rechten oder einem zu langen Namen.
+ */
+internal fun IOException.isTemporary(): Boolean = this !is WebDavException ||
+    statusCode in TEMPORARY_CLIENT_ERRORS ||
+    statusCode in SERVER_ERRORS &&
+    statusCode != HTTP_NOT_IMPLEMENTED
 
 /** Schon weg zählt als gelöscht. */
 internal fun WebDavClient.deleteIfPresent(url: String) {

@@ -89,6 +89,39 @@ class LogAnonymizerTest {
         assertEquals("NoteUploader: 📁 Ensured folder dir: <folder>", anonymize("NoteUploader: 📁 Ensured folder dir: Privat"))
     }
 
+    /** #211: Namen stehen kodiert in der URL. Titel, Ordner und Benutzer dürfen den Rest des Namens nicht stehen lassen. */
+    @Test
+    fun `redacts an encoded markdown filename that contains a known title`() {
+        listOf("Einkauf%20Hustensaft.md", "Hustensaft%20Einkauf.md", "Arbeit%20Hustensaft.md", "klausis%20Hustensaft.md").forEach {
+            assertEquals(
+                "WebDavClient: get(https://<server>/notes-md/<folder>/<note>.md)",
+                anonymize("WebDavClient: get(https://cloud.example.org/notes-md/Privat/$it)")
+            )
+        }
+    }
+
+    /** #211: `Hustensaft #1` lag als `Hustensaft ` auf dem Server. Beim Aufräumen steht dieser Rest ohne `.md` im Log. */
+    @Test
+    fun `redacts the rest of a markdown filename that was cut off at a hash`() {
+        val url = "https://cloud.example.org/notes-md/Privat/Hustensaft%20"
+        assertEquals(
+            "WebDavClient: delete(https://<server>/notes-md/<folder>/<note>) → 204\n" +
+                "GET failed: 503 for https://<server>/notes-md/<folder>/<note>\n" +
+                "WebDavClient: get(https://<server>/notes-md/<note>)",
+            anonymize(
+                "WebDavClient: delete($url) → 204\nGET failed: 503 for $url\n" +
+                    "WebDavClient: get(https://cloud.example.org/notes-md/Hustensaft%20)"
+            )
+        )
+    }
+
+    @Test
+    fun `keeps markdown folders readable`() {
+        val line = "list(https://<server>/notes-md/, depth=1) createDirectory(https://<server>/notes-md/<folder>/) → 405\n" +
+            "exists(https://<server>/notes-md/) → true (200)\n📁 Created notes-md/ directory"
+        assertEquals(line, anonymize(line.replace("<server>", "cloud.example.org").replace("<folder>", "Privat")))
+    }
+
     @Test
     fun `redacts a markdown filename that no local title matches`() {
         // Regression aus den Beta-Logs: verwaiste MD-Mirrors gelöschter Notizen liegen weiter auf

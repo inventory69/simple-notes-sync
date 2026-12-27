@@ -125,7 +125,8 @@ object Constants {
     const val KEY_DEEP_PROPFIND_REFUSED = "dirs_ensured_deep_propfind_refused"
 
     // 🆕 v2.19.0: Einmaliger Aufräumlauf doppelter MD-Kopien (MarkdownSyncManager.healStaleMirrors).
-    const val KEY_MD_MIRRORS_HEALED = "dirs_ensured_md_mirrors_healed"
+    // 🐛 #211: `_2`, damit er nach dem Update noch einmal läuft und verlorene Kopien findet.
+    const val KEY_MD_MIRRORS_HEALED = "dirs_ensured_md_mirrors_healed_2"
 
     // 🆕 v2.20.0 (E2EE-Slice 1): Marker-URL, unter der der Sync zuletzt einen verschlüsselten Ordner
     // fand. Gesperrt nur, solange sie zur aktuellen Konfiguration passt (E2eeGate.isBlocked).

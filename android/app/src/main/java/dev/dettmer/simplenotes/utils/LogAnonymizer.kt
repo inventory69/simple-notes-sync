@@ -25,7 +25,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * zu denen es **keine lokale Notiz mehr gibt** — verwaiste MD-Mirrors gelöschter oder
  * umbenannter Notizen bleiben auf dem Server liegen und tauchen weiter im Log auf. Deshalb loggt
  * `MarkdownSyncManager` Ressourcen als `path` und nicht als `name`: nur mit führendem `/` greift
- * [MARKDOWN_PATH] als Auffangnetz für alles, was die Titelliste nicht kennt.
+ * [MARKDOWN_PATH] als Auffangnetz für alles, was die Titelliste nicht kennt. Das läuft vor allen
+ * Ersetzungen in Namen: In URLs stehen sie kodiert (#211), und aus `/Einkauf%20Liste.md` machte ein
+ * Titel „Einkauf" sonst `/<note>%20Liste.md`, das kein Muster mehr trifft.
  *
  * Ordnernamen kommen inklusive Tombstones aus dem [dev.dettmer.simplenotes.storage.FolderStore] —
  * gelöschte Ordner stehen noch in wochenalten Logzeilen.
@@ -67,6 +69,12 @@ object LogAnonymizer {
      * dadurch unproblematisch. Quotes und Klammern begrenzen rechts die Log-Syntax.
      */
     private val MARKDOWN_PATH = Regex("""/[^/\\"'()<>]+\.md""")
+
+    /**
+     * 🐛 #211: Rest einer Kopie, deren Name am `#` endete (`…/notes-md/job/abc%20`). Ihm fehlt das `.md`, und die Titelliste
+     * kennt nur `abc #1`. Solche Pfade stehen nur kodiert im Log, also ohne Leerzeichen, in Klammern oder am Zeilenende.
+     */
+    private val TRUNCATED_MARKDOWN_PATH = Regex("""(-md/(?:[^/\s()]+/)?)[^/\s()<>]+(?<!\.md)(?=\)|$)""", RegexOption.MULTILINE)
 
     /**
      * **Jeder** Host in einer URL → `<server>`, nicht nur der konfigurierte.
@@ -125,6 +133,9 @@ object LogAnonymizer {
             result = result.replace(path, PATH_PLACEHOLDER)
         }
 
+        result = MARKDOWN_PATH.replace(result, "/$NOTE_PLACEHOLDER.md")
+        result = TRUNCATED_MARKDOWN_PATH.replace(result, "$1$NOTE_PLACEHOLDER")
+
         // Nach dem Host, sonst bliebe ein Benutzername stehen, der auch im Host vorkommt.
         username?.takeIf { it.length >= MIN_REPLACEABLE_LENGTH }?.let { user ->
             result = result.replace(user, USER_PLACEHOLDER)
@@ -144,7 +155,7 @@ object LogAnonymizer {
                 result = bounded.replace(result, Regex.escapeReplacement(placeholder))
             }
 
-        return MARKDOWN_PATH.replace(result, "/$NOTE_PLACEHOLDER.md")
+        return result
     }
 
     /**

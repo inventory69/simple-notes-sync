@@ -44,6 +44,15 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🐛 Bug-Fixes
 
+**`#` und `%` in Notiztiteln beim Markdown-Export** ([2f786c5](https://github.com/inventory69/simple-notes-sync/commit/2f786c5), [f136397](https://github.com/inventory69/simple-notes-sync/commit/f136397))
+- Bei eingeschaltetem Markdown-Export kann ein `#` im Notiztitel nicht mehr den ganzen Ordner mit Markdown-Dateien löschen ([#211](https://github.com/inventory69/simple-notes-sync/issues/211)). Das Verschieben einer solchen Notiz in den Papierkorb traf den Ordner statt der eigenen Datei der Notiz. Die Notizen selbst waren nicht betroffen
+- Eine Markdown-Datei wird jetzt nur gelöscht, wenn sie zur Notiz gehört, und Titel mit `#` oder `%` bekommen den richtigen Dateinamen
+- Fehlende oder falsch benannte Markdown-Dateien werden nach dem Update beim nächsten Sync einmalig neu geschrieben
+- Benennst du eine Notiz um, deren Markdown-Datei ein anderes Gerät geschrieben hat, wird die alte Datei jetzt entfernt
+- Der Import vom WebDAV-Server findet auch Dateien mit `#` oder `%` im Namen
+- Aktualisiere alle deine Geräte, auch die Computer: Eine ältere Version einer der beiden Apps kann den Ordner weiterhin löschen
+- Danke an [@philipp-volgger](https://github.com/philipp-volgger) für die Meldung!
+
 **Geteilte Ordner nach einem Lesefehler** ([8b30f2b](https://github.com/inventory69/simple-notes-sync/commit/8b30f2b))
 - Konnte der Server die gemeinsame Ordnerliste oder die Liste gelöschter Notizen nicht liefern, etwa nach einem Timeout, konnte der nächste Sync sie mit dem Stand dieses Geräts allein ersetzen. Ordner, Farben und Löschungen anderer Geräte bleiben jetzt erhalten, und der Sync versucht es beim nächsten Mal erneut
 
