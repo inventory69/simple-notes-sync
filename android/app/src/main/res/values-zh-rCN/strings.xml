@@ -1226,6 +1226,8 @@
     <string name="e2ee_turn_off_busy">另一台设备正在更改笔记，因此加密保持开启。请稍候再试。</string>
     <string name="e2ee_aborted_elsewhere">已取消加密。之前的服务器或同步文件夹可能仍有以 -e2ee 结尾的未完成的文件夹。如果要再次使用该文件夹，请在这删除它。</string>
     <string name="e2ee_stop_marker_gone">服务器上没有 e2ee.json 加密文件。要在无此文件情况下同步请取消加密。可读的笔记仍在服务器上。</string>
-    <string name="e2ee_stop_image">此设备和该服务器上都没有图片。受影响的笔记：%1$s。删除那里的图片或再次添加图片，然后重试。</string>
+    <string name="e2ee_stop_image">服务器和这个设备缺失一个图片。受影响的笔记：%1$s。如果另一个设备仍然有它，你在那个设备输入密码短语后会上传它。</string>
     <string name="restore_server_no_notes">服务器上未找到笔记</string>
+    <string name="e2ee_images_title">在缺少这些图片情况下继续同步？</string>
+    <string name="e2ee_images_continue">是</string>
 </resources>
