@@ -1,0 +1,10 @@
+🦪 v2.28.0 - Encryption
+
+• Beta: end-to-end encryption (Settings → Security). Back up and update all devices first
+• New in beta 6: with Markdown export, # in a note title can no longer delete the Markdown folder. Update computers too
+• Checked entries offered while typing
+• Checklist sort: unchecked first, A → Z
+• Updated translations: IT, RU, ZH
+• And more...
+
+Thanks to philipp-volgger, SilentCoderHere, Sythelux, Hyphonical, PONYATIN, draskold, heretic43, hamburger2048, redenfire!

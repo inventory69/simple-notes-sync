@@ -1,0 +1,10 @@
+🦪 v2.28.0 - Verschlüsselung
+
+• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, alle Geräte updaten
+• Neu in Beta 6: # im Notiztitel kann beim Markdown-Export nicht mehr den Markdown-Ordner löschen. Auch Computer updaten
+• Erledigtes beim Tippen angeboten
+• Sortierung: Offene zuerst, A → Z
+• Übersetzungen: IT, RU, ZH
+• Und mehr...
+
+Danke an philipp-volgger, SilentCoderHere, Sythelux, Hyphonical, PONYATIN, draskold, heretic43, hamburger2048, redenfire!

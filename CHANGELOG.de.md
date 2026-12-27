@@ -114,9 +114,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### 🌍 Übersetzungen
 
 - **Chinesisch (vereinfacht)** (100%): [@heretic43](https://github.com/heretic43), hamburger2048
-- **Italienisch** (91%): [@redenfire](https://github.com/redenfire)
-- **Russisch** (99%): PONYATIN
-- Die neuen Texte dieses Releases gibt es vorerst auf Englisch, Deutsch, Russisch und Chinesisch, die anderen Sprachen folgen mit dem nächsten Update
+- **Italienisch** (100%): [@redenfire](https://github.com/redenfire)
+- **Russisch** (100%): PONYATIN, draskold
+- Die neuen Texte dieses Releases gibt es vorerst auf Englisch, Deutsch, Italienisch, Russisch und Chinesisch, die anderen Sprachen folgen mit dem nächsten Update
 
 ---
 
