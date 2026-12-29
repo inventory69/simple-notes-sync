@@ -217,7 +217,7 @@ else
     echo "🔐 Erstelle/Aktualisiere GitHub Secrets..."
     echo ""
     
-    set -l repo "inventory69/simple-notes-sync"
+    set -l repo "notedav/notedav-android"
     
     # KEYSTORE_BASE64
     echo "$keystore_base64" | gh secret set KEYSTORE_BASE64 --repo $repo

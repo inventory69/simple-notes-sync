@@ -44,9 +44,9 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 import dev.dettmer.simplenotes.ui.theme.verticalScrollWithBar
 
-private const val GITHUB_REPO_URL = "https://github.com/inventory69/simple-notes-sync"
+private const val GITHUB_REPO_URL = "https://github.com/notedav/notedav-android"
 private const val GITHUB_PROFILE_URL = "https://github.com/inventory69"
-private const val LICENSE_URL = "https://github.com/inventory69/simple-notes-sync/blob/main/LICENSE"
+private const val LICENSE_URL = "https://github.com/notedav/notedav-android/blob/main/LICENSE"
 private const val DONATE_URL = "https://liberapay.com/inventory/"
 private const val REQUIRED_TAPS = 5
 private val APP_ICON_SIZE = 72.dp

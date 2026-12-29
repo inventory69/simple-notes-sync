@@ -52,7 +52,7 @@ Turn it on under **Settings → Security**. You choose a passphrase and get a re
 
 The app then copies your notes into `notes-e2ee/` and your images into `notes-e2ee-assets/`, encrypted. Folder names are stored inside the encrypted notes, so the encrypted folder has no subfolders. The old unencrypted `notes/` folder stays on the server for now, removing it becomes possible in a later version. Markdown copies are turned off while encryption is on.
 
-Other devices join with the passphrase or the recovery code under **Settings → Security**. [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) can join too, from version 0.18.0 on.
+Other devices join with the passphrase or the recovery code under **Settings → Security**. [Simple Notes Desktop](https://github.com/notedav/notedav-desktop) can join too, from version 0.18.0 on.
 
 You can turn encryption on or off in the Android app and in Simple Notes Desktop. Turning it off works on every device that has joined. It writes the notes back unencrypted and checks them before the encrypted copy is deleted. If that does not finish, encryption stays on. Your other devices ask before they sync without encryption.
 
@@ -96,4 +96,4 @@ To edit the files, mount the WebDAV folder on your computer (Explorer "Map netwo
 
 ## Simple Notes Desktop
 
-[Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) is a desktop app for Windows and Linux that reads and writes the same `notes/` folder. It uses the JSON files directly, so you get the same conflict handling as between two phones and do not need the Markdown copies for it.
+[Simple Notes Desktop](https://github.com/notedav/notedav-desktop) is a desktop app for Windows and Linux that reads and writes the same `notes/` folder. It uses the JSON files directly, so you get the same conflict handling as between two phones and do not need the Markdown copies for it.

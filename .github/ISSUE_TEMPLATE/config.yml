@@ -1,14 +1,14 @@
 blank_issues_enabled: true
 contact_links:
   - name: "📖 Documentation"
-    url: https://github.com/inventory69/simple-notes-sync/blob/main/README.md
+    url: https://github.com/notedav/notedav-android/blob/main/README.md
     about: Check documentation first
   - name: "🚀 Quick Start Guide"
-    url: https://github.com/inventory69/simple-notes-sync/blob/main/QUICKSTART.md
+    url: https://github.com/notedav/notedav-android/blob/main/QUICKSTART.md
     about: Step-by-step setup guide
   - name: "🐛 Troubleshooting"
-    url: https://github.com/inventory69/simple-notes-sync/blob/main/docs/TROUBLESHOOTING.md
+    url: https://github.com/notedav/notedav-android/blob/main/docs/TROUBLESHOOTING.md
     about: Common issues and solutions
   - name: "✨ Feature Requests & Ideas"
-    url: https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas
+    url: https://github.com/notedav/notedav-android/discussions/categories/ideas
     about: Discuss new features in Discussions

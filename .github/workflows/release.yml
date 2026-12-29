@@ -137,7 +137,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          name: "📝 Simple Notes Sync v${{ steps.version.outputs.VERSION }}"
+          name: "📝 notedav v${{ steps.version.outputs.VERSION }}"
           # Finale Releases bleiben Draft (manuell prüfen und veröffentlichen).
           # Pre-Releases gehen direkt raus, sonst wartet der Tester auf einen Klick.
           draft: ${{ steps.version.outputs.IS_PRERELEASE != 'true' }}
@@ -176,7 +176,7 @@ jobs:
             42:A1:C6:13:BB:C6:73:04:5A:F3:DC:81:91:BF:9C:B6:45:6E:E4:4C:7D:CE:40:C7:CF:B5:66:FA:CB:69:F1:6A
             ```
 
-            **[📖 Documentation](https://github.com/inventory69/simple-notes-sync/blob/main/QUICKSTART.md)** · **[🐛 Report Bug](https://github.com/inventory69/simple-notes-sync/issues)**
+            **[📖 Documentation](https://github.com/notedav/notedav-android/blob/main/QUICKSTART.md)** · **[🐛 Report Bug](https://github.com/notedav/notedav-android/issues)**
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
