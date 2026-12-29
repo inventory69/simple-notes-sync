@@ -1,0 +1,12 @@
+🦪 v2.28.0 - Encryption
+
+• Beta: end-to-end encryption (Settings → Security). Back up and update all devices first
+• Checked entries offered while typing
+• Checklist sort: unchecked first, A → Z
+• Cards: creation date, link option
+• Fix: # in titles with Markdown export
+• Fix: encrypted backups with app lock
+• Updated translations: RU, ZH, IT, NB
+• And more...
+
+Thanks to philipp-volgger, SilentCoderHere, Sythelux, Hyphonical, PONYATIN, draskold, heretic43, hamburger2048, redenfire, xdpirate!

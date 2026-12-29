@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [2.28.0] - 2026-12-19
+## [2.28.0] - 2026-12-29
 
 ### ✨ New Features
 
@@ -115,8 +115,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Chinese (Simplified)** (100%): [@heretic43](https://github.com/heretic43), hamburger2048
 - **Italian** (100%): [@redenfire](https://github.com/redenfire)
+- **Norwegian Bokmål** (100%): [@xdpirate](https://github.com/xdpirate)
 - **Russian** (100%): PONYATIN, draskold
-- The new texts of this release are in English, German, Italian, Russian and Chinese for now and follow in the other languages with the next update
+- The new texts of this release are in English, German, Italian, Norwegian, Russian and Chinese for now and follow in the other languages with the next update
 
 ---
 

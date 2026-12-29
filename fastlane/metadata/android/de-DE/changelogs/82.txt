@@ -1,0 +1,12 @@
+🦪 v2.28.0 - Verschlüsselung
+
+• Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, alle Geräte updaten
+• Erledigtes beim Tippen angeboten
+• Sortierung: Offene zuerst, A → Z
+• Karten: Erstelldatum, Link-Option
+• Fix: # im Titel beim Markdown-Export
+• Fix: verschlüsselte Backups mit App-Sperre
+• Übersetzungen: RU, ZH, IT, NB
+• Und mehr...
+
+Danke an philipp-volgger, SilentCoderHere, Sythelux, Hyphonical, PONYATIN, draskold, heretic43, hamburger2048, redenfire, xdpirate!
