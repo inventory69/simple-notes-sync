@@ -15,7 +15,7 @@
 
 </div>
 
-Notizen für Android, die offline funktionieren und mit deinem eigenen WebDAV-Server synchronisieren. Kein Konto, keine Cloud, kein Tracking.
+Quelloffene Notizen und Checklisten für Android. Sie funktionieren offline und synchronisieren mit deinem eigenen WebDAV-Server, auf Wunsch Ende-zu-Ende-verschlüsselt (Beta). Kein Konto und keine Cloud nötig, kein Tracking.
 
 Ich habe die App gebaut, damit sich meine Notizen von selbst mit dem WebDAV-Server zu Hause abgleichen, sobald ich heimkomme. Das ist bis heute der Kern. Alles andere ist drumherum gewachsen, und ohne Server funktioniert die App genauso.
 

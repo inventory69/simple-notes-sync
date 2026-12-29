@@ -81,7 +81,7 @@ Everything Simple Notes Sync does, as of v2.28.0. What changed in which version 
 
 ## Privacy and security
 
-- No account, no analytics, no ads, no Google services. AGPL v3.
+- No account needed, no analytics, no ads, no Google services. AGPL v3.
 - Server credentials are encrypted with a key from the Android Keystore and excluded from Android cloud backups and device transfers.
 - `http://` only for addresses in your home network, everything else needs HTTPS.
 - App lock with fingerprint, face or device PIN, a configurable grace period, and screenshot protection that also hides the app in the recent apps view.

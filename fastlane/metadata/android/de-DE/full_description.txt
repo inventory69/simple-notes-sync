@@ -1,4 +1,4 @@
-Simple Notes Sync ist ein ruhiger, privater Ort für deine Notizen und Checklisten. Alles bleibt auf deinem Gerät. Wenn du es überall brauchst, synchronisiert es sich mit deinem eigenen Server - kein Account, keine Cloud, kein Tracking. Niemals.
+Simple Notes Sync ist ein ruhiger, privater Ort für deine Notizen und Checklisten. Deine Notizen liegen auf deinem Gerät. Du brauchst kein Konto, keine Cloud und keinen Server. Willst du sie überall haben, synchronisierst du mit einem Server deiner Wahl. Keine Werbung, kein Tracking. Niemals.
 
 Die App hält sich zurück: Sie ist komplett unter 6 MB groß, startet sofort und funktioniert vollständig offline.
 
@@ -19,6 +19,7 @@ DEIN SERVER, DEINE REGELN
 • Sync mit jedem WebDAV-Server (Nextcloud, ownCloud u.v.m.)
 • Nutzbar auf Handy und Tablet, mit Simple Notes Desktop auch unter Windows und Linux
 • Du bestimmst wann: beim Speichern, beim Öffnen, bei WLAN, periodisch oder beim Booten
+• Auf Wunsch Ende-zu-Ende-Verschlüsselung (Beta) für Android, Windows und Linux: Der Server speichert nur verschlüsselte Dateien
 • Sync nur im WLAN, VPN-Unterstützung, selbstsignierte Zertifikate
 • Notiz auf zwei Geräten geändert? Du siehst beide Fassungen und entscheidest, welche bleibt
 • Einzelne Ordner nur auf diesem Gerät behalten
@@ -39,9 +40,9 @@ SCHÖN & LEICHTGEWICHTIG
 • Akkuschonende Hintergrund-Synchronisation
 
 PRIVAT BY DESIGN
-• Kein Account, keine Werbung, keine Tracking-Bibliotheken
+• Kein Konto, keine Werbung, keine Tracking-Bibliotheken
 • App-Sperre mit Fingerabdruck, Gesicht oder Geräte-PIN
-• Deine Daten landen nie auf unseren Servern - weil wir keine haben
+• Der Sync geht nur an den Server, den du auswählst
 • Open Source (AGPL-3.0)
 
 Quellcode: https://github.com/inventory69/simple-notes-sync
