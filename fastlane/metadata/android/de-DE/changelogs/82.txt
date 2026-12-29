@@ -3,7 +3,7 @@
 • Beta: Ende-zu-Ende-Verschlüsselung (Einstellungen → Sicherheit). Vorher Backup, alle Geräte updaten
 • Erledigtes beim Tippen angeboten
 • Sortierung: Offene zuerst, A → Z
-• Karten: Erstelldatum, Link-Option
+• Karten: Erstelldatum, Links
 • Fix: # im Titel beim Markdown-Export
 • Fix: verschlüsselte Backups mit App-Sperre
 • Übersetzungen: RU, ZH, IT, NB
