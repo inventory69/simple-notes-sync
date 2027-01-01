@@ -1,0 +1,38 @@
+name: Dependency Submission
+
+# GitHub cannot read Gradle files itself. Without this upload, Dependabot only
+# reports vulnerable GitHub Actions, not vulnerable Gradle libraries.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**/*.gradle.kts'
+      - 'android/gradle/**'
+      - '.github/workflows/dependency-submission.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write  # required by the Dependency Submission API
+
+jobs:
+  submit:
+    name: Submit Gradle dependencies
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Submit dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          build-root-directory: android
+          # Only what ships in the APKs. Build and test tools would add alerts
+          # that only a new AGP, ktlint or detekt release can fix.
+          dependency-graph-include-configurations: '.*ReleaseRuntimeClasspath'
