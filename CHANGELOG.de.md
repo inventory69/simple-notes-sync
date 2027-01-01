@@ -15,7 +15,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Neuer Name: notedav** ([3950c60](https://github.com/notedav/notedav-android/commit/3950c60))
 - Simple Notes Sync heißt jetzt notedav. In den Stores steht die App als „notedav (Simple Notes Sync)“, auf dem Handy heißt sie vorerst weiter Simple Notes
 - An deinen Notizen, Einstellungen und deinem Server ändert sich nichts. Updates kommen weiter auf dem Weg, über den du die App installiert hast
-- Der Quellcode ist nach [github.com/notedav/notedav-android](https://github.com/notedav/notedav-android) umgezogen. Die Links unter Einstellungen → Über diese App zeigen dorthin, alte Links werden weitergeleitet
+- Der Quellcode ist nach [github.com/notedav/notedav-android](https://github.com/notedav/notedav-android) umgezogen. Die Links unter Einstellungen → Über diese App zeigen dorthin
 
 ---
 
@@ -24,7 +24,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### ✨ Neue Funktionen
 
 **Ende-zu-Ende-Verschlüsselung (Beta)** ([c53472e](https://github.com/inventory69/simple-notes-sync/commit/c53472e), [7311c30](https://github.com/inventory69/simple-notes-sync/commit/7311c30), [39a24e5](https://github.com/inventory69/simple-notes-sync/commit/39a24e5), [0a2781e](https://github.com/inventory69/simple-notes-sync/commit/0a2781e), [a6718be](https://github.com/inventory69/simple-notes-sync/commit/a6718be), [1ff1b2a](https://github.com/inventory69/simple-notes-sync/commit/1ff1b2a), [ab6130c](https://github.com/inventory69/simple-notes-sync/commit/ab6130c))
-- Neu unter Einstellungen → Sicherheit: deine Notizen auf dem Server mit einer Passphrase verschlüsseln ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Lesen können sie nur deine Geräte, der Server speichert verschlüsselte Dateien
+- Neu unter Einstellungen → Sicherheit: deine Notizen auf dem Server mit einer Passphrase verschlüsseln ([#9](https://github.com/notedav/notedav-android/issues/9)). Lesen können sie nur deine Geräte, der Server speichert verschlüsselte Dateien
 - Beim Einschalten legst du eine Passphrase fest und bekommst einen Wiederherstellungscode. Bewahre beide gut auf: Verlierst du beide, lassen sich die Notizen auf dem Server nicht entschlüsseln
 - Deine Notizen werden in einen neuen, verschlüsselten Ordner auf dem Server kopiert. Der alte, unverschlüsselte Ordner bleibt vorerst dort. Ihn zu entfernen geht in einer späteren Version
 - Fehlt ein Bild einer Notiz auf deinem Gerät und auf dem Server, nennt die App die Notiz und fragt, ob es ohne das Bild weitergehen soll
@@ -36,7 +36,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Danke an [@SilentCoderHere](https://github.com/SilentCoderHere) für den Wunsch!
 
 **Erledigte Einträge beim Tippen** ([0131c3d](https://github.com/inventory69/simple-notes-sync/commit/0131c3d))
-- Tippst du den Anfang eines erledigten Eintrags in eine neue Checklisten-Zeile, wird dir dieser Eintrag unter der Zeile angeboten ([#184](https://github.com/inventory69/simple-notes-sync/issues/184)). Wählst du ihn, wird er wieder unerledigt, statt doppelt angelegt zu werden
+- Tippst du den Anfang eines erledigten Eintrags in eine neue Checklisten-Zeile, wird dir dieser Eintrag unter der Zeile angeboten ([#184](https://github.com/notedav/notedav-android/issues/184)). Wählst du ihn, wird er wieder unerledigt, statt doppelt angelegt zu werden
 - Danke an [@Sythelux](https://github.com/Sythelux) für die Idee!
 
 **Checklisten-Sortierung „Unerledigte zuerst, A → Z“** ([79c3c3c](https://github.com/inventory69/simple-notes-sync/commit/79c3c3c))
@@ -56,7 +56,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### 🐛 Bug-Fixes
 
 **`#` und `%` in Notiztiteln beim Markdown-Export** ([2f786c5](https://github.com/inventory69/simple-notes-sync/commit/2f786c5), [f136397](https://github.com/inventory69/simple-notes-sync/commit/f136397))
-- Bei eingeschaltetem Markdown-Export kann ein `#` im Notiztitel nicht mehr den ganzen Ordner mit Markdown-Dateien löschen ([#211](https://github.com/inventory69/simple-notes-sync/issues/211)). Das Verschieben einer solchen Notiz in den Papierkorb traf den Ordner statt der eigenen Datei der Notiz. Die Notizen selbst waren nicht betroffen
+- Bei eingeschaltetem Markdown-Export kann ein `#` im Notiztitel nicht mehr den ganzen Ordner mit Markdown-Dateien löschen ([#211](https://github.com/notedav/notedav-android/issues/211)). Das Verschieben einer solchen Notiz in den Papierkorb traf den Ordner statt der eigenen Datei der Notiz. Die Notizen selbst waren nicht betroffen
 - Eine Markdown-Datei wird jetzt nur gelöscht, wenn sie zur Notiz gehört, und Titel mit `#` oder `%` bekommen den richtigen Dateinamen
 - Fehlende oder falsch benannte Markdown-Dateien werden nach dem Update beim nächsten Sync einmalig neu geschrieben
 - Benennst du eine Notiz um, deren Markdown-Datei ein anderes Gerät geschrieben hat, wird die alte Datei jetzt entfernt
@@ -240,7 +240,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 **Abstand an der obersten Widget-Karte** ([630d3e4](https://github.com/inventory69/simple-notes-sync/commit/630d3e4))
 - Unter Android 14 und älter bekommt die oberste Karte im Listen-Widget nach einem Update keinen zusätzlichen Abstand mehr
-- Danke an [@lincomax](https://github.com/lincomax) für die Meldung und die Idee mit dem Zahnrad! ([#167](https://github.com/inventory69/simple-notes-sync/issues/167))
+- Danke an [@lincomax](https://github.com/lincomax) für die Meldung und die Idee mit dem Zahnrad! ([#167](https://github.com/notedav/notedav-android/issues/167))
 
 **Notizen importieren** ([9708b65](https://github.com/inventory69/simple-notes-sync/commit/9708b65), [32b4658](https://github.com/inventory69/simple-notes-sync/commit/32b4658), [5467afa](https://github.com/inventory69/simple-notes-sync/commit/5467afa), [32e731b](https://github.com/inventory69/simple-notes-sync/commit/32e731b))
 - „Ersetzen“ lässt eine Notiz in ihrem Ordner, statt sie in die Hauptliste zu verschieben. Das gilt auch für den Import aus Dateien und vom Server
@@ -279,7 +279,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Sync mit Nutstore** ([d52593f](https://github.com/inventory69/simple-notes-sync/commit/d52593f))
 - Das Bearbeiten einer bestehenden Notiz auf Nutstore (Jianguoyun) endet nicht mehr im Sync-Konflikt. Nutstore lehnt die Versionsprüfung beim Hochladen ab, deshalb prüft die App jetzt, ob die Notiz auf dem Server unverändert ist, und lädt sie ohne diese Prüfung hoch
 - Eine Änderung von einem anderen Gerät wird weiterhin als Konflikt erkannt
-- Danke an [@tianyi-peng1](https://github.com/tianyi-peng1) für die Meldung und den Test des Fixes! ([#182](https://github.com/inventory69/simple-notes-sync/issues/182))
+- Danke an [@tianyi-peng1](https://github.com/tianyi-peng1) für die Meldung und den Test des Fixes! ([#182](https://github.com/notedav/notedav-android/issues/182))
 
 ---
 
@@ -299,7 +299,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Neues Design: Die schwebende Formatierleiste ist flacher und bewegt sich mit der Tastatur, wenn sie auf- oder zugeht
 - Neues Design: Ein Tipp, der in der Leseansicht nur eine Textauswahl aufhebt, startet nicht mehr das Bearbeiten
 - Neues Design: Ist der Wortzähler aus, verschwindet auch die Zeile „Bearbeitet“ im Editor
-- Danke an [@hgwebs4](https://github.com/hgwebs4) ([#179](https://github.com/inventory69/simple-notes-sync/issues/179), [#180](https://github.com/inventory69/simple-notes-sync/issues/180)) und [@Fs00](https://github.com/Fs00) ([#131](https://github.com/inventory69/simple-notes-sync/discussions/131)) für das Feedback!
+- Danke an [@hgwebs4](https://github.com/hgwebs4) ([#179](https://github.com/notedav/notedav-android/issues/179), [#180](https://github.com/notedav/notedav-android/issues/180)) und [@Fs00](https://github.com/Fs00) ([#131](https://github.com/inventory69/simple-notes-sync/discussions/131)) für das Feedback!
 
 **Checklisten-Einträge hinzufügen (Beta)** ([b82c263](https://github.com/inventory69/simple-notes-sync/commit/b82c263), [016ca6d](https://github.com/inventory69/simple-notes-sync/commit/016ca6d))
 - Im neuen Design fügt ein runder Knopf unten Einträge hinzu, das Sortieren wandert ins Menü
@@ -404,13 +404,13 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Neue Anzeige-Einstellung „Erledigte in Vorschauen ausblenden“, standardmäßig aus
 - Ist sie an, zeigen Notizkarten in Listen- und Rasteransicht, das Listen-Widget und das kompakte Notiz-Widget nur offene Punkte, gefolgt von einer Zeile „+N erledigt“. Das gilt für jede Sortierung der Checkliste
 - Das volle Notiz-Widget zeigt weiterhin alle Punkte
-- Danke an [@lincomax](https://github.com/lincomax) für den Wunsch! ([#118](https://github.com/inventory69/simple-notes-sync/issues/118))
+- Danke an [@lincomax](https://github.com/lincomax) für den Wunsch! ([#118](https://github.com/notedav/notedav-android/issues/118))
 
 ### 🐛 Bug-Fixes
 
 **Sync mit Servern, die ungewöhnliche Ordnerlisten senden** ([6348645](https://github.com/inventory69/simple-notes-sync/commit/6348645))
 - Manche WebDAV-Server wiederholen in ihren Ordnerlisten ein Attribut. Die App hat dann die ganze Liste verworfen, eine frische Installation konnte keine Notizen herunterladen. Solche Listen werden jetzt normal gelesen
-- Danke an [@glock24](https://github.com/glock24) für die Meldung! ([#175](https://github.com/inventory69/simple-notes-sync/issues/175))
+- Danke an [@glock24](https://github.com/glock24) für die Meldung! ([#175](https://github.com/notedav/notedav-android/issues/175))
 
 **Widgets bleiben nach dem Abhaken auf Stand** ([c47e6a0](https://github.com/inventory69/simple-notes-sync/commit/c47e6a0))
 - Abhaken in einem Notiz-Widget aktualisiert jetzt auch das Listen-Widget und weitere Widgets mit derselben Notiz
@@ -456,13 +456,13 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Checkbox-Symbole in Notizkarten und Widgets** ([30e73ca](https://github.com/inventory69/simple-notes-sync/commit/30e73ca))
 - Checklisten-Vorschauen in der Notizliste zeigen Checkbox-Symbole statt des ☑️-Emojis, erledigte Einträge sind gedimmt
 - Das Listen-Widget und das gesperrte Notiz-Widget zeigen Checkbox-Zeichen mit gedimmten erledigten Einträgen, im Listen-Widget zusätzlich durchgestrichen
-- Danke an [@lincomax](https://github.com/lincomax) für den Wunsch! ([#118](https://github.com/inventory69/simple-notes-sync/issues/118))
+- Danke an [@lincomax](https://github.com/lincomax) für den Wunsch! ([#118](https://github.com/notedav/notedav-android/issues/118))
 
 ### 🐛 Bug-Fixes
 
 **Editor-Menü bei offener Tastatur** ([5468d15](https://github.com/inventory69/simple-notes-sync/commit/5468d15))
 - Bei offener Tastatur war das Editor-Menü abgeschnitten, Archivieren und Löschen fehlten. Die Tastatur schließt sich jetzt, bevor das Menü öffnet
-- Danke an [@lincomax](https://github.com/lincomax) für die Meldung! ([#114](https://github.com/inventory69/simple-notes-sync/issues/114))
+- Danke an [@lincomax](https://github.com/lincomax) für die Meldung! ([#114](https://github.com/notedav/notedav-android/issues/114))
 
 ---
 
@@ -493,7 +493,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### ✨ Neue Funktionen
 
 **Sync pausiert, wenn ein anderes Gerät den Ordner verschlüsselt hat** ([6ffc8f5](https://github.com/inventory69/simple-notes-sync/commit/6ffc8f5), [86da522](https://github.com/inventory69/simple-notes-sync/commit/86da522), [ef67630](https://github.com/inventory69/simple-notes-sync/commit/ef67630))
-- Vorbereitung auf die kommende optionale Ende-zu-Ende-Verschlüsselung ([#9](https://github.com/inventory69/simple-notes-sync/issues/9)). Diese Version verschlüsselt selbst noch nichts
+- Vorbereitung auf die kommende optionale Ende-zu-Ende-Verschlüsselung ([#9](https://github.com/notedav/notedav-android/issues/9)). Diese Version verschlüsselt selbst noch nichts
 - Eine spätere Version wird den Sync-Ordner auf einem Gerät verschlüsseln können. Eine Version, die ihn nicht lesen kann, würde weiter unverschlüsselte Notizen in den verlassenen Ordner schreiben und dabei „synchronisiert“ melden, und eine Wiederherstellung vom Server würde die lokalen Notizen entfernen, bevor sie irgendetwas Lesbares findet. Wer jetzt aktualisiert, dessen Gerät hält dann sicher an
 - Jeder Sync prüft jetzt zuerst, ob der Sync-Ordner auf einem anderen Gerät verschlüsselt wurde. Wenn ja, pausiert der Sync und am Server ändert sich nichts: kein Hochladen, Herunterladen oder Löschen, auch keine Markdown-Dateien und Bilder. Die Notizen bleiben auf dem Gerät, Änderungen bleiben erhalten. Die Pause hebt sich selbst auf, sobald die Verschlüsselung wieder ausgeschaltet ist oder du zu einem anderen Ordner oder Server wechselst
 - Aktionen, die außerhalb eines Syncs auf den Server zugreifen, prüfen genauso: Wiederherstellen vom Server, Ordner vom Server entfernen, der Markdown-Sync, „Vergleichen“ und „Server-Fassung nehmen“ bei einem Konflikt, der Verbindungstest und der Import-Assistent
@@ -503,14 +503,14 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 **Lesemodus für Checklisten** ([062b8f8](https://github.com/inventory69/simple-notes-sync/commit/062b8f8))
 - Checklisten lassen sich wie Textnotizen mit dem Augen-/Stift-Symbol in der Toolbar in einen Lesemodus schalten. Dort sind die Texte nicht bearbeitbar, Ziehgriffe, Eintragsmenü und die Hinzufügen-Leiste ausgeblendet, und ein Tipp irgendwo auf eine Zeile hakt sie ab
 - Eine neue Anzeige-Einstellung öffnet vorhandene Checklisten im Lesemodus (standardmäßig aus)
-- Danke an [@oliyoup](https://github.com/oliyoup) für den Wunsch! ([#156](https://github.com/inventory69/simple-notes-sync/issues/156))
+- Danke an [@oliyoup](https://github.com/oliyoup) für den Wunsch! ([#156](https://github.com/notedav/notedav-android/issues/156))
 
 ### 🐛 Bug-Fixes
 
 **Keep-Import machte aus geteilten Notizen eine Liste von E-Mail-Adressen** ([ed32e5b](https://github.com/inventory69/simple-notes-sync/commit/ed32e5b))
 - Google Takeout listet die Mitwirkenden einer Notiz in deren HTML-Datei. Hatte das JSON keine Checkliste, las der Import diese Liste als Checklisten-Einträge, auch bei Textnotizen. Geteilte Textnotizen kamen als Checkliste mit den E-Mail-Adressen der Mitwirkenden an, ihr Text ging verloren
 - Der Text kommt jetzt aus dem JSON, wann immer er dort steht. Importierte Checklisten verlieren außerdem Keeps Aufzählungszeichen und dekodieren Entities wie `&auml;`
-- Danke an [@jpsnyder](https://github.com/jpsnyder) für den Bericht! ([#162](https://github.com/inventory69/simple-notes-sync/issues/162))
+- Danke an [@jpsnyder](https://github.com/jpsnyder) für den Bericht! ([#162](https://github.com/notedav/notedav-android/issues/162))
 
 ### 📚 Dokumentation
 
@@ -565,7 +565,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Die Löscherkennung stoppte nur, wenn alle synchronisierten Notizen am Server fehlten. Fehlten 49 von 50, landeten 49 im Papierkorb, und Notizen, die schon im Papierkorb lagen, wurden endgültig gelöscht
 - Der Sync löscht jetzt nichts mehr, sobald mehr als die Hälfte der synchronisierten Notizen fehlt (ab zehn Notizen), und schreibt den Grund ins Aktivitätsprotokoll. Wer weniger Notizen hat, kann sie weiter alle über die Weboberfläche löschen
 - Sync-Ordner wechseln und Wiederherstellen vom Server setzen die Server-Caches jetzt auf dieselbe Weise zurück. Die Wiederherstellung behielt bisher die alte Zeit des letzten erfolgreichen Syncs
-- Das ist die Vorarbeit für die Ende-zu-Ende-Verschlüsselung ([#9](https://github.com/inventory69/simple-notes-sync/issues/9))
+- Das ist die Vorarbeit für die Ende-zu-Ende-Verschlüsselung ([#9](https://github.com/notedav/notedav-android/issues/9))
 
 **Eine alte Markdown-Kopie überschrieb neuere Notizen** ([0a2ec08](https://github.com/inventory69/simple-notes-sync/commit/0a2ec08))
 - Mit Markdown-Auto-Sync wurde eine Notiz, die sich nur am Server geändert hatte, etwa am Desktop, zurückgedreht: Der Download holte die neue Fassung, danach übernahm der Markdown-Import die ältere eigene Kopie der App und lud sie wieder hoch. Eine Geräteuhr, die ein paar Sekunden hinter dem Server lag, reichte dafür
@@ -749,7 +749,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Tippen wechselt Wörter, Zeichen, versteckt - und der Modus bleibt über Notizen hinweg erhalten. Eine weggetippte Pille schrumpft auf einen kleinen Pfeil, statt bei der nächsten Notiz wieder da zu sein
 - In den Anzeige-Einstellungen gibt es eine Dreifach-Wahl: immer, nur in der Leseansicht oder aus. Beim Wiedereinschalten wird eine weggetippte Pille zurückgesetzt, sonst käme nur der Pfeil zum Vorschein
 - In Checklisten entfällt der Zähler: Eine schwebende Pille liegt über den Einträgen und ihren Ziehgriffen, und die feste Zeile, in der er saß, gibt es nicht mehr
-- Nachtrag zu dem in [#126](https://github.com/inventory69/simple-notes-sync/issues/126) gewünschten Zähler
+- Nachtrag zu dem in [#126](https://github.com/notedav/notedav-android/issues/126) gewünschten Zähler
 
 ### 🌍 Übersetzungen
 
@@ -1455,7 +1455,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### ✨ Neue Features
 
-**Google-Keep-Import** ([#65](https://github.com/inventory69/simple-notes-sync/issues/65))
+**Google-Keep-Import** ([#65](https://github.com/notedav/notedav-android/issues/65))
 - Notizen direkt aus einer Google-Keep- / Google-Takeout-`.zip` importieren — komplett auf dem Gerät, kein Upload
 - Vorab-Analyse klassifiziert das Archiv (aktiv / archiviert / Papierkorb / Labels / geteilt / Gesamtgröße), bevor du bestätigst
 - **Konflikt-Strategie** pro Lauf: *immer neu erstellen* (Standard), *überspringen, falls vorhanden* oder *ersetzen, falls vorhanden* — Vergleich per Inhalts-Hash (Titel + Body + Checklisten-Items)
@@ -1469,7 +1469,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Zu finden unter **Einstellungen → Import → Google Keep importieren**
 - Danke an [@simianaya](https://github.com/simianaya) für den Feature-Wunsch!
 
-**Notizfarben** ([#65](https://github.com/inventory69/simple-notes-sync/issues/65))
+**Notizfarben** ([#65](https://github.com/notedav/notedav-android/issues/65))
 - Neue Farbpalette (Keine, Rot, Orange, Gelb, Grün, Blaugrün, Blau, Dunkelblau, Lila, Rosa, Braun, Grau) mit getrennten Light-/Dark-Slots, damit Farben in beiden Themes lesbar bleiben ([4465615](https://github.com/inventory69/simple-notes-sync/commit/4465615))
 - Notizkarten auf dem Startbildschirm werden in der gewählten Farbe eingefärbt ([7ced207](https://github.com/inventory69/simple-notes-sync/commit/7ced207))
 - Neuer Farbwähler als Bottom-Sheet ([cd0361e](https://github.com/inventory69/simple-notes-sync/commit/cd0361e))
@@ -1492,7 +1492,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Palette-Icon-Chip in der Filterleiste öffnet ein Farbfilter-Dropdown mit der Anzahl Notizen je Farbe
 - Kombiniert sich mit dem bestehenden Typ-Filter (UND-Logik) und wird in den SharedPreferences gespeichert
 - Text- und Listen-Chips auf reine Icon-Darstellung umgestellt für ein einheitlicheres Erscheinungsbild
-- Schließt [#65](https://github.com/inventory69/simple-notes-sync/issues/65)
+- Schließt [#65](https://github.com/notedav/notedav-android/issues/65)
 
 ### ✨ Verbesserungen
 
@@ -1524,7 +1524,7 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🙏 Danksagungen
 
-- [@simianaya](https://github.com/simianaya) — für den Wunsch nach Google-Keep-Import und Notizfarben ([#65](https://github.com/inventory69/simple-notes-sync/issues/65))
+- [@simianaya](https://github.com/simianaya) — für den Wunsch nach Google-Keep-Import und Notizfarben ([#65](https://github.com/notedav/notedav-android/issues/65))
 - Alle, die frühe Google-Keep-Exporte getestet und Sonderfälle gemeldet haben
 - Alle Beta-Tester, die uns zum **ersten Play-Store-Production-Release** geholfen haben — danke! 🎉
 
@@ -1627,19 +1627,19 @@ Ein riesiges Dankeschön an die Weblate-Übersetzer, die Simple Notes Sync in im
 - SharedPreferences für Markdown-Export/Auto-Import wurden erst nach erfolgreichem Initial-Export gespeichert — bei Fehler (HTTP 405, Timeout, Netzwerkfehler) wurden die Prefs nie gesetzt und On-Save-Export hat nie ausgelöst
 - Prefs werden jetzt sofort nach Server-Konfigurations-Validierung gespeichert; Initial-Export ist Best-Effort
 - HTTP-405-Fallback in `ensureMarkdownDirExists()` hinzugefügt (List-after-failed-exists-Pattern)
-- Danke an [@minosimo](https://github.com/minosimo) für den detaillierten Bug-Report mit Logs! ([#50](https://github.com/inventory69/simple-notes-sync/issues/50))
+- Danke an [@minosimo](https://github.com/minosimo) für den detaillierten Bug-Report mit Logs! ([#50](https://github.com/notedav/notedav-android/issues/50))
 
 **MKCOL-404-Fehlerbehandlung und WebDAV-Validierung verbessert** ([8c5907a](https://github.com/inventory69/simple-notes-sync/commit/8c5907a))
 - `SafeSardineWrapper.createDirectory()`: 404 mit `list()`-Fallback behandeln (analog zur bestehenden 405-Behandlung)
 - `WebDavSyncService.testConnection()`: WebDAV-Fähigkeit via PROPFIND nach HEAD-Check verifizieren, um falschen „Erreichbar"-Status zu verhindern
 - `SyncExceptionMapper`: MKCOL-Fehler erkennen und benutzerfreundliche Meldung mit WebDAV-URL-Hinweis anzeigen
-- Danke an [@Ichigo-Meow](https://github.com/Ichigo-Meow) für die Meldung! ([#55](https://github.com/inventory69/simple-notes-sync/issues/55))
+- Danke an [@Ichigo-Meow](https://github.com/Ichigo-Meow) für die Meldung! ([#55](https://github.com/notedav/notedav-android/issues/55))
 
 **Phantom-„Untitled"-Notizen vom WebDAV-Root-Scan stoppen** ([fab23eb](https://github.com/inventory69/simple-notes-sync/commit/fab23eb))
 - Fremde JSON-Dateien im WebDAV-Root (z. B. `info.json`) wurden bei jedem Sync geparst und erzeugten eine neue „Untitled"-Geistnotiz mit zufälliger UUID — als SYNCED gespeichert, sofort als DELETED_ON_SERVER markiert, und so endlos akkumuliert
 - Der v1.2.0-Root-Fallback im normalen Sync-Pfad ist deaktiviert; der Migrations-Scan läuft weiterhin in `restoreFromServer()`
 - UUID-Format- und id-vs-Dateinamen-Prüfungen in `NoteDownloader` Phase 2 als Defense-in-Depth ergänzt
-- Danke an [@angeld-jr2](https://github.com/angeld-jr2) für das ausführliche Debug-Log, das die Diagnose ermöglichte! ([#62](https://github.com/inventory69/simple-notes-sync/issues/62))
+- Danke an [@angeld-jr2](https://github.com/angeld-jr2) für das ausführliche Debug-Log, das die Diagnose ermöglichte! ([#62](https://github.com/notedav/notedav-android/issues/62))
 
 **Notizen ohne Titel in Backup-Validierung erlauben** ([d41d02b](https://github.com/inventory69/simple-notes-sync/commit/d41d02b))
 - Backup-Wiederherstellung lehnte v2.2.0-Backups mit titellosen Notizen (z. B. Checklisten) ab
@@ -1768,8 +1768,8 @@ Ein riesiges Dankeschön an die Weblate-Übersetzer, die Simple Notes Sync in im
 ### 🙏 Danksagungen
 
 - [@angeld-jr2](https://github.com/angeld-jr2) — meldete den Backup-Validierungs-Crash und lieferte das Debug-Log, das den Phantom-Notizen-Bug diagnostizierbar machte
-- [@Ichigo-Meow](https://github.com/Ichigo-Meow) — meldete das MKCOL/WebDAV-Validierungs-Problem ([#55](https://github.com/inventory69/simple-notes-sync/issues/55))
-- [@minosimo](https://github.com/minosimo) — meldete die Markdown-Auto-Sync-Regression ([#50](https://github.com/inventory69/simple-notes-sync/issues/50))
+- [@Ichigo-Meow](https://github.com/Ichigo-Meow) — meldete das MKCOL/WebDAV-Validierungs-Problem ([#55](https://github.com/notedav/notedav-android/issues/55))
+- [@minosimo](https://github.com/minosimo) — meldete die Markdown-Auto-Sync-Regression ([#50](https://github.com/notedav/notedav-android/issues/50))
 - MrsMinchen — beigetragen: Widget-Checklisten-Sortier-Fix
 - freemen — meldete das fehlende Auto-Speichern bei Sortier-Änderungen
 
@@ -1827,7 +1827,7 @@ Ein riesiges Dankeschön an die Weblate-Übersetzer, die Simple Notes Sync in im
 **Editor-Toolbar-Skalierung für schmale Displays** ([9b6ee8a](https://github.com/inventory69/simple-notes-sync/commit/9b6ee8a))
 - Adaptive Toolbar: auf breiten Displays volle Titel + Undo/Redo in der Toolbar; auf schmalen Displays / großer Schriftskalierung: gekürzte Titel („Bearbeiten", „Neu") + Undo/Redo im Overflow-Menü
 - Verhindert Textumbruch auf kleinen Bildschirmen und bei hoher Barrierefreiheits-Schriftskalierung
-- Danke an [@xdpirate](https://github.com/xdpirate) für die Meldung! ([#48](https://github.com/inventory69/simple-notes-sync/issues/48))
+- Danke an [@xdpirate](https://github.com/xdpirate) für die Meldung! ([#48](https://github.com/notedav/notedav-android/issues/48))
 
 **Markdown-Vorschau als Standardansicht** ([f8b15a5](https://github.com/inventory69/simple-notes-sync/commit/f8b15a5))
 - Bestehende Textnotizen öffnen jetzt standardmäßig in der Markdown-Vorschau
@@ -1841,7 +1841,7 @@ Ein riesiges Dankeschön an die Weblate-Übersetzer, die Simple Notes Sync in im
 
 **Issue-Templates vereinfacht** ([5a56cf4](https://github.com/inventory69/simple-notes-sync/commit/5a56cf4))
 - Bug-Report- und Frage-Templates neu geschrieben: nur Englisch, weniger Pflichtfelder, aufgeräumteres Layout
-- Danke an [@xdpirate](https://github.com/xdpirate) für das Feedback! ([#48](https://github.com/inventory69/simple-notes-sync/issues/48))
+- Danke an [@xdpirate](https://github.com/xdpirate) für das Feedback! ([#48](https://github.com/notedav/notedav-android/issues/48))
 
 **Geplante Features v2.2.0** ([5e9168b](https://github.com/inventory69/simple-notes-sync/commit/5e9168b))
 - Share-Intent ([Discussion #46](https://github.com/inventory69/simple-notes-sync/discussions/46) von [@madelgijs](https://github.com/madelgijs)), Neue-Notiz-Shortcut-Widget ([Discussion #49](https://github.com/inventory69/simple-notes-sync/discussions/49) von [@Stowaway2979](https://github.com/Stowaway2979)), Markdown-Checklisten-Button und Checklisten-Item-Kopieren zur Roadmap hinzugefügt
@@ -1983,7 +1983,7 @@ Fokussiertes Release mit Chinesisch (vereinfacht) Lokalisierung, korrekten Plura
 ### 🌍 Übersetzungen
 
 **Chinesisch (vereinfacht) Übersetzung** ([15a49d6](https://github.com/inventory69/simple-notes-sync/commit/15a49d6))
-- Vollständige zh-CN Lokalisierung (547 Strings) basierend auf Weblate-Beitrag von [@heretic43](https://github.com/heretic43) ([#40](https://github.com/inventory69/simple-notes-sync/issues/40))
+- Vollständige zh-CN Lokalisierung (547 Strings) basierend auf Weblate-Beitrag von [@heretic43](https://github.com/heretic43) ([#40](https://github.com/notedav/notedav-android/issues/40))
 - App-Name bleibt als „Simple Notes" (nicht übersetzt)
 
 ### 🐛 Fehlerbehebungen
@@ -2754,7 +2754,7 @@ Komplettes Widget-System mit interaktiven Checklisten, Notiz-Sortierung und umfa
 
 ### 🐛 Kritische Fehlerbehebungen
 
-#### Android 9 App-Absturz Fix ([#15](https://github.com/inventory69/simple-notes-sync/issues/15))
+#### Android 9 App-Absturz Fix ([#15](https://github.com/notedav/notedav-android/issues/15))
 
 **Problem:** App stürzte auf Android 9 (API 28) ab wenn WorkManager Expedited Work für Hintergrund-Sync verwendet wurde.
 
@@ -2769,7 +2769,7 @@ Komplettes Widget-System mit interaktiven Checklisten, Notiz-Sortierung und umfa
 - Notification zeigt Sync-Progress mit indeterminiertem Progress Bar
 - Danke an [@roughnecks](https://github.com/roughnecks) für das detaillierte Debugging!
 
-#### VPN-Kompatibilitäts-Fix ([#11](https://github.com/inventory69/simple-notes-sync/issues/11))
+#### VPN-Kompatibilitäts-Fix ([#11](https://github.com/notedav/notedav-android/issues/11))
 
 - WiFi Socket-Binding erkennt jetzt korrekt Wireguard VPN-Interfaces (tun*, wg*, *-wg-*)
 - Traffic wird korrekt durch VPN-Tunnel geleitet statt direkt über WiFi
@@ -2910,7 +2910,7 @@ Feingranulare Kontrolle darüber, wann deine Notizen synchronisiert werden - wä
 ### Looking Ahead
 
 > 🚀 **v1.7.0** wird Server-Ordner Prüfung und weitere Community-Features bringen.
-> Feature-Requests sind willkommen als [GitHub Issue](https://github.com/inventory69/simple-notes-sync/issues).
+> Feature-Requests sind willkommen als [GitHub Issue](https://github.com/notedav/notedav-android/issues).
 
 ---
 
@@ -2954,7 +2954,7 @@ Das komplette UI wurde von XML-Views auf Jetpack Compose migriert. Die App ist j
 ### Looking Ahead
 
 > 🚀 **v1.6.0** wird Server-Ordner Prüfung und weitere technische Modernisierungen bringen.
-> Feature-Requests gerne als [GitHub Issue](https://github.com/inventory69/simple-notes-sync/issues) einreichen.
+> Feature-Requests gerne als [GitHub Issue](https://github.com/notedav/notedav-android/issues) einreichen.
 
 ---
 
@@ -2982,7 +2982,7 @@ Das komplette UI wurde von XML-Views auf Jetpack Compose migriert. Die App ist j
 ### Looking Ahead
 
 > 🚀 **v1.5.0** wird das nächste größere Release. Wir sammeln Ideen und Feedback!  
-> Feature-Requests gerne als [GitHub Issue](https://github.com/inventory69/simple-notes-sync/issues) einreichen.
+> Feature-Requests gerne als [GitHub Issue](https://github.com/notedav/notedav-android/issues) einreichen.
 
 ---
 
