@@ -1,6 +1,6 @@
 # Features
 
-Everything notedav (formerly Simple Notes Sync) does, as of v2.28.0. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything notedav (formerly Simple Notes Sync) does, as of v2.28.1. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 

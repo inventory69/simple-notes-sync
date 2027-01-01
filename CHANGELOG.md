@@ -1,10 +1,21 @@
 # Changelog
 
-All notable changes to Simple Notes Sync will be documented in this file.
+All notable changes to notedav (formerly Simple Notes Sync) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 **🌍 Languages:** [Deutsch](CHANGELOG.de.md) · **English**
+
+---
+
+## [2.28.1] - 2027-01-01
+
+### 🔧 Improvements
+
+**New Name: notedav** ([3950c60](https://github.com/notedav/notedav-android/commit/3950c60))
+- Simple Notes Sync is now called notedav. In the stores the app is listed as "notedav (Simple Notes Sync)", on your phone it is still called Simple Notes for now
+- Nothing changes for your notes, your settings or your server. Updates keep coming the way you installed the app
+- The source code has moved to [github.com/notedav/notedav-android](https://github.com/notedav/notedav-android). The links under Settings → About this App point there, old links are redirected
 
 ---
 

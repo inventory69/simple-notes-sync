@@ -172,7 +172,7 @@ if not command -v gh &> /dev/null
     echo ""
     echo "📝 Manuelle Konfiguration erforderlich:"
     echo ""
-    echo "1. Gehe zu: https://github.com/inentory69/simple-notes-sync/settings/secrets/actions"
+    echo "1. Gehe zu: https://github.com/notedav/notedav-android/settings/secrets/actions"
     echo "2. Erstelle/Aktualisiere folgende Secrets:"
     echo ""
     echo "   KEYSTORE_BASE64:"
