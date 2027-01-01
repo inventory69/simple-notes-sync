@@ -52,7 +52,7 @@ The note was changed on this device and somewhere else before the two could sync
 
 ## Reporting a bug
 
-[Open an issue](https://github.com/inventory69/simple-notes-sync/issues/new/choose) with your app version (Settings → About this App), Android version and the steps that lead to the problem.
+[Open an issue](https://github.com/notedav/notedav-android/issues/new/choose) with your app version (Settings → About this App), Android version and the steps that lead to the problem.
 
 For sync problems, a log helps a lot:
 

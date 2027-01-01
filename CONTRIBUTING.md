@@ -1,14 +1,14 @@
 # Contributing
 
-Thanks for helping. Bug fixes, tests and documentation improvements are always welcome. For a new feature, please start a thread in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas) first. The app is meant to stay simple, so not every good idea makes it in, and it is better to find that out before you write the code.
+Thanks for helping. Bug fixes, tests and documentation improvements are always welcome. For a new feature, please start a thread in [Discussions](https://github.com/notedav/notedav-android/discussions/categories/ideas) first. The app is meant to stay simple, so not every good idea makes it in, and it is better to find that out before you write the code.
 
 ## Build
 
 You need JDK 17 or newer and the Android SDK (compile SDK 37, target SDK 36, minimum SDK 24).
 
 ```bash
-git clone https://github.com/inventory69/simple-notes-sync.git
-cd simple-notes-sync/android
+git clone https://github.com/notedav/notedav-android.git
+cd notedav-android/android
 ./gradlew detekt ktlintCheck lint assembleFdroidDebug   # what has to pass before a PR
 ./gradlew test                                          # unit tests
 ```

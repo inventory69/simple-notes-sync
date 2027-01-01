@@ -5,7 +5,7 @@ import json
 import urllib.request
 from pathlib import Path
 
-REPO = "inventory69/simple-notes-sync"
+REPO = "notedav/notedav-android"
 CONTRIBUTORS_FILE = Path(__file__).parent.parent / "android" / "contributors.json"
 
 

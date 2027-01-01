@@ -1,0 +1,6 @@
+🐌 v2.28.1 - New name: notedav
+
+• Simple Notes Sync is now called notedav
+• On your phone the app is still called Simple Notes for now
+• Your notes, settings and server stay as they are
+• The source code has moved, the links under About this App are updated

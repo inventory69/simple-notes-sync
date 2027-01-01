@@ -2,11 +2,13 @@
 <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" alt="Logo" />
 </div>
 
-<h1 align="center">Simple Notes Sync</h1>
+<h1 align="center">notedav</h1>
+
+<p align="center">Formerly Simple Notes Sync · <a href="https://notedav.com">notedav.com</a></p>
 
 <div align="center">
 
-[![Release](https://img.shields.io/github/v/release/inventory69/simple-notes-sync?style=for-the-badge&label=Release)](https://github.com/inventory69/simple-notes-sync/releases/latest)
+[![Release](https://img.shields.io/github/v/release/notedav/notedav-android?style=for-the-badge&label=Release)](https://github.com/notedav/notedav-android/releases/latest)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 [![License](https://img.shields.io/badge/License-AGPL_v3-blue?style=for-the-badge&logo=gnu)](LICENSE)
 [![Donate](https://img.shields.io/liberapay/receives/inventory?style=for-the-badge&logo=liberapay&logoColor=white&label=Donate)](https://liberapay.com/inventory/)
@@ -19,7 +21,7 @@
 <img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png"
 alt="Get it on IzzyOnDroid" align="center" height="80" /></a>
 
-<a href="https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/inventory69/simple-notes-sync">
+<a href="https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/notedav/notedav-android">
 <img src="https://github.com/ImranR98/Obtainium/blob/main/assets/graphics/badge_obtainium.png"
 alt="Get it on Obtainium" align="center" height="80" />
 </a>
@@ -62,7 +64,7 @@ I built this so my notes would sync with the WebDAV server at home on their own,
 - **Images in notes.** Paste or pick them, resize them, place several side by side.
 - **Fast checklists.** Drag an item across the divider to check it, unchecking puts it back where it was, and a read mode turns a list into tap to check.
 - **Widgets you can write in.** Edit a note in a small card over the home screen and check items right in the widget.
-- **Obsidian and desktop.** Optional Markdown copies of every note on the server, edits made there come back into the app. [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) for Windows and Linux uses the same folder.
+- **Obsidian and desktop.** Optional Markdown copies of every note on the server, edits made there come back into the app. [Simple Notes Desktop](https://github.com/notedav/notedav-desktop) for Windows and Linux uses the same folder.
 - **Coming from Google Keep?** Import a Takeout export, checklists and colors included.
 - **Private by design.** Local only folders that never leave the phone, app lock, encrypted backups, no analytics and no Google services.
 - **Free and open source (FOSS).** AGPL v3, on F-Droid and IzzyOnDroid. Material 3 design with light, dark and AMOLED themes, 12 languages.
@@ -75,8 +77,8 @@ All features: [docs/FEATURES.md](docs/FEATURES.md)
 
 1. Get the server files:
    ```bash
-   git clone https://github.com/inventory69/simple-notes-sync.git
-   cd simple-notes-sync/server
+   git clone https://github.com/notedav/notedav-android.git
+   cd notedav-android/server
    ```
 2. Create the config and the folder for your notes:
    ```bash
@@ -105,7 +107,7 @@ Already running Nextcloud or another WebDAV server? Skip the server part. The [q
 
 ## What's next
 
-End-to-end encryption is in beta, feedback is welcome in [#9](https://github.com/inventory69/simple-notes-sync/issues/9). Ideas and votes on what comes after that live in [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
+End-to-end encryption is in beta, feedback is welcome in [#9](https://github.com/notedav/notedav-android/issues/9). Ideas and votes on what comes after that live in [Discussions](https://github.com/notedav/notedav-android/discussions/categories/ideas).
 
 ## Documentation
 
@@ -119,7 +121,7 @@ End-to-end encryption is in beta, feedback is welcome in [#9](https://github.com
 
 ## Contributing
 
-Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Feature ideas go to [Discussions](https://github.com/inventory69/simple-notes-sync/discussions/categories/ideas).
+Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Feature ideas go to [Discussions](https://github.com/notedav/notedav-android/discussions/categories/ideas).
 
 Translations happen on [Weblate](https://hosted.weblate.org/engage/simple-notes-sync/), which hosts this project for free. Thank you!
 

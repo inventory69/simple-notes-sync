@@ -1,6 +1,6 @@
 # WebDAV server
 
-A minimal WebDAV server for Simple Notes Sync, based on [hacdias/webdav](https://github.com/hacdias/webdav). Any other WebDAV server works too, this one is just the shortest way to get started.
+A minimal WebDAV server for notedav (formerly Simple Notes Sync), based on [hacdias/webdav](https://github.com/hacdias/webdav). Any other WebDAV server works too, this one is just the shortest way to get started.
 
 ## Setup
 

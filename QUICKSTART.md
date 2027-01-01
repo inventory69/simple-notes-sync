@@ -9,8 +9,8 @@ You need a WebDAV server. If you already have one (Nextcloud, ownCloud, a NAS), 
 Otherwise, this repository contains a small Docker setup based on [hacdias/webdav](https://github.com/hacdias/webdav). On any machine with Docker:
 
 ```bash
-git clone https://github.com/inventory69/simple-notes-sync.git
-cd simple-notes-sync/server
+git clone https://github.com/notedav/notedav-android.git
+cd notedav-android/server
 cp config.yml.example config.yml
 mkdir notes-data
 sudo chown 1000:1000 notes-data
@@ -50,7 +50,7 @@ Plain `http://` is only allowed for addresses in your home network: `192.168.x.x
 
 ## 2. App
 
-1. Install the app from [F-Droid](https://f-droid.org/packages/dev.dettmer.simplenotes), [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/dev.dettmer.simplenotes), [Google Play](https://play.google.com/store/apps/details?id=dev.dettmer.simplenotes) or [GitHub Releases](https://github.com/inventory69/simple-notes-sync/releases/latest).
+1. Install the app from [F-Droid](https://f-droid.org/packages/dev.dettmer.simplenotes), [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/dev.dettmer.simplenotes), [Google Play](https://play.google.com/store/apps/details?id=dev.dettmer.simplenotes) or [GitHub Releases](https://github.com/notedav/notedav-android/releases/latest).
 2. Open **Settings → Server Settings** and switch off **Offline Mode**. The fields below are locked until you do.
 3. Enter the server URL, username and password. Enter the base URL only, without `notes/`.
 4. Tap **Test Connection**.

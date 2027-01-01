@@ -1,6 +1,6 @@
 # Features
 
-Everything Simple Notes Sync does, as of v2.28.0. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything notedav (formerly Simple Notes Sync) does, as of v2.28.1. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 
@@ -62,7 +62,7 @@ Everything Simple Notes Sync does, as of v2.28.0. What changed in which version 
 - A sync status dialog that shows the last successful sync, conflicts, missing files and failed syncs, each with a next step.
 - Notifications only for errors, warnings and conflicts by default.
 - Optional Markdown copies of every note on the server, for Obsidian or any other editor. Changes made there come back into the app. Not available with end-to-end encryption.
-- [Simple Notes Desktop](https://github.com/inventory69/simple-notes-desktop) for Windows and Linux uses the same server folder.
+- [Simple Notes Desktop](https://github.com/notedav/notedav-desktop) for Windows and Linux uses the same server folder.
 - Optional end-to-end encryption (beta) with a passphrase and a recovery code, also in Simple Notes Desktop. The server only stores encrypted files. See [SYNC.md](SYNC.md#end-to-end-encryption).
 - A configurable sync folder name, VPNs, and a Wi-Fi only option.
 - Self-signed certificates: trust one by its SHA-256 fingerprint in the connection test, or install your own CA on the phone. See [self-signed certificates](../QUICKSTART.md#4-self-signed-certificates).

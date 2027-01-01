@@ -1,0 +1,6 @@
+🐌 v2.28.1 - Neuer Name: notedav
+
+• Simple Notes Sync heißt jetzt notedav
+• Auf dem Handy heißt die App vorerst weiter Simple Notes
+• Notizen, Einstellungen und Server bleiben, wie sie sind
+• Der Quellcode ist umgezogen, die Links unter „Über diese App“ sind angepasst

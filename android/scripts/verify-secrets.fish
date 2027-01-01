@@ -3,7 +3,7 @@
 # Simple Notes Sync - GitHub Secrets Verifier
 # Verifiziert ob die GitHub Secrets korrekt konfiguriert sind
 
-set -l repo "inventory69/simple-notes-sync"
+set -l repo "notedav/notedav-android"
 
 echo "🔍 GitHub Secrets Verifier"
 echo ""

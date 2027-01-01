@@ -1,4 +1,4 @@
-Simple Notes Sync is a calm, private home for your notes and checklists. Your notes live on your device. You need no account, no cloud and no server. If you want them everywhere, sync with a server of your choice. No ads, no tracking. Ever.
+notedav, formerly Simple Notes Sync, is a calm, private home for your notes and checklists. On your phone the app is still called Simple Notes for now. Your notes live on your device. You need no account, no cloud and no server. If you want them everywhere, sync with a server of your choice. No ads, no tracking. Ever.
 
 It stays out of your way: the whole app is under 6 MB, starts instantly, and works fully offline.
 
@@ -45,4 +45,4 @@ PRIVATE BY DESIGN
 • Sync only talks to the server you choose
 • Open source (AGPL-3.0)
 
-Source code: https://github.com/inventory69/simple-notes-sync
+Source code: https://github.com/notedav/notedav-android

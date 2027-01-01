@@ -22,11 +22,11 @@ body:
     attributes:
       label: "📚 Documentation checked"
       options:
-        - label: I have read the [README](https://github.com/inventory69/simple-notes-sync/blob/main/README.md)
+        - label: I have read the [README](https://github.com/notedav/notedav-android/blob/main/README.md)
           required: false
-        - label: I have read the [Quick Start Guide](https://github.com/inventory69/simple-notes-sync/blob/main/QUICKSTART.md)
+        - label: I have read the [Quick Start Guide](https://github.com/notedav/notedav-android/blob/main/QUICKSTART.md)
           required: false
-        - label: I have checked the [Troubleshooting](https://github.com/inventory69/simple-notes-sync/blob/main/docs/TROUBLESHOOTING.md) section
+        - label: I have checked the [Troubleshooting](https://github.com/notedav/notedav-android/blob/main/docs/TROUBLESHOOTING.md) section
           required: false
 
   - type: textarea
