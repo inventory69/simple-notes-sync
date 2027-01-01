@@ -19,7 +19,7 @@ jobs:
     if: >
       github.event_name == 'workflow_dispatch' ||
       (
-        github.event.pull_request.head.ref == 'weblate-translations' &&
+        startsWith(github.event.pull_request.head.ref, 'weblate-') &&
         (
           (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') ||
           (github.event_name == 'pull_request' && github.event.action == 'ready_for_review')
@@ -32,7 +32,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: weblate-translations
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

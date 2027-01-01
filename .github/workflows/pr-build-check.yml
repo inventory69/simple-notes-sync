@@ -9,7 +9,7 @@ jobs:
   build:
     name: Build & Test APK
     runs-on: ubuntu-latest
-    if: github.event.pull_request.head.ref != 'weblate-translations'
+    if: ${{ !startsWith(github.event.pull_request.head.ref, 'weblate-') }}
     permissions:
       contents: read
       pull-requests: write
