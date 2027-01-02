@@ -8,6 +8,32 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.28.2] - 2027-01-02
+
+### 🔒 Sicherheit
+
+**Umleitungen des Servers** ([57624a1](https://github.com/notedav/notedav-android/commit/57624a1))
+- Benutzername, Passwort und Notizen gehen jetzt nur noch an den Server, den du in den Einstellungen eingetragen hast. Leitet er auf einen anderen um, meldet sich die App dort nicht an und lädt nichts dorthin hoch
+- Dateien lassen sich weiter über eine Umleitung herunterladen, ohne deine Anmeldung. Bei allem anderen hält der Sync an und nennt die neue Adresse. Ist es dein Server, trage sie in den Server-Einstellungen ein
+- Nach einer Umleitung von http auf https auf demselben Server läuft der Rest des Syncs direkt über https
+- Bevor eine Wiederherstellung die Notizen auf deinem Gerät ersetzt, prüft die App, ob sich eine Notiz vom Server lesen lässt
+- Aktualisiere alle deine Geräte, auch Computer: Die Desktop-App vor Version 0.18.2 und ältere Versionen dieser App haben diesen Schutz nicht
+- Danke an [Ugur Celik (ucsurf)](https://github.com/ucsurf) für die Meldung!
+
+### 🐛 Bug-Fixes
+
+**Anmeldeseiten vor dem Server** ([a0bb9d3](https://github.com/notedav/notedav-android/commit/a0bb9d3))
+- Antwortet statt deines Servers eine Anmeldeseite, etwa von einem Proxy oder einem öffentlichen WLAN, hält der Sync an und sagt das. Deine Änderungen bleiben auf dem Gerät und werden hochgeladen, sobald der Server wieder antwortet
+- Auch beim Ein- und Ausschalten der Verschlüsselung nennt die App die Anmeldeseite als Grund, und du kannst später weitermachen
+
+**Bilder beim Ein- und Ausschalten der Verschlüsselung** ([a0bb9d3](https://github.com/notedav/notedav-android/commit/a0bb9d3))
+- Kann der Server ein Bild beim Ein- oder Ausschalten der Verschlüsselung nicht liefern, hält die App an und behält das Bild auf dem Server. Versuche es noch einmal, wenn der Server wieder normal arbeitet
+
+**Verschlüsselung nach dem Wechsel auf https** ([133902e](https://github.com/notedav/notedav-android/commit/133902e))
+- Änderst du die Adresse deines Servers von http auf https, behält dein Gerät den Schlüssel und fragt nicht noch einmal nach der Passphrase
+
+---
+
 ## [2.28.1] - 2027-01-01
 
 ### 🔧 Verbesserungen

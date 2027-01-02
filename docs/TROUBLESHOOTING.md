@@ -15,6 +15,16 @@ The **sync status dialog** is a good first stop: tap the icon next to the sync s
 
 Username or password is wrong. For the Docker server, compare the username with `users:` in `config.yml`. The password there is a hash, so if you are not sure, [create a new one](../server/README.md#setup). After changing `config.yml`, restart the server with `docker compose restart`.
 
+## "The server redirects to" or "does not answer like a WebDAV server"
+
+The app only sends your login and your notes to the server you entered, so it stops when something else answers.
+
+1. **The message names an address of your own server?** Enter it under Settings → Server Settings.
+2. **A login page in front of the server?** Single sign-on pages such as Authelia or Cloudflare Access do not work with WebDAV. Exclude the WebDAV path from the login page, and make sure the server itself still asks for the username and password.
+3. **Public Wi-Fi?** Sign in there first, then sync again.
+
+Your notes and edits stay on the device in the meantime.
+
 ## "Server path not found" or 404 when uploading
 
 With the Docker server from this repo, this usually means that it cannot write to `notes-data/`. It runs as user 1000 since v6 and needs to own that folder. Run `sudo chown -R 1000:1000 notes-data` in the `server` folder, then sync again.

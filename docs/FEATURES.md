@@ -1,6 +1,6 @@
 # Features
 
-Everything notedav (formerly Simple Notes Sync) does, as of v2.28.1. What changed in which version is in the [changelog](../CHANGELOG.md).
+Everything notedav (formerly Simple Notes Sync) does, as of v2.28.2. What changed in which version is in the [changelog](../CHANGELOG.md).
 
 ## Writing
 
@@ -84,6 +84,7 @@ Everything notedav (formerly Simple Notes Sync) does, as of v2.28.1. What change
 - No account needed, no analytics, no ads, no Google services. AGPL v3.
 - Server credentials are encrypted with a key from the Android Keystore and excluded from Android cloud backups and device transfers.
 - `http://` only for addresses in your home network, everything else needs HTTPS.
+- Your login and your notes only go to the server you entered. If it redirects to another one, the sync stops and names the new address.
 - App lock with fingerprint, face or device PIN, a configurable grace period, and screenshot protection that also hides the app in the recent apps view.
 - An activity log of what happened to which note and why a sync started. It stays on the device.
 - An optional debug log. When you share it, server address, username, note titles and folder names are replaced with placeholders.

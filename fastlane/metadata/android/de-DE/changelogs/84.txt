@@ -1,0 +1,8 @@
+🦮 v2.28.2 - Umleitungen
+
+• Sicherheit: Zugangsdaten und Notizen gehen nur an den eingetragenen Server, auch wenn er umleitet
+• Sync erkennt Anmeldeseiten vor dem Server und behält deine Änderungen
+• Fix: Bilder bleiben erhalten, wenn der Server beim Ein- oder Ausschalten der Verschlüsselung ausfällt
+• Fix: Der Schlüssel bleibt, wenn die Serveradresse auf https wechselt
+
+Danke an Ugur Celik (ucsurf)!
