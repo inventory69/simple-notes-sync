@@ -102,7 +102,9 @@ internal class E2eeKeyStore(
         }
     }
 
-    fun hasTarget(serverUrl: String, syncFolder: String) = prefs.getString(KEY_TARGET, null) == target(serverUrl, syncFolder)
+    /** Ohne Schema, http oder https ist derselbe Server (wie `SyncTarget`). */
+    fun hasTarget(serverUrl: String, syncFolder: String) =
+        prefs.getString(KEY_TARGET, null)?.substringAfter("://") == target(serverUrl, syncFolder).substringAfter("://")
 
     fun clear() {
         check(!migrating)

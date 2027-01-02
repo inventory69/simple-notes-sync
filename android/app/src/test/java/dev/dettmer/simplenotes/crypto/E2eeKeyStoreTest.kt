@@ -41,6 +41,12 @@ class E2eeKeyStoreTest {
     }
 
     @Test
+    fun `http and https are the same server`() {
+        keyStore(aesKey(1)).save(masterKey, server.replace("https://", "http://"), "notes")
+        assertArrayEquals(masterKey, keyStore(aesKey(1)).load(server, "notes"))
+    }
+
+    @Test
     fun `nothing saved, keystore key gone or replaced gives null`() {
         assertNull(keyStore(aesKey(1)).load(server, "notes"))
         keyStore(aesKey(1)).save(masterKey, server, "notes")
