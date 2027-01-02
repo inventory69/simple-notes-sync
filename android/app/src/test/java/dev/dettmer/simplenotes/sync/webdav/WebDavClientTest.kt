@@ -276,6 +276,43 @@ class WebDavClientTest {
     }
 
     // ═══════════════════════════════════════════════
+    // Anmeldeseite: 200 auf alles
+    // ═══════════════════════════════════════════════
+
+    private val writes: Map<String, () -> Unit> = mapOf(
+        "PUT" to { client.put(url("/notes/a.json"), "x".toByteArray(), "application/json") },
+        "DELETE" to { client.delete(url("/notes/a.json")) },
+        "MKCOL" to { client.createDirectory(url()) }
+    )
+
+    @Test fun `a write answered with 200 counts only if the server confirms it`() {
+        for ((method, write) in writes) {
+            val there = multistatus()
+            val gone = MockResponse().setResponseCode(404)
+            val (done, undone) = if (method == "DELETE") gone to there else there to gone
+            val answers = listOf(done to true, undone to false, MockResponse().setBody("<html>Login</html>") to false)
+            for ((answer, counts) in answers) {
+                server.enqueue(MockResponse().setBody("<html>Login</html>"))
+                server.enqueue(answer)
+                if (counts) write() else assertThrows(method, NotWebDavException::class.java) { write() }
+                assertEquals(method, server.takeRequest().method)
+                val question = server.takeRequest()
+                assertEquals("PROPFIND", question.method)
+                assertEquals("0", question.getHeader("Depth"))
+            }
+        }
+    }
+
+    @Test fun `201 and 204 need no question`() {
+        for ((method, write) in writes) {
+            server.enqueue(MockResponse().setResponseCode(if (method == "DELETE") 204 else 201))
+            write()
+            assertEquals(method, server.takeRequest().method)
+        }
+        assertEquals(writes.size, server.requestCount)
+    }
+
+    // ═══════════════════════════════════════════════
     // Authentifizierung
     // ═══════════════════════════════════════════════
 

@@ -57,6 +57,12 @@ internal fun comparablePath(path: String): List<String> =
  */
 class WebDavException(message: String, val statusCode: Int) : IOException(message)
 
+/**
+ * 🔒 Hier antwortet kein WebDAV-Server, meist eine Anmeldeseite davor: Sie schickt auf alles 200. Keine [WebDavException],
+ * denn über die Dateien auf dem Server sagt das nichts.
+ */
+class NotWebDavException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 private const val HTTP_NOT_FOUND = 404
 private const val HTTP_NOT_IMPLEMENTED = 501
 private val SERVER_ERRORS = 500..599
@@ -87,6 +93,17 @@ internal fun WebDavClient.deleteIfPresent(url: String) {
         delete(url)
     } catch (e: WebDavException) {
         if (!e.isWebDavNotFound()) throw e
+    }
+}
+
+/**
+ * 🔒 Ein unlesbarer Inhalt ist nur dann wirklich beschädigt, wenn er so lang ist, wie der Server die Datei nennt. Sonst kam
+ * statt ihrer eine Fehlerseite mit 200 (AList), und die Datei selbst ist heil. Dieselbe Regel gilt in der Desktop-App.
+ */
+internal fun WebDavClient.requireWholeFile(url: String, received: Int) {
+    val size = list(url, 0).firstOrNull()?.contentLength ?: return
+    if (size >= 0 && size != received.toLong()) {
+        throw IOException("${url.substringAfterLast('/')}: server lists $size bytes but sent $received")
     }
 }
 

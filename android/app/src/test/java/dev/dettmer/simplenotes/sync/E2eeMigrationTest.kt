@@ -263,7 +263,8 @@ class E2eeMigrationTest {
         repeat(2) {
             h.dav.clearRequests()
             assertFalse(service().syncNotes(null).isSuccess)
-            assertEquals(listOf("GET $marker"), h.dav.requests)
+            // Danach nur noch die Frage, ob überhaupt der Server antwortet.
+            assertEquals(listOf("GET $marker", "PROPFIND /notes/"), h.dav.requests)
             h.dav.putFile(marker, "<html/>")
         }
     }

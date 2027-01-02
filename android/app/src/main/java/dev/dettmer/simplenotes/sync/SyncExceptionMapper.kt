@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.Context
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
 import dev.dettmer.simplenotes.sync.webdav.RedirectException
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import java.security.cert.CertPathValidatorException
@@ -76,7 +77,10 @@ class SyncExceptionMapper(private val context: Context) {
      */
     // 🔧 v2.21.0: TLS vor allem anderen, SSLException erbt von IOException (der alte Zweig war tot).
     fun mapToUserMessage(e: Exception, serverUrl: String? = null): String =
-        sslKind(e)?.let { context.getString(sslMessage(it)) } ?: redirectMessage(e, serverUrl) ?: mapNonSsl(e)
+        sslKind(e)?.let { context.getString(sslMessage(it)) } ?: redirectMessage(e, serverUrl) ?: loginPageMessage(e) ?: mapNonSsl(e)
+
+    private fun loginPageMessage(e: Exception): String? =
+        if (related(e, 0).any { it is NotWebDavException }) context.getString(R.string.sync_error_login_page) else null
 
     /** Auch in der Ursachenkette, der Downloader hüllt Fehler in eine eigene `IOException`. */
     private fun redirectMessage(e: Exception, serverUrl: String?): String? =

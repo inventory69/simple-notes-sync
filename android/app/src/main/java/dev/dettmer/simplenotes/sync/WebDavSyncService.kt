@@ -14,6 +14,7 @@ import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
 import dev.dettmer.simplenotes.sync.webdav.RedirectException
 import dev.dettmer.simplenotes.sync.webdav.RedirectedStream
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
@@ -692,12 +693,18 @@ class WebDavSyncService(
     /**
      * 🆕 v2.28.0 (E2EE-Slice 5): Zustand des Ziels für die Einstellungen, ein GET. `null` = nicht erreichbar oder kein
      * Server. Schreibt nichts, auch keinen Sperrvermerk.
+     *
+     * @throws NotWebDavException Dort antwortet eine Anmeldeseite, gleich ob selbst oder per Umleitung.
      */
     internal suspend fun e2eeState(): E2eeState? = withContext(ioDispatcher) {
         try {
             val client = getOrCreateWebDavClient() ?: return@withContext null
             val serverUrl = getServerUrl() ?: return@withContext null
             E2eeGate.state(context, client, urlBuilder, serverUrl)
+        } catch (e: NotWebDavException) {
+            throw e
+        } catch (e: RedirectException) {
+            throw NotWebDavException("Not the server: ${e.message}", e)
         } catch (e: IOException) {
             Logger.w(TAG, "E2EE state check failed: ${e.message}")
             null
@@ -710,7 +717,14 @@ class WebDavSyncService(
         withContext(ioDispatcher) {
             try {
                 val client = checkNotNull(getOrCreateWebDavClient()) { "No credentials" }
-                E2eeSwitch(context, prefs, storage, client).action()
+                try {
+                    E2eeSwitch(context, prefs, storage, client).action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val folder = urlBuilder.plainNotesUrl(getServerUrl().orEmpty())
+                    throw if (E2eeGate.isLoginPage(client, folder, e)) NotWebDavException("Not the server: ${e.message}", e) else e
+                }
             } finally {
                 connectionManager.clearSession()
             }

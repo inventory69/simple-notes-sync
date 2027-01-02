@@ -102,7 +102,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
      */
     fun listDeep(url: String): List<WebDavResource> = propfind(url, "infinity")
 
-    private fun propfind(url: String, depth: String): List<WebDavResource> {
+    private fun propfind(url: String, depth: String, strict: Boolean = this.strict): List<WebDavResource> {
         Logger.d(TAG, "list($url, depth=$depth)")
         val request = Request.Builder()
             .url(url)
@@ -140,6 +140,28 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
         list(url)
     } catch (e: WebDavException) {
         if (e.statusCode == HTTP_NOT_FOUND) null else throw e
+    }
+
+    /**
+     * 🔒 Gibt es [url]? Anders als bei [exists] kann das nur ein WebDAV-Server beantworten, eine Anmeldeseite davor nicht.
+     *
+     * @throws NotWebDavException wenn etwas anderes antwortet.
+     */
+    fun isListed(url: String): Boolean = try {
+        propfind(url, "0", strict = false)
+        true
+    } catch (e: WebDavException) {
+        if (!e.isWebDavNotFound()) throw e
+        false
+    }
+
+    /**
+     * 🔒 Genau 200 beweist kein Schreiben, so antwortet auch eine Anmeldeseite auf alles. WebDAV-Server nehmen dafür 201 und
+     * 204, bei 200 entscheidet die Nachfrage.
+     */
+    // ponytail: Ein Server, der ehrlich 200 schickt, kostet eine Anfrage mehr je Schreibvorgang.
+    private fun confirm(code: Int, url: String, exists: Boolean) {
+        if (code == HTTP_OK && isListed(url) != exists) throw NotWebDavException("Write answered with 200, but nothing changed: $url")
     }
 
     /**
@@ -238,6 +260,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
             if (response.code != HTTP_OK && response.code != HTTP_CREATED && response.code != HTTP_NO_CONTENT) {
                 throw WebDavException("PUT failed: ${response.code} ${response.message}", response.code)
             }
+            confirm(response.code, url, exists = true)
             Logger.d(TAG, "put($url) → ${response.code}")
             response.header("ETag") ?: response.header("OC-ETag")
         }
@@ -252,6 +275,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
             if (response.code != HTTP_OK && response.code != HTTP_NO_CONTENT) {
                 throw WebDavException("DELETE failed: ${response.code} ${response.message}", response.code)
             }
+            confirm(response.code, url, exists = false)
             Logger.d(TAG, "delete($url) → ${response.code}")
         }
     }
@@ -270,6 +294,7 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
             if (!response.isSuccessful && response.code != HTTP_METHOD_NOT_ALLOWED) {
                 handleMkcolFailure(url, response.code, response.message)
             }
+            confirm(response.code, url, exists = true)
             return response.isSuccessful
         }
     }
