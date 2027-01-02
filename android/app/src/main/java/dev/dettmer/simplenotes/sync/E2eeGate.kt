@@ -5,8 +5,12 @@ import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
+import dev.dettmer.simplenotes.sync.webdav.RedirectException
+import dev.dettmer.simplenotes.sync.webdav.RedirectedStream
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -35,6 +39,7 @@ internal object E2eeGate {
     private const val MARKER = "\"simple-notes-e2ee\""
     private const val MAX_BODY_BYTES = 64 * 1024
     private const val HTTP_OK = 200
+    private val REDIRECTS = 300..399
     private val TRANSIENT_4XX = setOf(401, 407, 408, 425, 429)
 
     /** Vertragstabelle. [bodyPrefix] sind höchstens die ersten 64 KiB, siehe [readPrefix]. */
@@ -59,6 +64,32 @@ internal object E2eeGate {
     }
 
     /**
+     * 🔒 Steckt hinter [error] eine Anmeldeseite vor dem Server? Mitten im Ein- oder Ausschalten liest sie sich sonst wie eine
+     * kaputte Notiz, ein fremder Marker oder eine falsche Passphrase. Nach einem Netzfehler geht keine Anfrage hinaus.
+     */
+    fun isLoginPage(webdav: WebDavClient, folderUrl: String, error: Exception): Boolean {
+        val answered = error !is IOException ||
+            error is WebDavException ||
+            error is NotWebDavException ||
+            error is RedirectException ||
+            error is E2eeException
+        return answered &&
+            try {
+                webdav.isListed(folderUrl)
+                false
+            } catch (_: NotWebDavException) {
+                true
+            } catch (_: RedirectException) {
+                true
+            } catch (e: WebDavException) {
+                // Die Migration folgt keiner Umleitung.
+                e.statusCode in REDIRECTS
+            } catch (_: IOException) {
+                false
+            }
+    }
+
+    /**
      * Ein GET auf den Marker: sein Text, wenn es einer ist, sonst `null`. Bei [Probe.ERROR] fliegt die ursprüngliche
      * Exception weiter, damit der [SyncExceptionMapper] 401 weiter als Auth-Fehler meldet und der Lauf ohne
      * Schreibzugriff endet. Direktpfade außerhalb des Syncs werten das fail-closed aus.
@@ -67,10 +98,19 @@ internal object E2eeGate {
         var body: String? = null
         val probe = try {
             // get() wirft bei jedem Nicht-2xx, welcher 2xx es war, ändert nichts.
-            webdav.get(markerUrl).use { classify(HTTP_OK, readPrefix(it).also { text -> body = text }) }
+            webdav.get(markerUrl).use { input ->
+                classify(HTTP_OK, readPrefix(input).also { body = it }).also {
+                    // 🔒 Die 200 einer Anmeldeseite sagt nicht, dass der Marker fehlt. Sonst schriebe ein Gerät ohne
+                    // Schlüssel Klartext daneben, und eines mit Schlüssel böte an, die Verschlüsselung auszuschalten.
+                    if (it != Probe.ACTIVE && input is RedirectedStream) throw input.redirect
+                }
+            }
         } catch (e: WebDavException) {
             classify(e.statusCode, null).also { if (it == Probe.ERROR) throw e }
         }
+        // 🔒 Dasselbe ohne Umleitung: Ein WebDAV-Server mit einer Seite für fehlende Dateien beantwortet die Nachfrage, eine
+        // Anmeldeseite nicht. Kostet nur dort eine Anfrage, sonst kommt für den fehlenden Marker eine 404.
+        if (probe == Probe.INACTIVE && body != null) webdav.isListed(markerUrl)
         Logger.d(TAG, "e2ee marker probe: $probe")
         return body.takeIf { probe == Probe.ACTIVE }
     }

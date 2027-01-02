@@ -1,0 +1,8 @@
+🦮 v2.28.2 - Server redirects
+
+• Security: login and notes only go to the server you entered, even if it redirects elsewhere
+• Sync recognizes login pages in front of the server and keeps your changes
+• Fix: images are kept if the server fails while you turn encryption on or off
+• Fix: the key stays when your server address changes to https
+
+Thanks to Ugur Celik (ucsurf)!

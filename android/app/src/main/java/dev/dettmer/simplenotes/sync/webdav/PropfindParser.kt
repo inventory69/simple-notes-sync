@@ -13,6 +13,7 @@ import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
+import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
 
 private const val TAG = "PropfindParser"
@@ -33,6 +34,8 @@ object PropfindParser {
     /**
      * @param input XML-Stream der Server-Antwort. Wird **nicht** geschlossen —
      *              das übernimmt der Aufrufer via `response.use { }`.
+     * @throws NotWebDavException ohne `multistatus`. Auch eine HTML-Seite kann gültiges XML sein und sähe aus wie ein leerer
+     *   Ordner, dessen Notizen alle gelöscht sind.
      */
     fun parse(input: InputStream, strict: Boolean = false): List<WebDavResource> {
         val handler = MultistatusHandler(strict)
@@ -47,7 +50,12 @@ object PropfindParser {
         }.newSAXParser().xmlReader
         reader.contentHandler = handler
         reader.entityResolver = EntityResolver { _, _ -> InputSource(java.io.StringReader("")) }
-        reader.parse(InputSource(AttributeStrippingStream(input)))
+        try {
+            reader.parse(InputSource(AttributeStrippingStream(input)))
+        } catch (e: SAXException) {
+            throw if (handler.isMultistatus) e else NotWebDavException("PROPFIND answered without multistatus", e)
+        }
+        if (!handler.isMultistatus) throw NotWebDavException("PROPFIND answered without multistatus")
         return handler.resources
     }
 }
@@ -164,6 +172,8 @@ private val DATE_PATTERNS = listOf(
 
 private class MultistatusHandler(private val strict: Boolean) : DefaultHandler() {
     private var hasProperties = false
+    var isMultistatus = false
+        private set
     val resources = mutableListOf<WebDavResource>()
 
     private val formats = DATE_PATTERNS.map {
@@ -190,6 +200,7 @@ private class MultistatusHandler(private val strict: Boolean) : DefaultHandler()
     override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
         text.setLength(0)
         when (local(qName)) {
+            "multistatus" -> isMultistatus = true
             "response" -> resetResponse()
             "propstat" -> resetBlock()
             "resourcetype" -> inResourcetype = true

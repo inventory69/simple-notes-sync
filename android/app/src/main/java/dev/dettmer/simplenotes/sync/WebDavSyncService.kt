@@ -14,6 +14,9 @@ import dev.dettmer.simplenotes.models.holdsLocalEdit
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
+import dev.dettmer.simplenotes.sync.webdav.RedirectException
+import dev.dettmer.simplenotes.sync.webdav.RedirectedStream
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
@@ -617,11 +620,16 @@ class WebDavSyncService(
      */
     suspend fun isServerLocked(): Boolean = withSyncPaused { serverLocked() }
 
-    private suspend fun serverLocked(): Boolean = withContext(ioDispatcher) {
+    /** @param failClosed `false`: Prüffehler werfen, für Aufrufer, die den Grund melden. Geschrieben wird so auch nichts. */
+    private suspend fun serverLocked(failClosed: Boolean = true): Boolean = withContext(ioDispatcher) {
         if (E2eeGate.migrating(context)) return@withContext true
         val webdav = getOrCreateWebDavClient() ?: return@withContext false
         val serverUrl = getServerUrl() ?: return@withContext false
-        E2eeGate.isLocked(context, webdav, urlBuilder, serverUrl)
+        if (failClosed) {
+            E2eeGate.isLocked(context, webdav, urlBuilder, serverUrl)
+        } else {
+            !E2eeGate.state(context, webdav, urlBuilder, serverUrl).canSync
+        }
     }
 
     internal var migrationStatus: MigrationStatus? = null
@@ -685,12 +693,18 @@ class WebDavSyncService(
     /**
      * 🆕 v2.28.0 (E2EE-Slice 5): Zustand des Ziels für die Einstellungen, ein GET. `null` = nicht erreichbar oder kein
      * Server. Schreibt nichts, auch keinen Sperrvermerk.
+     *
+     * @throws NotWebDavException Dort antwortet eine Anmeldeseite, gleich ob selbst oder per Umleitung.
      */
     internal suspend fun e2eeState(): E2eeState? = withContext(ioDispatcher) {
         try {
             val client = getOrCreateWebDavClient() ?: return@withContext null
             val serverUrl = getServerUrl() ?: return@withContext null
             E2eeGate.state(context, client, urlBuilder, serverUrl)
+        } catch (e: NotWebDavException) {
+            throw e
+        } catch (e: RedirectException) {
+            throw NotWebDavException("Not the server: ${e.message}", e)
         } catch (e: IOException) {
             Logger.w(TAG, "E2EE state check failed: ${e.message}")
             null
@@ -703,7 +717,14 @@ class WebDavSyncService(
         withContext(ioDispatcher) {
             try {
                 val client = checkNotNull(getOrCreateWebDavClient()) { "No credentials" }
-                E2eeSwitch(context, prefs, storage, client).action()
+                try {
+                    E2eeSwitch(context, prefs, storage, client).action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val folder = urlBuilder.plainNotesUrl(getServerUrl().orEmpty())
+                    throw if (E2eeGate.isLoginPage(client, folder, e)) NotWebDavException("Not the server: ${e.message}", e) else e
+                }
             } finally {
                 connectionManager.clearSession()
             }
@@ -723,6 +744,10 @@ class WebDavSyncService(
     suspend fun testConnection(): SyncResult = withSyncPaused {
         if (E2eeGate.migrating(context)) migrationBlocked() else testConnectionPaused()
     }
+
+    /** Der HEAD davor folgt auch auf eine Weboberfläche, das PROPFIND nicht. Dann nennt die Meldung deren Adresse. */
+    private fun notWebDavMessage(e: Exception): String =
+        if (e is RedirectException) mapSyncExceptionToMessage(e) else context.getString(R.string.sync_error_not_webdav)
 
     private suspend fun testConnectionPaused(): SyncResult = withContext(ioDispatcher) {
         return@withContext try {
@@ -754,7 +779,7 @@ class WebDavSyncService(
                 Logger.w(TAG, "⚠️ PROPFIND failed on base URL: ${e.message}")
                 return@withContext SyncResult(
                     isSuccess = false,
-                    errorMessage = context.getString(R.string.sync_error_not_webdav)
+                    errorMessage = notWebDavMessage(e)
                 )
             }
 
@@ -814,11 +839,29 @@ class WebDavSyncService(
                 infoMessage = infoMessage
             )
         } catch (e: Exception) {
+            val cause = redirectBefore(e)
             SyncResult(
                 isSuccess = false,
-                errorMessage = mapSyncExceptionToMessage(e),
-                untrustedCertificate = untrustedCertificateOf(e)
+                errorMessage = mapSyncExceptionToMessage(cause),
+                untrustedCertificate = untrustedCertificateOf(cause)
             )
+        }
+    }
+
+    /**
+     * Das HEAD folgt auch auf andere Server. Scheitert erst deren Zertifikat, ging eine Umleitung voraus, der das PROPFIND
+     * nicht folgt. Dann gilt sie als Fehler, sonst böte der Dialog das falsche Zertifikat zum Vertrauen an.
+     */
+    private fun redirectBefore(e: Exception): Exception {
+        if (SyncExceptionMapper.sslKind(e) == null) return e
+        return try {
+            getServerUrl()?.let { getOrCreateWebDavClient()?.list(it) }
+            e
+        } catch (redirect: RedirectException) {
+            redirect
+        } catch (again: IOException) {
+            Logger.d(TAG, "No redirect before the TLS error: ${again.message}")
+            e
         }
     }
 
@@ -1194,7 +1237,8 @@ class WebDavSyncService(
                     if (downloadResult.downloadFailed) {
                         Logger.e(TAG, "⚠️ Download hatte Fehler — Sync wird als fehlgeschlagen gemeldet")
                         throw IOException(
-                            "Download failed: ${downloadResult.downloadError ?: "Unknown error"}"
+                            "Download failed: ${downloadResult.downloadError?.message ?: "Unknown error"}",
+                            downloadResult.downloadError
                         )
                     }
                     relocatedNotes.tidy(webdav, serverUrl, downloadResult.leftovers)
@@ -1680,7 +1724,7 @@ class WebDavSyncService(
     ): Int {
         // 🆕 v2.20.0 (E2EE-Slice 1): vor dem ersten Request. Deckt auch manualMarkdownSync ab,
         // das zuerst hierher exportiert.
-        if (serverLocked()) throw SyncException(context.getString(R.string.sync_e2ee_locked_short))
+        if (serverLocked(failClosed = false)) throw SyncException(context.getString(R.string.sync_e2ee_locked_short))
         // 🆕 v2.27.0 (E2EE-Slice 3): Im E2EE-Layout gibt es keinen MD-Spiegel.
         if (urlBuilder.e2eeLayout) return 0
         return markdownSyncManager.exportAll(serverUrl, username, password, onProgress)
@@ -1717,7 +1761,7 @@ class WebDavSyncService(
      * 🆕 v1.10.0: Zentrale Exception-zu-Fehlermeldung-Konvertierung.
      * Delegiert an SyncExceptionMapper (extrahiert in v2.0.0, Commit 16).
      */
-    internal fun mapSyncExceptionToMessage(e: Exception): String = exceptionMapper.mapToUserMessage(e)
+    internal fun mapSyncExceptionToMessage(e: Exception): String = exceptionMapper.mapToUserMessage(e, getServerUrl())
 
     /**
      * Restore all notes from server with different modes (v1.3.0)
@@ -1742,17 +1786,49 @@ class WebDavSyncService(
         }
     }
 
-    /** Mindestens eine Notiz im Sync-Ordner oder, wie bis v1.2.0, direkt auf dem Server. Wirft, wenn der Sync-Ordner nicht lesbar ist. */
+    /**
+     * Liegen Notizen im Sync-Ordner oder, wie bis v1.2.0, direkt auf dem Server? Wirft, wenn der Sync-Ordner nicht lesbar ist
+     * oder keine der Notizen ankommt.
+     */
     private fun holdsNotes(webdav: WebDavClient, serverUrl: String): Boolean {
         val files = webdav.findNoteFiles(urlBuilder, connectionManager, serverUrl, ids = null)
-        if (files.newest().isNotEmpty()) return true
+        val notes = files.newest().values.sortedByDescending { it.modified }
+        if (notes.isNotEmpty()) {
+            requireReadable(webdav, notes.map { it.noteId to urlBuilder.getNotesFolderUrl(serverUrl, it.folder) + "${it.noteId}.json" })
+            return true
+        }
         files.failure?.let { throw it }
-        return try {
-            webdav.list(serverUrl.trimEnd('/')).any { it.isNoteFile }
+        val root = serverUrl.trimEnd('/')
+        val oldNotes = try {
+            webdav.list(root).filter { it.isNoteFile }
         } catch (e: IOException) {
             Logger.w(TAG, "Server root not listed, no old notes to restore: ${e.message}")
-            false
+            return false
         }
+        if (oldNotes.isEmpty()) return false
+        requireReadable(webdav, oldNotes.map { it.name.removeSuffix(".json") to "$root/${it.name}" })
+        return true
+    }
+
+    /**
+     * 🔒 Wirft, wenn von [notes] (ID und Adresse) keine einzige wirklich ankommt. Das Listing und eine 200 beweisen das nicht:
+     * Dateien gibt mancher Server anderswo heraus, und dort kann eine Anmeldeseite oder eine Fehlermeldung stehen. Meist reicht
+     * ein GET, einzelne kaputte Dateien halten den Restore nicht auf.
+     */
+    private fun requireReadable(webdav: WebDavClient, notes: List<Pair<String, String>>) {
+        var failure: Exception = SyncException(context.getString(R.string.restore_server_no_notes))
+        for ((id, url) in notes) {
+            try {
+                webdav.get(url).use { input ->
+                    if (Note.fromJson(input.bufferedReader().readText())?.id == id) return
+                    if (input is RedirectedStream) throw input.redirect
+                }
+            } catch (e: WebDavException) {
+                Logger.w(TAG, "Note not readable before restore: ${e.message}")
+                failure = e
+            }
+        }
+        throw failure
     }
 
     // Abbau: TECH_DEBT_ROADMAP.md Slice 4
@@ -1795,7 +1871,8 @@ class WebDavSyncService(
             }
 
             // 🐛 v2.28.0: vor dem Löschen. Bisher war der ganze Bestand weg, wenn auf dem Server nichts lag.
-            if (mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE && !emptyIsSuccess && !holdsNotes(webdav, serverUrl)) {
+            // Auch beim Wechsel des Ziels: Ein unlesbarer Ordner wirft hier, nur ein leerer ist dort kein Fehler.
+            if (mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE && !holdsNotes(webdav, serverUrl) && !emptyIsSuccess) {
                 Logger.w(TAG, "⚠️ No notes found on server, keeping the local ones")
                 return@withContext RestoreResult(
                     isSuccess = false,
@@ -1848,15 +1925,16 @@ class WebDavSyncService(
 
             Logger.d(TAG, "📊 Download result: downloaded=${result.downloadedCount}, conflicts=${result.conflictCount}")
 
+            val failure = result.downloadError?.let(::mapSyncExceptionToMessage)
             if (result.downloadedCount == 0 && mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE) {
-                if (emptyIsSuccess) {
+                if (emptyIsSuccess && failure == null) {
                     Logger.d(TAG, "📭 No notes found on server — treated as success (emptyIsSuccess)")
                     return@withContext RestoreResult(isSuccess = true, errorMessage = null, restoredCount = 0)
                 }
                 Logger.w(TAG, "⚠️ No notes found on server!")
                 return@withContext RestoreResult(
                     isSuccess = false,
-                    errorMessage = context.getString(R.string.restore_server_no_notes),
+                    errorMessage = failure ?: context.getString(R.string.restore_server_no_notes),
                     restoredCount = 0
                 )
             }
@@ -1888,14 +1966,14 @@ class WebDavSyncService(
             // downloadRemoteNotes() legt nur nackte Ordnernamen an — Farben/leere Ordner kommen nur hierüber.
             syncFolderMetadataSafe(webdav, serverUrl)
 
-            saveLastSyncTimestamp()
+            if (failure == null) saveLastSyncTimestamp()
 
-            Logger.d(TAG, "✅ Restore completed: ${result.downloadedCount} notes")
+            Logger.d(TAG, "✅ Restore completed: ${result.downloadedCount} notes, error=$failure")
             Logger.d(TAG, "═══════════════════════════════════════")
 
             RestoreResult(
-                isSuccess = true,
-                errorMessage = null,
+                isSuccess = failure == null,
+                errorMessage = failure,
                 restoredCount = result.downloadedCount
             )
         } catch (e: Exception) {
@@ -1907,7 +1985,7 @@ class WebDavSyncService(
             Logger.e(TAG, "═══════════════════════════════════════")
             RestoreResult(
                 isSuccess = false,
-                errorMessage = e.message ?: context.getString(R.string.sync_error_unknown),
+                errorMessage = mapSyncExceptionToMessage(e),
                 restoredCount = 0
             )
         }

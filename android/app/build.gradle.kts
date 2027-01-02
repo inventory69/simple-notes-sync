@@ -19,8 +19,8 @@ android {
         applicationId = "dev.dettmer.simplenotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 83  // 🆕 v2.28.1 - new project name notedav, new repository links
-        versionName = "2.28.1"  // 🆕 v2.28.1 - new project name notedav, new repository links
+        versionCode = 84  // 🆕 v2.28.2 - logins and notes only go to the configured server, login pages are recognised
+        versionName = "2.28.2"  // 🆕 v2.28.2 - logins and notes only go to the configured server, login pages are recognised
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte

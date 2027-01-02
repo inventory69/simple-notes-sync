@@ -22,11 +22,10 @@ import dev.dettmer.simplenotes.sync.parallel.DownloadTask
 import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
 import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
-import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
-import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
 import dev.dettmer.simplenotes.sync.webdav.putVerified
+import dev.dettmer.simplenotes.sync.webdav.requireWholeFile
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.FolderNameValidator
@@ -364,7 +363,7 @@ internal class E2eeSwitch(
         var allArrived = true
         for (name in AssetReferences.extractAllReferenced(notes.toList()) - complete) {
             currentCoroutineContext().ensureActive()
-            val bytes = assetBytes(name, state) ?: continue
+            val bytes = assetBytes(name, state, listed = name in sealed) ?: continue
             if (!dav.putVerified(assets + name, bytes, "application/octet-stream")) {
                 allArrived = false
                 // Bei richtiger Größe gälte das falsche Bild in der nächsten Runde als vollständig.
@@ -377,18 +376,24 @@ internal class E2eeSwitch(
     private fun sizes(url: String): Map<String, Long> =
         dav.listOrNull(url).orEmpty().filterNot { it.isDirectory }.associate { it.name to it.contentLength }
 
-    /** `null`: hier nicht da und auf dem Server weg oder beschädigt. Verschlüsselt käme das Bild auch nicht wieder. */
-    private fun assetBytes(name: String, state: E2eeState): ByteArray? {
+    /**
+     * `null`: hier nicht da und auf dem Server weg oder beschädigt. Verschlüsselt käme das Bild auch nicht wieder. Danach wird
+     * das Original gelöscht, im Zweifel wirft es deshalb.
+     */
+    private fun assetBytes(name: String, state: E2eeState, listed: Boolean): ByteArray? {
         val local = AssetStore(context).getAssetFile(name)
         if (local.isFile) return local.readBytes()
-        return try {
-            state.open(E2eeCrypto.assetContext(name), dav.get(urls.getAssetUrl(server, name)).use { it.readBytes() })
-        } catch (e: E2eeException) {
-            Logger.w(TAG, "Image $name is damaged, continuing without it: ${e.message}")
-            null
-        } catch (e: WebDavException) {
-            if (!e.isWebDavNotFound()) throw e
+        if (!listed) {
             Logger.w(TAG, "Image $name is gone, continuing without it")
+            return null
+        }
+        val url = urls.getAssetUrl(server, name)
+        val bytes = dav.get(url).use { it.readBytes() }
+        return try {
+            state.open(E2eeCrypto.assetContext(name), bytes)
+        } catch (e: E2eeException) {
+            dav.requireWholeFile(url, bytes.size)
+            Logger.w(TAG, "Image $name is damaged, continuing without it: ${e.message}")
             null
         }
     }

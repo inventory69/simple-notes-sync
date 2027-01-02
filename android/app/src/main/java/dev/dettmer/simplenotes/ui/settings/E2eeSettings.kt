@@ -15,6 +15,7 @@ import dev.dettmer.simplenotes.sync.MigrationStop
 import dev.dettmer.simplenotes.sync.NotesKeepChangingException
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
@@ -59,6 +60,8 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
 
         data object Unreachable : Status
 
+        data object LoginPage : Status
+
         data object Off : Status
 
         data object On : Status
@@ -101,7 +104,13 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
         if (ctx.prefs.getBoolean(Constants.KEY_OFFLINE_MODE, false)) return Status.NoServer
         val service = WebDavSyncService(ctx.app)
         if (service.getServerUrl() == null) return Status.NoServer
-        return when (service.e2eeState()) {
+        val state = try {
+            service.e2eeState()
+        } catch (e: NotWebDavException) {
+            Logger.w(TAG, "E2EE state check failed: ${e.message}")
+            return Status.LoginPage
+        }
+        return when (state) {
             null -> Status.Unreachable
             E2eeState.Plain -> Status.Off
             is E2eeState.Unlocked -> Status.On
@@ -219,14 +228,20 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
         ctx.scope.launch {
             try {
                 block()
+            } catch (e: NotWebDavException) {
+                failed(e, R.string.sync_error_login_page)
             } catch (e: Exception) {
-                Logger.e(TAG, "E2EE action failed: ${e.javaClass.simpleName}: ${e.message}")
-                ctx.toast(ctx.string(R.string.e2ee_action_failed))
-                _status.value = load()
+                failed(e, R.string.e2ee_action_failed)
             } finally {
                 _busy.value = false
             }
         }
+    }
+
+    private suspend fun failed(e: Exception, message: Int) {
+        Logger.e(TAG, "E2EE action failed: ${e.javaClass.simpleName}: ${e.message}")
+        ctx.toast(ctx.string(message))
+        _status.value = load()
     }
 
     companion object {
@@ -241,6 +256,7 @@ internal class E2eeSettings(private val ctx: SettingsContext) {
         /** Was der Nutzer zu einem Halt der Migration wissen muss. `e2ee_stop_image` braucht dazu [titles]. */
         fun stopMessage(stop: MigrationStop?): Int = when (stop) {
             MigrationStop.NETWORK -> R.string.e2ee_stop_network
+            MigrationStop.LOGIN_PAGE -> R.string.sync_error_login_page
             MigrationStop.CONFLICT -> R.string.e2ee_stop_conflict
             MigrationStop.TARGET -> R.string.e2ee_stop_target
             MigrationStop.MARKER -> R.string.e2ee_stop_marker

@@ -120,6 +120,7 @@ private fun statusText(status: Status): Int = when (status) {
     Status.Checking -> R.string.e2ee_status_checking
     Status.NoServer -> R.string.e2ee_status_no_server
     Status.Unreachable -> R.string.e2ee_status_unreachable
+    Status.LoginPage -> R.string.sync_error_login_page
     Status.Off -> R.string.e2ee_status_off
     Status.On -> R.string.e2ee_status_on
     Status.NeedsSecret -> R.string.e2ee_status_needs_secret
@@ -179,7 +180,9 @@ private fun actions(status: Status, e2ee: E2eeSettings, open: (E2eeDialog) -> Un
             null
         }
     )
-    Status.Unreachable, Status.NewerVersion -> listOf(action(Icons.Filled.Refresh, R.string.sync_status_retry) { e2ee.refresh() })
+    Status.Unreachable, Status.LoginPage, Status.NewerVersion -> listOf(
+        action(Icons.Filled.Refresh, R.string.sync_status_retry) { e2ee.refresh() }
+    )
     Status.Checking, Status.NoServer -> emptyList()
 }
 

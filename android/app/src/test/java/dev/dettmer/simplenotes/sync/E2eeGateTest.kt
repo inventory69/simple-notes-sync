@@ -3,6 +3,7 @@ package dev.dettmer.simplenotes.sync
 import android.content.Context
 import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.sync.E2eeGate.Probe
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.utils.Constants
@@ -75,7 +76,11 @@ class E2eeGateTest {
         every { webdav.get(any()) } answers { """{"format":"simple-notes-e2ee"}""".byteInputStream() }
         assertEquals("""{"format":"simple-notes-e2ee"}""", E2eeGate.fetchMarker(webdav, "u"))
         every { webdav.get(any()) } answers { """{"format":"simple-notes"}""".byteInputStream() }
+        every { webdav.isListed("u") } returns true
         assertNull(E2eeGate.fetchMarker(webdav, "u"))
+        // Nur ein WebDAV-Server kann sagen, dass der Marker fehlt.
+        every { webdav.isListed("u") } throws NotWebDavException("login")
+        assertThrows(NotWebDavException::class.java) { E2eeGate.fetchMarker(webdav, "u") }
     }
 
     @Test fun `isBlocked only for the marker url of the current config`() {

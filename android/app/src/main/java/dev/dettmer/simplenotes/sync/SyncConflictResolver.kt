@@ -203,10 +203,14 @@ class SyncConflictResolver(
         return foreign ?: files.at(local.id, local.folderName) ?: copies.maxByOrNull { it.modified }
     }
 
-    /** `null` bei 404. Nicht entschlüsselbar: [dev.dettmer.simplenotes.crypto.E2eeException], wie ein Lesefehler. */
+    /**
+     * `null` bei 404 oder wenn dort nicht diese Notiz steht. Nicht entschlüsselbar: [dev.dettmer.simplenotes.crypto.E2eeException],
+     * wie ein Lesefehler.
+     */
     private fun readNote(webdav: WebDavClient, serverUrl: String, folder: String?, noteId: String, e2ee: E2eeState): Note? = try {
         val bytes = webdav.get(urlBuilder.getNotesFolderUrl(serverUrl, folder) + "$noteId.json").use { it.readBytes() }
-        Note.fromJson(e2ee.open(E2eeCrypto.noteContext(noteId), bytes).decodeToString())
+        // Ohne ID im Inhalt vergäbe fromJson eine neue, etwa bei einer Fehlermeldung von einer anderen Seite.
+        Note.fromJson(e2ee.open(E2eeCrypto.noteContext(noteId), bytes).decodeToString())?.takeIf { it.id == noteId }
     } catch (e: java.io.IOException) {
         if (!e.isWebDavNotFound()) throw e
         null

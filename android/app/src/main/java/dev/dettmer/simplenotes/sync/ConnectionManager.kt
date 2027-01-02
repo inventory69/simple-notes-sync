@@ -12,7 +12,9 @@ import com.burgstaller.okhttp.digest.CachingAuthenticator
 import com.burgstaller.okhttp.digest.Credentials
 import com.burgstaller.okhttp.digest.DigestAuthenticator
 import dev.dettmer.simplenotes.BuildConfig
+import dev.dettmer.simplenotes.sync.webdav.HttpsUpgrade
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.redirectGuard
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
 import dev.dettmer.simplenotes.utils.Logger
@@ -133,8 +135,10 @@ class ConnectionManager(
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .authenticator(CachingAuthenticatorDecorator(authenticator, authCache))
+                .addInterceptor(HttpsUpgrade())
                 .addInterceptor(AuthenticationCacheInterceptor(authCache))
                 .addNetworkInterceptor(closeAfterHead)
+                .addNetworkInterceptor(redirectGuard)
             return TrustedCertificate.apply(builder, pinSha256).build()
         }
 

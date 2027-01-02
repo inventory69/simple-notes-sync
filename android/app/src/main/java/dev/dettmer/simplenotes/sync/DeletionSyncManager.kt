@@ -4,17 +4,17 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.google.gson.JsonElement
 import dev.dettmer.simplenotes.crypto.E2eeCrypto
-import dev.dettmer.simplenotes.crypto.E2eeException
 import dev.dettmer.simplenotes.crypto.E2eeState
 import dev.dettmer.simplenotes.models.DeletionRecord
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
+import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.requireWholeFile
 import dev.dettmer.simplenotes.sync.webdav.toIfMatchValue
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
-import java.io.IOException
-import java.nio.charset.CharacterCodingException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -165,21 +165,20 @@ internal class DeletionSyncManager(
         }
 
         /** `null`: fehlt oder ist unlesbar, etwa von einem abgebrochenen Versuch halb geschrieben. Netzfehler werfen. */
-        fun readOrNull(webdav: WebDavClient, url: String, state: E2eeState): DeletionTracker? = try {
-            webdav.readMetadata(url, state, E2eeCrypto.DELETIONS)?.let(::parseLedger)
-        } catch (e: E2eeException) {
-            unreadable(e)
-        } catch (e: CharacterCodingException) {
-            unreadable(e)
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            unreadable(e)
-        }
-
-        private fun unreadable(e: Exception): DeletionTracker? {
-            Logger.w(TAG, "Ignoring an unreadable deletions.json (${e.javaClass.simpleName})")
-            return null
+        fun readOrNull(webdav: WebDavClient, url: String, state: E2eeState): DeletionTracker? {
+            val bytes = try {
+                webdav.get(url).use { it.readBytes() }
+            } catch (e: WebDavException) {
+                if (!e.isWebDavNotFound()) throw e
+                return null
+            }
+            return try {
+                parseLedger(parseMetadata(bytes, state, E2eeCrypto.DELETIONS))
+            } catch (e: Exception) {
+                webdav.requireWholeFile(url, bytes.size)
+                Logger.w(TAG, "Ignoring an unreadable deletions.json (${e.javaClass.simpleName})")
+                null
+            }
         }
 
         fun merge(tracker: DeletionTracker, records: Collection<DeletionRecord>): DeletionTracker {

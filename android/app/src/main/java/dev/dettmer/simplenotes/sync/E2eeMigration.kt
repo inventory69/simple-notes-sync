@@ -20,12 +20,14 @@ import dev.dettmer.simplenotes.sync.WebDavSyncService.Companion.removeServerCach
 import dev.dettmer.simplenotes.sync.parallel.DownloadTask
 import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
 import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
+import dev.dettmer.simplenotes.sync.webdav.NotWebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.comparablePath
 import dev.dettmer.simplenotes.sync.webdav.deleteIfPresent
 import dev.dettmer.simplenotes.sync.webdav.isWebDavNotFound
+import dev.dettmer.simplenotes.sync.webdav.requireWholeFile
 import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
@@ -72,6 +74,9 @@ internal enum class MigrationStop {
     SOURCE,
     IMAGE,
     NETWORK,
+
+    /** Statt des Servers antwortet eine andere Seite, siehe [E2eeGate.isLoginPage]. */
+    LOGIN_PAGE,
     FINISHED
 }
 
@@ -133,6 +138,8 @@ internal class E2eeMigration(
             throw e
         } catch (e: WebDavException) {
             stopped(e, reason)
+        } catch (e: NotWebDavException) {
+            stopped(e, reason)
         } catch (e: IOException) {
             stopped(e, MigrationStop.NETWORK)
         } catch (e: MissingImageException) {
@@ -164,7 +171,10 @@ internal class E2eeMigration(
         currentCoroutineContext().ensureActive()
         // Ohne Phase: noch vor dem gespeicherten Auftrag, bei den Vorprüfungen oder beim Lesen des Auftrags.
         Logger.e(TAG, "Stopped at ${phase ?: "preflight"} ($stop): ${error.message}", error)
-        return MigrationStatus(phase, stop)
+        // Ziel und Speicher sind lokale Gründe. Ein falsches Ziel darf gar keine Anfrage bekommen.
+        val local = stop == MigrationStop.TARGET || stop == MigrationStop.STORAGE
+        val loginPage = !local && E2eeGate.isLoginPage(dav, urls.plainNotesUrl(server), error)
+        return MigrationStatus(phase, if (loginPage) MigrationStop.LOGIN_PAGE else stop)
     }
 
     private fun loadJob(): JsonObject {
@@ -475,8 +485,10 @@ internal class E2eeMigration(
     private fun assetBytes(name: String): ByteArray? {
         val local = AssetStore(context).getAssetFile(name)
         if (local.isFile) return local.readBytes()
+        val url = urls.plainAssetsUrl(server) + name
         return try {
-            dav.get(urls.plainAssetsUrl(server) + name).use { it.readBytes() }
+            // Eine Fehlerseite verschlüsselte sich klaglos mit und ersetzte das Bild, sobald der Klartext entfernt ist.
+            dav.get(url).use { it.readBytes() }.also { if (!AssetStore.isIntact(name, it)) dav.requireWholeFile(url, it.size) }
         } catch (e: WebDavException) {
             if (!e.isWebDavNotFound() || dav.listOrNull(urls.plainAssetsUrl(server)).orEmpty().any { it.name == name }) throw e
             null

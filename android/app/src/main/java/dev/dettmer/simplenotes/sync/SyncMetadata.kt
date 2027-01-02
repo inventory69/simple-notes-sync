@@ -21,10 +21,14 @@ import java.nio.charset.CharacterCodingException
 
 internal val strictJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
 
+internal fun parseMetadata(bytes: ByteArray, state: E2eeState, kind: String): JsonElement {
+    val text = state.open(kind, bytes).decodeToString(throwOnInvalidSequence = true)
+    return checkNotNull(strictJson.fromJson(text, JsonElement::class.java))
+}
+
 /** Nur HTTP 404 bedeutet fehlend. Auch eine leere Antwort mit HTTP 200 ist ein Lesefehler. */
 internal fun WebDavClient.readMetadata(url: String, state: E2eeState, kind: String): JsonElement? = try {
-    val bytes = state.open(kind, get(url).use { it.readBytes() })
-    checkNotNull(strictJson.fromJson(bytes.decodeToString(throwOnInvalidSequence = true), JsonElement::class.java))
+    parseMetadata(get(url).use { it.readBytes() }, state, kind)
 } catch (e: WebDavException) {
     if (!e.isWebDavNotFound()) throw e
     null

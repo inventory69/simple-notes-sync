@@ -8,6 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.28.2] - 2027-01-02
+
+### 🔒 Security
+
+**Server Redirects** ([57624a1](https://github.com/notedav/notedav-android/commit/57624a1))
+- Your username, password and notes now only go to the server you entered in the settings. If that server redirects to a different one, the app does not log in there and uploads nothing to it
+- Files can still be downloaded through a redirect, without your login. For everything else, the sync stops and names the new address. If it is your server, enter that address in the server settings
+- After a redirect from http to https on the same server, the rest of the sync goes directly to https
+- Before a restore replaces the notes on your device, the app checks that it can read a note from the server
+- Update all your devices, computers too: versions of the desktop app before 0.18.2 and older versions of this app do not have this protection
+- Thanks to [Ugur Celik (ucsurf)](https://github.com/ucsurf) for the report!
+
+### 🐛 Bug Fixes
+
+**Login Pages in Front of the Server** ([a0bb9d3](https://github.com/notedav/notedav-android/commit/a0bb9d3))
+- If a login page answers instead of your server, for example from a proxy or a public Wi-Fi, the sync stops and says so. Your changes stay on your device and are uploaded once the server answers again
+- Turning encryption on or off also names the login page as the reason, and you can continue later
+
+**Images When Turning Encryption On or Off** ([a0bb9d3](https://github.com/notedav/notedav-android/commit/a0bb9d3))
+- If the server cannot deliver an image while encryption is turned on or off, the app stops and keeps the image on the server. Try again once the server works normally
+
+**Encryption After Switching to https** ([133902e](https://github.com/notedav/notedav-android/commit/133902e))
+- If you change the address of your server from http to https, your device keeps its key and does not ask for the passphrase again
+
+---
+
 ## [2.28.1] - 2027-01-01
 
 ### 🔧 Improvements

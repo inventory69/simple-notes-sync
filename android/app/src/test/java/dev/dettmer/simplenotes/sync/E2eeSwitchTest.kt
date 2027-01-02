@@ -11,6 +11,7 @@ import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.ui.settings.E2eeSettings
 import dev.dettmer.simplenotes.ui.settings.SettingsContext
 import dev.dettmer.simplenotes.utils.Constants
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -103,6 +104,42 @@ class E2eeSwitchTest {
         assertEquals(emptyList<String>(), h.dav.writes().filter { it.startsWith("PUT /notes-assets/") })
         assertEquals("one", h.dav.text("/notes-assets/$kept"))
         assertFalse(SyncUrlBuilder(h.prefs).e2eeLayout)
+    }
+
+    /** AList antwortet mit 200 und einem Fehlertext, wenn es die Datei gerade nicht holen kann. Das Bild ist heil. */
+    @Test fun anErrorPageInsteadOfAnImageStopsTurningOnAndOff() = runTest {
+        val image = assetStore().saveAsset("png bytes".toByteArray(), "png")
+        synced(note("a").copy(content = "![](.assets/$image)"))
+        assetStore().deleteAsset(image)
+        // Nur ein anderes Gerät hat es hochgeladen.
+        h.dav.putFile("/notes-assets/$image", "png bytes")
+
+        h.dav.respond("/notes-assets/$image", 200, "failed to get link", "GET")
+        assertEquals(MigrationStop.NETWORK, start().reason)
+        h.dav.respondNormally("/notes-assets/$image")
+        assertEquals(MigrationStop.FINISHED, service().resumeMigration().reason)
+        h.dav.deleteFile("/notes-assets/")
+
+        h.dav.respond("/notes-e2ee-assets/$image", 200, "failed to get link", "GET")
+        assertTrue(runCatching { service().disableEncryption() }.exceptionOrNull() is IOException)
+        assertTrue(h.dav.exists("/notes-e2ee-assets/$image") && h.dav.exists("/notes-e2ee/e2ee.json"))
+        h.dav.respondNormally("/notes-e2ee-assets/$image")
+        service().disableEncryption()
+
+        assertEquals("png bytes", h.dav.text("/notes-assets/$image"))
+        assertFalse(h.dav.exists("/notes-e2ee/"))
+    }
+
+    @Test fun anImageDamagedOnTheServerDoesNotStopTurningOff() = runTest {
+        val image = assetStore().saveAsset("png bytes".toByteArray(), "png")
+        synced(note("a").copy(content = "![](.assets/$image)"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        assetStore().deleteAsset(image)
+        h.dav.putFile("/notes-e2ee-assets/$image", "damaged")
+
+        service().disableEncryption()
+
+        assertFalse(h.dav.exists("/notes-e2ee/") || h.dav.exists("/notes-assets/$image"))
     }
 
     @Test fun turningOffPicksUpWhatAnotherDeviceWritesMeanwhile() = runTest {
@@ -360,6 +397,22 @@ class E2eeSwitchTest {
 
         assertFalse(h.dav.exists("/notes/work/${purged.id}.json") || h.dav.exists("/notes/${whilePaused.id}.json"))
         assertEquals(listOf(kept.id), h.storage.loadAllNotes().map { it.id })
+        assertEquals(setOf(kept.id), onANewDevice().keys)
+    }
+
+    @Test fun anErrorPageInsteadOfTheDeletionListStopsLeavingWithoutTheMarker() = runTest {
+        val (purged, kept) = synced(note("a"), note("b"))
+        assertEquals(MigrationStop.FINISHED, start().reason)
+        purge(purged.id)
+        assertTrue(service().syncNotes(null).isSuccess)
+        h.dav.deleteFile("/notes-e2ee/e2ee.json")
+
+        h.dav.respond("/notes-e2ee/deletions.json", 200, "failed to get link", "GET")
+        assertTrue(runCatching { service().disableEncryption() }.exceptionOrNull() is IOException)
+        h.dav.respondNormally("/notes-e2ee/deletions.json")
+        service().disableEncryption()
+        assertTrue(service().syncNotes(null).isSuccess)
+
         assertEquals(setOf(kept.id), onANewDevice().keys)
     }
 

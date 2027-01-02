@@ -310,7 +310,7 @@ class MigrationQueueTest {
         assertEquals(MigrationStop.SOURCE, start().reason)
         h.dav.putFile(source, note.toJson())
         h.dav.respond("/notes/", 207, "<html/>", "PROPFIND")
-        assertEquals(MigrationStop.SOURCE, start().reason)
+        assertEquals(MigrationStop.LOGIN_PAGE, start().reason)
         assertTrue(h.dav.writes().isEmpty())
     }
 
