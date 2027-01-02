@@ -2,6 +2,7 @@ package dev.dettmer.simplenotes.sync
 
 import android.content.Context
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.webdav.RedirectException
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
@@ -70,11 +71,23 @@ class SyncExceptionMapper(private val context: Context) {
      * Maps an exception to a user-friendly error message.
      *
      * @param e The exception that occurred during sync
+     * @param serverUrl Configured server URL, names the new server address after a redirect
      * @return A localised, user-readable error message
      */
     // 🔧 v2.21.0: TLS vor allem anderen, SSLException erbt von IOException (der alte Zweig war tot).
-    fun mapToUserMessage(e: Exception): String =
-        sslKind(e)?.let { context.getString(sslMessage(it)) } ?: mapNonSsl(e)
+    fun mapToUserMessage(e: Exception, serverUrl: String? = null): String =
+        sslKind(e)?.let { context.getString(sslMessage(it)) } ?: redirectMessage(e, serverUrl) ?: mapNonSsl(e)
+
+    /** Auch in der Ursachenkette, der Downloader hüllt Fehler in eine eigene `IOException`. */
+    private fun redirectMessage(e: Exception, serverUrl: String?): String? =
+        related(e, 0).firstNotNullOfOrNull { it as? RedirectException }?.let {
+            val text = when (it.kind) {
+                RedirectException.Kind.MOVED -> R.string.sync_error_redirect
+                RedirectException.Kind.OTHER_PAGE -> R.string.sync_error_redirect_page
+                RedirectException.Kind.UNENCRYPTED -> R.string.sync_error_redirect_unencrypted
+            }
+            context.getString(text, it.address(serverUrl))
+        }
 
     private fun mapNonSsl(e: Exception): String {
         return when (e) {

@@ -143,12 +143,13 @@ class MarkdownSettings(
             return
         }
         ctx.scope.launch {
+            val service = WebDavSyncService(ctx.app)
             try {
                 ctx.toast(ctx.string(R.string.toast_markdown_syncing))
-                val result = WebDavSyncService(ctx.app).manualMarkdownSync()
+                val result = service.manualMarkdownSync()
                 ctx.toast(ctx.string(R.string.toast_markdown_result, result.exportedCount, result.importedCount))
             } catch (e: Exception) {
-                ctx.toast(ctx.string(R.string.toast_error, e.message.orEmpty()))
+                ctx.toast(ctx.string(R.string.toast_error, service.mapSyncExceptionToMessage(e)))
             }
         }
     }

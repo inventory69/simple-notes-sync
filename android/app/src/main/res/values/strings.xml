@@ -323,6 +323,9 @@
     <string name="sync_error_path_not_found">Server path not found</string>
     <string name="sync_error_server">Server error</string>
     <string name="sync_error_http">HTTP error: %d</string>
+    <string name="sync_error_redirect">The server redirects to %1$s. If this is your server, enter that address in the server settings.</string>
+    <string name="sync_error_redirect_page">The server redirects to a different page: %1$s. Check the address in the server settings. The app cannot sync through a login page in front of the server.</string>
+    <string name="sync_error_redirect_unencrypted">The server redirects to an unencrypted address: %1$s. The app does not follow it. Check the settings of the server or of the proxy in front of it.</string>
     <!-- 🆕 v2.19.0: readable reasons for failed Markdown/image transfers -->
     <string name="sync_error_conflict_path">The folder on the server is missing or blocked by a file.</string>
     <string name="sync_error_too_large">The file is too large for the server.</string>

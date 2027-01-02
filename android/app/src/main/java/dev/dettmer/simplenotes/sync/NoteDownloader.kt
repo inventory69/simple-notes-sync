@@ -14,6 +14,7 @@ import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.parallel.DownloadTask
 import dev.dettmer.simplenotes.sync.parallel.DownloadTaskResult
 import dev.dettmer.simplenotes.sync.parallel.ParallelDownloader
+import dev.dettmer.simplenotes.sync.webdav.RedirectException
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavResource
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
@@ -40,7 +41,7 @@ internal data class DownloadResult(
     val folderReconciledCount: Int = 0,
     val trashedDownloadedCount: Int = 0,
     val downloadFailed: Boolean = false,
-    val downloadError: String? = null,
+    val downloadError: Exception? = null,
     // 🆕 IDs whose JSON was taken from the server this cycle (new, overwritten, remote newer or
     // server edit at tied timestamp). The MD import phase must not override these with a mirror
     // that predates the JSON, so JSON stays authoritative.
@@ -159,6 +160,7 @@ internal class NoteDownloader(
         val serverNoteIds = mutableSetOf<String>()
         // 🛡️ v1.8.2 (IMPL_21): Track download errors statt sie zu verschlucken
         var downloadException: Exception? = null
+        var refusedRedirect: RedirectException? = null
 
         // 🆕 v2.7.0 (Folders): Server-Pfad ist autoritativ für folderName.
         val folderByNoteId = mutableMapOf<String, String?>()
@@ -712,6 +714,8 @@ internal class NoteDownloader(
                             is DownloadTaskResult.Failure -> {
                                 Logger.e(TAG, "   ❌ Download failed: ${result.noteId} - ${result.error.message}")
                                 failedCount++
+                                // Ohne Meldung sähe der Sync gelungen aus, obwohl Notizen fehlen.
+                                refusedRedirect = refusedRedirect ?: result.error as? RedirectException
                                 // Auch ein Netzfehler beim erneuten Versuch hebt die Warnung nicht auf.
                                 if (result.error is E2eeException || result.noteId in previousFailures) {
                                     undecryptableIds.add(result.noteId)
@@ -933,8 +937,8 @@ internal class NoteDownloader(
             deletedOnServerCount = deletedOnServerCount,
             folderReconciledCount = folderReconciledCount,
             trashedDownloadedCount = trashedDownloadedCount,
-            downloadFailed = downloadException != null,
-            downloadError = downloadException?.message,
+            downloadFailed = downloadException != null || refusedRedirect != null,
+            downloadError = downloadException ?: refusedRedirect,
             adoptedNoteIds = adoptedNoteIds,
             foldersJsonEtag = foldersJsonEtag,
             newFoldersDiscovered = newFoldersDiscovered,

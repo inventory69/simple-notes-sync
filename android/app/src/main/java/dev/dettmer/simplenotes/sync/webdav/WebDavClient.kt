@@ -193,6 +193,8 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
     /**
      * GET. **Der zurückgegebene Stream muss vom Aufrufer geschlossen werden**
      * (empfohlen: `get(url).use { it.bufferedReader().readText() }`).
+     *
+     * @return ein [RedirectedStream], wenn der Inhalt über eine Umleitung von einer anderen Seite kommt.
      */
     fun get(url: String): InputStream {
         Logger.d(TAG, "get($url)")
@@ -203,7 +205,8 @@ class WebDavClient(private val okHttpClient: OkHttpClient, private val strict: B
             response.close()
             throw WebDavException("GET failed: ${response.code} ${response.message} for $url", response.code)
         }
-        return body.byteStream()
+        val redirect = strayedTo(request.url, response.request.url) ?: return body.byteStream()
+        return RedirectedStream(body.byteStream(), redirect)
     }
 
     /**

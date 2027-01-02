@@ -5,6 +5,7 @@ import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.utils.ActivityLog
+import java.util.UUID
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -104,6 +105,25 @@ class WebDavSyncServiceSyncCycleTest {
         assertFalse(h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE).isSuccess)
 
         assertEquals(note, h.storage.loadNote(note.id))
+    }
+
+    @Test fun `replacing needs one readable note on the server, not all of them`() = runTest {
+        val here = Note(title = "Hier", content = "x", deviceId = "test", syncStatus = SyncStatus.SYNCED)
+        h.storage.saveNote(here)
+        val (good, gone) = List(2) { Note(title = "Dort", content = "y", deviceId = "other") }
+        // Die neuesten beiden sind kaputt: eine halb hochgeladen, eine nicht abrufbar.
+        h.dav.putFile("/notes/${gone.id}.json", gone.toJson())
+        h.dav.respond("/notes/${gone.id}.json", 500, method = "GET")
+        h.dav.putFile("/notes/${UUID.randomUUID()}.json", "{\"id\":")
+
+        val refused = h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE, emptyIsSuccess = true)
+        assertFalse(refused.isSuccess)
+        assertEquals(here, h.storage.loadNote(here.id))
+
+        h.dav.putFile("/notes/${good.id}.json", good.toJson())
+        assertTrue(h.service(UnconfinedTestDispatcher(testScheduler)).restoreFromServer(RestoreMode.REPLACE).isSuccess)
+        assertEquals("y", h.storage.loadNote(good.id)?.content)
+        assertEquals(null, h.storage.loadNote(here.id))
     }
 
     @Test fun `replacing takes notes from a folder or from the server root of v1_2_0`() = runTest {

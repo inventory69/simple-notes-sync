@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.crypto.E2eeKeyStore
 import dev.dettmer.simplenotes.crypto.E2eeState
+import dev.dettmer.simplenotes.sync.webdav.RedirectedStream
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.utils.ActivityLog
@@ -67,7 +68,13 @@ internal object E2eeGate {
         var body: String? = null
         val probe = try {
             // get() wirft bei jedem Nicht-2xx, welcher 2xx es war, ändert nichts.
-            webdav.get(markerUrl).use { classify(HTTP_OK, readPrefix(it).also { text -> body = text }) }
+            webdav.get(markerUrl).use { input ->
+                classify(HTTP_OK, readPrefix(input).also { body = it }).also {
+                    // 🔒 Die 200 einer Anmeldeseite sagt nicht, dass der Marker fehlt. Sonst schriebe ein Gerät ohne
+                    // Schlüssel Klartext daneben, und eines mit Schlüssel böte an, die Verschlüsselung auszuschalten.
+                    if (it != Probe.ACTIVE && input is RedirectedStream) throw input.redirect
+                }
+            }
         } catch (e: WebDavException) {
             classify(e.statusCode, null).also { if (it == Probe.ERROR) throw e }
         }

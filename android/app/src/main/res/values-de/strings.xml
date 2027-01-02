@@ -321,6 +321,9 @@
     <string name="sync_error_path_not_found">Server-Pfad nicht gefunden</string>
     <string name="sync_error_server">Server-Fehler</string>
     <string name="sync_error_http">HTTP-Fehler: %d</string>
+    <string name="sync_error_redirect">Der Server leitet auf %1$s um. Wenn das dein Server ist, trage diese Adresse in den Server-Einstellungen ein.</string>
+    <string name="sync_error_redirect_page">Der Server leitet auf eine andere Seite um: %1$s. Prüfe die Adresse in den Server-Einstellungen. Durch eine vorgeschaltete Anmeldeseite kann die App nicht synchronisieren.</string>
+    <string name="sync_error_redirect_unencrypted">Der Server leitet auf eine unverschlüsselte Adresse um: %1$s. Die App folgt ihr nicht. Prüfe die Einstellungen des Servers oder des Proxys davor.</string>
     <!-- 🆕 v2.19.0: verständliche Gründe für nicht übertragene Markdown-Dateien/Bilder -->
     <string name="sync_error_conflict_path">Der Ordner auf dem Server fehlt oder ist durch eine Datei belegt.</string>
     <string name="sync_error_too_large">Die Datei ist zu groß für den Server.</string>
